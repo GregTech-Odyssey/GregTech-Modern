@@ -5,8 +5,6 @@ import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.gui.fancy.TooltipsPanel;
 import com.gregtechceu.gtceu.api.machine.feature.IExplosionMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiblockFancyUIMachine;
-import com.gregtechceu.gtceu.api.machine.feature.multiblock.IWorkableMultiPart;
-import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
 import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
@@ -73,6 +71,8 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     @Getter
     @SaveToDisk
     private final SteamContainer steamTank;
+    private SteamOutputHatchPartMachine[] outputHatches = new SteamOutputHatchPartMachine[0];
+    private boolean hasFluidOutput;
     @Getter
     @SaveToDisk(defaultValue = "0")
     private int currentTemperature;
@@ -180,29 +180,28 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
      * 蒸汽只从结构里的蒸汽输出仓输出；如果装了流体输出仓，则按 1:1 转成超低压流体蒸汽（损失压力）。
      */
     protected void outputSteam() {
-        boolean fluidOutput = false;
-        for (var part : getParts(IWorkableMultiPart.class)) {
-            if (steamTank.isEmpty()) break;
-            var definition = part.self().getDefinition().get();
-            if (PartAbility.STEAM_OUTPUT.isApplicable(definition) &&
-                    part.self() instanceof SteamOutputHatchPartMachine hatch) {
-                var target = hatch.getSteamTank();
-                long pressure = steamTank.getPressure();
-                if (pressure > target.getMaxPressure()) continue;
-                long amount = Math.min(steamTank.getFluidStored(), target.getFreeSpace());
-                if (amount <= 0) continue;
-                long moved = target.addFluid(pressure, amount, false);
-                if (moved > 0) steamTank.removeFluid(pressure, moved, false);
-            } else if (PartAbility.EXPORT_FLUIDS.isApplicable(definition)) {
-                fluidOutput = true;
-            }
+        if (outputHatches.length == 0) {
+            outputFluidSteam();
+            return;
         }
-        if (fluidOutput && !steamTank.isEmpty()) {
+        for (var hatch : outputHatches) {
+            if (steamTank.isEmpty()) return;
+            var target = hatch.getSteamTank();
             long pressure = steamTank.getPressure();
-            long amount = Math.min(steamTank.getFluidStored(), 1000);
-            if (outputFluid(GTMaterials.Steam.getFluid(), amount)) {
-                steamTank.removeFluid(pressure, amount, false);
-            }
+            if (pressure > target.getMaxPressure()) continue;
+            long amount = Math.min(steamTank.getFluidStored(), target.getFreeSpace());
+            if (amount <= 0) continue;
+            long moved = target.addFluid(pressure, amount, false);
+            if (moved > 0) steamTank.removeFluid(pressure, moved, false);
+        }
+    }
+
+    private void outputFluidSteam() {
+        if (!hasFluidOutput || steamTank.isEmpty()) return;
+        long pressure = steamTank.getPressure();
+        long amount = Math.min(steamTank.getFluidStored(), 1000);
+        if (outputFluid(GTMaterials.Steam.getFluid(), amount)) {
+            steamTank.removeFluid(pressure, amount, false);
         }
     }
 
