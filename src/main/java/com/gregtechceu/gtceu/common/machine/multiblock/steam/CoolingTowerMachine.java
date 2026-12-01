@@ -25,7 +25,6 @@ import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
-import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -55,7 +54,6 @@ public class CoolingTowerMachine extends WorkableMultiblockMachine implements IM
 
     /** 是否正在冷凝：没有乏气时不 tick。 */
     @Getter
-    @SyncToClient
     private boolean active;
 
     private final TickTimeMonitor towerMonitor = holder.monitorTick(GTTickTimeMonitors.STEAM, this::condense);

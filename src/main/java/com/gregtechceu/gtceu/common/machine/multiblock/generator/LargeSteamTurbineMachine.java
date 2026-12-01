@@ -111,7 +111,7 @@ public class LargeSteamTurbineMachine extends LargeTurbineMachine {
     protected void updateFillSubscription() {
         long free = steamBuffer.storage.slotLimit(0) - steamBuffer.storage.amountAt(0);
         if (steamTank != null && !steamTank.isEmpty() && free > 0) {
-            fillSubs = subscribeServerTick(fillSubs, fillMonitor, 1);
+            fillSubs = subscribeServerTick(fillSubs, fillMonitor, 10);
         } else if (fillSubs != null) {
             fillSubs.cancel();
             fillSubs = null;

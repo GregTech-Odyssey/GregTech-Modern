@@ -14,7 +14,6 @@ import net.minecraft.core.Direction;
 import net.minecraftforge.fluids.FluidType;
 
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,7 +27,6 @@ public abstract class SteamMachine extends MetaMachine implements ITieredMachine
     public final boolean isHighPressure;
     @Getter
     @SaveToDisk
-    @SyncToClient
     public final SteamContainer steamTank;
     /** 把蒸汽容器暴露成流体的视图，兼容管道输入/输出，不额外占流体仓。 */
     @Getter

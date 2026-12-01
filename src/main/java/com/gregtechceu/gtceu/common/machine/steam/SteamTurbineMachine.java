@@ -36,7 +36,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.fluids.FluidType;
 
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -54,21 +53,19 @@ public class SteamTurbineMachine extends TieredEnergyMachine implements IFancyUI
 
     /** 涡轮效率：一半能量转 EU，一半留在乏气里。 */
     public static final double EFFICIENCY = 0.5D;
+    public static final int TICKS_PER_OPERATION = 10;
 
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer steamTank;
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer exhaustTank;
     /** 只在构造时算一次，热路径直接读。 */
     private final long pressureRating;
 
     /** 是否正在工作：只在有蒸汽时订阅 tick，无蒸汽自动停下。 */
     @Getter
-    @SyncToClient
     private boolean active;
 
     private final TickTimeMonitor turbineMonitor = holder.monitorTick(GTTickTimeMonitors.STEAM, this::turbineTick);
@@ -152,7 +149,7 @@ public class SteamTurbineMachine extends TieredEnergyMachine implements IFancyUI
      */
     protected void updateTurbineSubscription() {
         if (!steamTank.isEmpty() && steamTank.getPressure() >= pressureRating) {
-            turbineSubs = subscribeServerTick(turbineSubs, turbineMonitor, 1);
+            turbineSubs = subscribeServerTick(turbineSubs, turbineMonitor, TICKS_PER_OPERATION);
         } else {
             if (turbineSubs != null) {
                 turbineSubs.cancel();
@@ -175,7 +172,7 @@ public class SteamTurbineMachine extends TieredEnergyMachine implements IFancyUI
             stopTurbine();
             return;
         }
-        long maxEu = GTValues.V[getTier()];
+        long maxEu = GTValues.V[getTier()] * TICKS_PER_OPERATION;
         // 目标：满功率运行时恰好消耗 tier 电压那么多的能量
         long steam = (long) Math.ceil(maxEu / (energyPerMb * EFFICIENCY));
         steam = Math.min(steam, steamTank.getFluidStored());
@@ -207,9 +204,7 @@ public class SteamTurbineMachine extends TieredEnergyMachine implements IFancyUI
         if (exhaust > 0) {
             exhaustTank.addFluid(pressure, exhaust, false);
             // 每 5 tick 推一次乏气，避免每 tick 扫六个方向的相邻能力
-            if ((getOffsetTimer() & 3) == 0) {
-                SteamTransfer.pushAll(exhaustTank, this);
-            }
+            SteamTransfer.pushAll(exhaustTank, this);
         }
     }
 

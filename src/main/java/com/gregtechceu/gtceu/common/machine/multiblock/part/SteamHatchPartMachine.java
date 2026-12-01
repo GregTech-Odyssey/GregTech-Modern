@@ -30,7 +30,6 @@ import net.minecraftforge.fluids.FluidType;
 
 import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -50,7 +49,6 @@ public class SteamHatchPartMachine extends WorkableTieredIOPartMachine {
 
     private final AEFluidKey fluidKey;
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer steamTank;
     /** 流体视图：管道可以把该流体直接打进仓里，按 insertPressure 转入容器。 */
     private final PressureFluidKeyHandler steamFluidHandler;

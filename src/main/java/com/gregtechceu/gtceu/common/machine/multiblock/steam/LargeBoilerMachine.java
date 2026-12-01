@@ -39,7 +39,6 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidType;
 
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Schedulers;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
@@ -70,7 +69,6 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     private final long steamPressure;
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer steamTank;
     @Getter
     @SaveToDisk(defaultValue = "0")

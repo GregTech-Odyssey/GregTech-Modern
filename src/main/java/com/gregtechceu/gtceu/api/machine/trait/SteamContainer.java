@@ -15,7 +15,6 @@ import net.minecraft.world.level.Level;
 
 import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -28,10 +27,8 @@ import java.util.function.Predicate;
 public class SteamContainer extends MachineTrait implements ICapabilityTrait, ISteamContainer {
 
     @SaveToDisk(defaultValue = "0")
-    @SyncToClient
     private long amount;
     @SaveToDisk(defaultValue = "0")
-    @SyncToClient
     private long pressure;
 
     private final long capacity;

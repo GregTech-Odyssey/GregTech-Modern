@@ -112,7 +112,7 @@ public class SteamTankValvePartMachine extends MultiblockPartMachine implements 
      */
     protected void updatePumpSubscription() {
         if (steamTank != null && !steamTank.isEmpty()) {
-            pumpSubs = subscribeServerTick(pumpSubs, pumpMonitor, 1);
+            pumpSubs = subscribeServerTick(pumpSubs, pumpMonitor, 20);
         } else {
             if (pumpSubs != null) {
                 pumpSubs.cancel();

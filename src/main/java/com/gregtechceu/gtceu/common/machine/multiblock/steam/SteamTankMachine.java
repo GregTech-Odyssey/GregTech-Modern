@@ -31,7 +31,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,7 +45,6 @@ public class SteamTankMachine extends MultiblockControllerMachine implements IFa
 
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer steamTank;
     private final long maxPressure;
 

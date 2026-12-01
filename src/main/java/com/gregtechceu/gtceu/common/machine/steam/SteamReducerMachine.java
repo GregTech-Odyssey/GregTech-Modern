@@ -48,7 +48,6 @@ import net.minecraftforge.fluids.FluidUtil;
 
 import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -66,25 +65,24 @@ public class SteamReducerMachine extends SteamMachine implements IFancyUIMachine
 
     /** 每次处理的最大蒸汽量，单位 mB。 */
     public static final long STEAM_PER_OPERATION = 100L;
+    public static final int TICKS_PER_OPERATION = 10;
 
     @SaveToDisk
     public final NotifiableInventory<AEFluidKey> waterTank;
 
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer outputTank;
     @Getter
+    @SaveToDisk
     private final SteamContainer inputTank;
     /** 乏气输入：减压后带水的蒸汽，可以直接在这里再降一档压力 */
     @Getter
     @SaveToDisk
-    @SyncToClient
     private final SteamContainer exhaustTank;
 
     /** 是否正在工作：没有蒸汽/乏气时停掉 tick，只在有输入时订阅。 */
     @Getter
-    @SyncToClient
     private boolean active;
 
     private final TickTimeMonitor reduceMonitor = holder.monitorTick(GTTickTimeMonitors.STEAM, this::reduce);
@@ -157,7 +155,7 @@ public class SteamReducerMachine extends SteamMachine implements IFancyUIMachine
      */
     protected void updateReduceSubscription() {
         if (!inputTank.isEmpty() || !exhaustTank.isEmpty()) {
-            reduceSubs = subscribeServerTick(reduceSubs, reduceMonitor, 1);
+            reduceSubs = subscribeServerTick(reduceSubs, reduceMonitor, TICKS_PER_OPERATION);
         } else {
             if (reduceSubs != null) {
                 reduceSubs.cancel();
@@ -200,7 +198,7 @@ public class SteamReducerMachine extends SteamMachine implements IFancyUIMachine
         double ratioOut = SteamPressure.energyPerMb(target);
         if (ratioOut <= 0) return false;
 
-        long steam = Math.min(stored, STEAM_PER_OPERATION);
+        long steam = Math.min(stored, STEAM_PER_OPERATION * TICKS_PER_OPERATION);
         long water = (long) Math.ceil(steam * (ratioIn / ratioOut - 1.0D));
         long output = steam + water;
         if (output <= 0) return false;
@@ -242,7 +240,7 @@ public class SteamReducerMachine extends SteamMachine implements IFancyUIMachine
         double ratioOut = SteamPressure.energyPerMb(target);
         if (ratioOut <= 0) return false;
 
-        long exhaust = Math.min(stored, STEAM_PER_OPERATION);
+        long exhaust = Math.min(stored, STEAM_PER_OPERATION * TICKS_PER_OPERATION);
         long output = (long) Math.ceil(exhaust * ratioIn / ratioOut);
         if (output <= 0) return false;
 
