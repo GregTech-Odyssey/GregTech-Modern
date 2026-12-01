@@ -745,8 +745,8 @@ public class GTMachines {
             .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
                     FormattingUtil.formatNumbers(SteamHatchPartMachine.INITIAL_TANK_CAPACITY))),
                     Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
-                            SteamPressure.LOW.getDisplayName(),
-                            FormattingUtil.formatNumbers(SteamPressure.LOW.getNominalPressure()))),
+                            SteamPressure.MEDIUM.getDisplayName(),
+                            FormattingUtil.formatNumbers(SteamPressure.MEDIUM.getNominalPressure()))),
                     Tips.stat(Component.translatable("gtceu.machine.steam.steam_hatch.tooltip")))
             .allowCoverOnFront(true)
             .register();
@@ -788,8 +788,8 @@ public class GTMachines {
             .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
                     FormattingUtil.formatNumbers(SteamOutputHatchPartMachine.OUTPUT_CAPACITY))),
                     Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
-                            SteamPressure.LOW.getDisplayName(),
-                            FormattingUtil.formatNumbers(SteamPressure.LOW.getNominalPressure()))))
+                            SteamPressure.MEDIUM.getDisplayName(),
+                            FormattingUtil.formatNumbers(SteamPressure.MEDIUM.getNominalPressure()))))
             .allowCoverOnFront(true)
             .register();
 

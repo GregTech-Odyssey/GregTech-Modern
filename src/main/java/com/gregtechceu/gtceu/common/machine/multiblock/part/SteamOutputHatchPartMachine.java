@@ -42,7 +42,7 @@ public class SteamOutputHatchPartMachine extends WorkableTieredIOPartMachine {
 
     public SteamOutputHatchPartMachine(MetaMachineBlockEntity holder) {
         super(holder, 0, IO.OUT);
-        this.steamTank = new SteamContainer(this, OUTPUT_CAPACITY, 0, SteamPressure.LOW.getNominalPressure(), IO.OUT);
+        this.steamTank = new SteamContainer(this, OUTPUT_CAPACITY, 0, SteamPressure.MEDIUM.getNominalPressure(), IO.OUT);
     }
 
     @Override

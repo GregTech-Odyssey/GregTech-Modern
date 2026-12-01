@@ -54,7 +54,7 @@ public class SteamHatchPartMachine extends WorkableTieredIOPartMachine {
     private final PressureFluidKeyHandler steamFluidHandler;
 
     public SteamHatchPartMachine(MetaMachineBlockEntity holder) {
-        this(holder, AEFluidKey.of(GTMaterials.Steam.getFluid()), SteamPressure.LOW.getNominalPressure());
+        this(holder, AEFluidKey.of(GTMaterials.Steam.getFluid()), SteamPressure.MEDIUM.getNominalPressure());
     }
 
     protected SteamHatchPartMachine(MetaMachineBlockEntity holder, AEFluidKey fluidKey) {
