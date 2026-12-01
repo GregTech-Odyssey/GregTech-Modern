@@ -741,6 +741,32 @@ public class MetaTileEntityLoader {
                 GTMultiMachines.STEEL_TANK_VALVE.asStack(),
                 " R ", "hCw", " O ", 'O', new MaterialEntry(TagPrefix.rotor, GTMaterials.Steel), 'R',
                 new MaterialEntry(TagPrefix.ring, GTMaterials.Steel), 'C', GTBlocks.CASING_STEEL_SOLID.asStack());
+        // 蒸汽储罐与蒸汽阀门
+        VanillaRecipeHelper.addShapedRecipe(true, "bronze_steam_tank",
+                GTMultiMachines.BRONZE_STEAM_TANK.asStack(), " R ", "hCw", " R ", 'R',
+                new MaterialEntry(TagPrefix.ring, GTMaterials.Bronze), 'C', GTBlocks.CASING_BRONZE_BRICKS.asStack());
+        VanillaRecipeHelper.addShapedRecipe(true, "steel_steam_tank",
+                GTMultiMachines.STEEL_STEAM_TANK.asStack(), " R ", "hCw", " R ", 'R',
+                new MaterialEntry(TagPrefix.ring, GTMaterials.Steel), 'C', GTBlocks.CASING_STEEL_SOLID.asStack());
+        VanillaRecipeHelper.addShapedRecipe(true, "steam_tank_valve",
+                GTMultiMachines.STEAM_TANK_VALVE.asStack(),
+                " R ", "hCw", " O ", 'O', new MaterialEntry(TagPrefix.rotor, GTMaterials.Steel), 'R',
+                new MaterialEntry(TagPrefix.ring, GTMaterials.Steel), 'C', GTBlocks.CASING_STEEL_SOLID.asStack());
+        // 蒸汽减压器（钢制）
+        VanillaRecipeHelper.addShapedRecipe(true, "steam_pressure_reducer",
+                GTMachines.STEAM_PRESSURE_REDUCER.asStack(), "PCP", "WMW", "PCP", 'P',
+                new MaterialEntry(TagPrefix.pipeNormalFluid, GTMaterials.Steel), 'C',
+                new MaterialEntry(TagPrefix.ring, GTMaterials.Steel), 'W',
+                new MaterialEntry(TagPrefix.pipeSmallFluid, GTMaterials.Steel), 'M', GTBlocks.STEEL_HULL.asStack());
+        // 乏气输入仓与冷却塔
+        VanillaRecipeHelper.addShapedRecipe(true, "exhaust_input_hatch",
+                GTMachines.EXHAUST_HATCH.asStack(), "BPB", "PHP", "BPB", 'B',
+                new MaterialEntry(TagPrefix.plate, GTMaterials.Bronze), 'P',
+                new MaterialEntry(TagPrefix.pipeSmallFluid, GTMaterials.Bronze), 'H', GTBlocks.BRONZE_HULL.asStack());
+        VanillaRecipeHelper.addShapedRecipe(true, "cooling_tower",
+                GTMultiMachines.COOLING_TOWER.asStack(), "PCP", "CSC", "PCP", 'P',
+                new MaterialEntry(TagPrefix.pipeNormalFluid, GTMaterials.Steel), 'C',
+                new MaterialEntry(TagPrefix.ring, GTMaterials.Steel), 'S', GTBlocks.CASING_STEEL_SOLID.asStack());
         VanillaRecipeHelper.addShapedRecipe(true, "wood_wall", GTBlocks.CASING_WOOD_WALL.asStack(), "W W",
                 "sPh", "W W", 'W', GTBlocks.TREATED_WOOD_PLANK.asStack(), 'P',
                 new MaterialEntry(TagPrefix.plate, GTMaterials.Copper));

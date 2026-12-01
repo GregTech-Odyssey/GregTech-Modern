@@ -35,6 +35,7 @@ public class PartAbility {
     public static final PartAbility ROTOR_HOLDER = new PartAbility("rotor_holder", "gtceu.part_ability.rotor_holder");
     public static final PartAbility PUMP_FLUID_HATCH = new PartAbility("pump_fluid_hatch", "gtceu.part_ability.pump_fluid_hatch");
     public static final PartAbility STEAM = new PartAbility("steam", "gtceu.part_ability.steam");
+    public static final PartAbility EXHAUST_STEAM = new PartAbility("exhaust_steam", "gtceu.part_ability.exhaust_steam");
     public static final PartAbility STEAM_IMPORT_ITEMS = new PartAbility("steam_import_items", "gtceu.part_ability.steam_import_items");
     public static final PartAbility STEAM_EXPORT_ITEMS = new PartAbility("steam_export_items", "gtceu.part_ability.steam_export_items");
     public static final PartAbility MAINTENANCE = new PartAbility("maintenance", "gtceu.part_ability.maintenance");

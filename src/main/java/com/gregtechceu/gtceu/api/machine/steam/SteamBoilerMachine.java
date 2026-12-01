@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.api.machine.steam;
 
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IWailaDisplayProvider;
 import com.gregtechceu.gtceu.api.capability.annotation.WailaDisplaySync;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
@@ -12,13 +13,13 @@ import com.gregtechceu.gtceu.api.machine.feature.IExplosionMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IFancyUIMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableInventory;
+import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
 import com.gregtechceu.gtceu.api.misc.TickTimeMonitor;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeFluidAdapter;
-import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.common.item.PortableScannerBehavior;
 import com.gregtechceu.gtceu.config.ConfigHolder;
@@ -27,6 +28,7 @@ import com.gregtechceu.gtceu.uipro.styletemplate.UISizes;
 import com.gregtechceu.gtceu.uipro.window.MachineWindow;
 import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeMachinePage;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
+import com.gregtechceu.gtceu.utils.GTUtil;
 
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
@@ -60,8 +62,6 @@ import net.minecraftforge.fluids.FluidType;
 import net.minecraftforge.fluids.FluidUtil;
 
 import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEKeyTypes;
-import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Schedulers;
@@ -81,9 +81,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
 public abstract class SteamBoilerMachine extends SteamWorkableMachine implements IFancyUIMachine, IExplosionMachine, IDataInfoProvider, IWailaDisplayProvider, IInteractedMachine, IAutoOutput {
-
-    @Nullable
-    private static AEFluidKey steamKey;
 
     @SaveToDisk
     public final NotifiableInventory<AEFluidKey> waterTank;
@@ -117,8 +114,21 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
     }
 
     @Override
-    protected NotifiableInventory<AEFluidKey> createSteamTank(Object... args) {
-        return NotifiableInventory.fluids(this, 1, 16 * FluidType.BUCKET_VOLUME, IO.NONE, IO.OUT);
+    protected SteamContainer createSteamTank(Object... args) {
+        return new SteamContainer(this, getSteamCapacity(), getSteamPressureOutput(), IO.OUT);
+    }
+
+    /**
+     * 锅炉产出蒸汽的压力。单方块小锅炉固定为超低压（100 kPa），多方块锅炉另行覆盖。
+     */
+    public long getSteamPressureOutput() {
+        return SteamPressure.ULTRA_LOW_PRESSURE;
+    }
+
+    @Override
+    public IO getSteamFluidIO() {
+        // 锅炉只把蒸汽作为流体输出，不接受管道倒灌
+        return IO.OUT;
     }
 
     protected NotifiableInventory<AEFluidKey> createWaterTank(@SuppressWarnings("unused") Object... args) {
@@ -163,7 +173,21 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
     }
 
     protected void updateAutoOutputSubscription() {
-        if (Direction.stream().filter(direction -> direction != getSteamVentFacing() && direction != Direction.DOWN).anyMatch(direction -> holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), direction, AEKeyTypes.FLUIDS, StorageAccess.INSERT))) {
+        boolean hasTarget = false;
+        var cache = holder.blockEntityDirectionCache;
+        var level = getLevel();
+        var pos = getPos();
+        var directions = GTUtil.DIRECTIONS;
+        for (int i = 0; i < directions.length; i++) {
+            var side = directions[i];
+            if (side == getSteamVentFacing() || side == Direction.DOWN) continue;
+            var blockEntity = cache.getAdjacentBlockEntity(level, pos, side);
+            if (blockEntity != null && GTCapabilityHelper.getSteamContainer(blockEntity, side.getOpposite()) != null) {
+                hasTarget = true;
+                break;
+            }
+        }
+        if (hasTarget) {
             autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, 20);
         } else if (autoOutputSubs != null) {
             autoOutputSubs.cancel();
@@ -172,7 +196,7 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
     }
 
     protected void autoOutput() {
-        steamTank.exportToNearby(Direction.stream().filter(direction -> direction != getSteamVentFacing() && direction != Direction.DOWN).filter(direction -> holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), direction, AEKeyTypes.FLUIDS, StorageAccess.INSERT)).toArray(Direction[]::new));
+        SteamTransfer.pushAllExcept(steamTank, this, getSteamVentFacing(), true);
         updateAutoOutputSubscription();
     }
 
@@ -217,9 +241,7 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
                 boolean hasDrainedWater = water != null && waterTank.storage.extract(0, water, 1, false) > 0;
                 var filledSteam = 0L;
                 if (hasDrainedWater) {
-                    var steam = steamKey;
-                    if (steam == null) steamKey = steam = AEFluidKey.of(GTMaterials.Steam.getFluid());
-                    filledSteam = steamTank.storage.insert(steam, fillAmount, false);
+                    filledSteam = steamTank.addFluid(getSteamPressureOutput(), fillAmount, false);
                 }
                 if (this.hasNoWater && hasDrainedWater) {
                     doExplosion(2.0F);
@@ -233,8 +255,7 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
                         getLevel().playSound(null, x, y, z, SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1.0F, 1.0F);
                     }
                     // bypass capability check for special case behavior
-                    var steam = steamTank.storage.keyAt(0);
-                    if (steam != null) steamTank.storage.extract(0, steam, FluidType.BUCKET_VOLUME * 4, false);
+                    steamTank.removeFluid(steamTank.getPressure(), FluidType.BUCKET_VOLUME * 4L, false);
                 }
             } else this.hasNoWater = false;
         }
@@ -320,13 +341,27 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
         var group = new WidgetGroup(0, 0, UISizes.CONTENT_WIDTH, BOILER_CONTENT_HEIGHT);
         group.addWidget(new ProgressWidget(this::getTemperaturePercent, 89, 4, 10, 54).setProgressTexture(GuiTextures.PROGRESS_BAR_BOILER_EMPTY.get(isHighPressure), GuiTextures.PROGRESS_BAR_BOILER_HEAT).setFillDirection(ProgressTexture.FillDirection.DOWN_TO_UP).setDynamicHoverTips(pct -> Component.translatable("gtceu.multiblock.large_boiler.temperature", currentTemperature + 274, getMaxTemperature() + 274).getString()));
         group.addWidget(new TankWidget(new ForgeFluidAdapter(waterTank.storage), 76, 4, 10, 54, false, true).setShowAmount(false).setFillDirection(ProgressTexture.FillDirection.DOWN_TO_UP).setBackground(GuiTextures.PROGRESS_BAR_BOILER_EMPTY.get(isHighPressure)));
-        group.addWidget(new TankWidget(new ForgeFluidAdapter(steamTank.storage), 63, 4, 10, 54, true, false).setShowAmount(false).setFillDirection(ProgressTexture.FillDirection.DOWN_TO_UP).setBackground(GuiTextures.PROGRESS_BAR_BOILER_EMPTY.get(isHighPressure)));
+        group.addWidget(new ProgressWidget(this::getSteamFillPercent, 63, 4, 10, 54).setProgressTexture(GuiTextures.PROGRESS_BAR_BOILER_EMPTY.get(isHighPressure), GuiTextures.PROGRESS_BAR_BOILER_HEAT).setFillDirection(ProgressTexture.FillDirection.DOWN_TO_UP).setDynamicHoverTips(pct -> getSteamTooltip()));
         group.addWidget(new ImageWidget(36, 22, 18, 18, GuiTextures.CANISTER_OVERLAY_STEAM.get(isHighPressure)));
         addBoilerWidgets(group);
         return RecipeMachinePage.page(group);
     }
 
     protected void addBoilerWidgets(WidgetGroup group) {}
+
+    private double getSteamFillPercent() {
+        long capacity = steamTank.getCapacity();
+        return capacity <= 0 ? 0 : (double) steamTank.getFluidStored() / capacity;
+    }
+
+    private String getSteamTooltip() {
+        String amount = Component.translatable("gtceu.gui.steam.amount",
+                FormattingUtil.formatNumbers(steamTank.getFluidStored()),
+                FormattingUtil.formatNumbers(steamTank.getCapacity())).getString();
+        long pressure = steamTank.getPressure();
+        if (pressure <= 0) return amount;
+        return amount + " · " + SteamPressure.of(pressure).getDisplayName().getString();
+    }
 
     //////////////////////////////////////
     // ********* Client *********//

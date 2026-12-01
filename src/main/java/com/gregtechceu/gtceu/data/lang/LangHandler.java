@@ -942,6 +942,14 @@ public class LangHandler {
         provider.add("gtceu.universal.tooltip.item_transfer_rate", "§bTransfer Rate: §f%d items/s");
         provider.add("gtceu.universal.tooltip.item_transfer_rate_stacks", "§bTransfer Rate: §f%d stacks/s");
         provider.add("gtceu.universal.tooltip.fluid_storage_capacity", "§9Fluid Capacity: §f%d mB");
+        provider.add("gtceu.universal.tooltip.steam_storage_capacity", "§9Steam Capacity: §f%d mB");
+        provider.add("gtceu.universal.tooltip.steam_pressure", "§cPressure: §f%s §7(%s kPa)");
+        provider.add("gtceu.universal.tooltip.steam_pressure_only", "§cAccepts only: §f%s §7(%s kPa)");
+        provider.add("gtceu.universal.tooltip.steam_pressure_max", "§cMax Pressure: §f%s §7(%s kPa)");
+        provider.add("gtceu.machine.large_boiler.pressure_temp", "§7Output pressure rises with temperature up to §f%s");
+        provider.add("gtceu.universal.tooltip.steam_pressure_any", "§cPressure: §fAny");
+        provider.add("gtceu.machine.steam_pressure_reducer.pressure", "§cOutput Pressure: §fOne tier lower");
+        provider.add("gtceu.universal.tooltip.steam_turbine_pressure", "§cAccepts only: §f%s");
         provider.add("gtceu.universal.tooltip.fluid_storage_capacity_mult",
                 "§9Fluid Capacity: §f%d §7Tanks, §f%d mB §7each");
         provider.add("gtceu.universal.tooltip.fluid_stored", "§2Fluid Stored: §f%s, %d mB");
@@ -1306,6 +1314,7 @@ public class LangHandler {
         provider.add("gtceu.part_ability.rotor_holder", "Rotor Holder");
         provider.add("gtceu.part_ability.pump_fluid_hatch", "Pump Fluid Hatch");
         provider.add("gtceu.part_ability.steam", "Steam Hatch");
+        provider.add("gtceu.part_ability.exhaust_steam", "Exhaust Steam Hatch");
         provider.add("gtceu.part_ability.steam_import_items", "Steam Import Items");
         provider.add("gtceu.part_ability.steam_export_items", "Steam Export Items");
         provider.add("gtceu.part_ability.maintenance", "Maintenance Hatch");
@@ -1901,6 +1910,35 @@ public class LangHandler {
         provider.add("gtceu.gui.multiblock.parallel", "Parallel");
         provider.add("gtceu.gui.multiblock.steam", "Steam");
         provider.add("gtceu.gui.multiblock.steam_usage", "Steam Usage");
+        provider.add("gtceu.gui.steam.amount", "§f%s / %s mB");
+
+        // Steam pressure tiers (display only; calculations use raw kPa)
+        provider.add("gtceu.steam_pressure.ultra_low", "Ultra-Low Pressure");
+        provider.add("gtceu.steam_pressure.low", "Low Pressure");
+        provider.add("gtceu.steam_pressure.medium", "Medium Pressure");
+        provider.add("gtceu.steam_pressure.high", "High Pressure");
+        provider.add("gtceu.steam_pressure.ultra_high", "Ultra-High Pressure");
+        provider.add("gtceu.steam_pressure.supercritical", "Supercritical");
+        provider.add("gtceu.steam_pressure.overpressure", "Overpressure!");
+        provider.add("gtceu.multiblock.large_boiler.pressure", "Steam Pressure: %s");
+        provider.add("gtceu.machine.steam_tank.tooltip", "Stores steam without a fluid tank");
+        provider.add("gtceu.machine.steam_tank_valve.tooltip",
+                "Fluid steam in, ultra-low pressure steam out; also outputs stored steam");
+        provider.add("gtceu.machine.steam_pressure_reducer.tooltip",
+                "Injects water into steam to reduce its pressure, conserving total steam energy");
+        provider.add("gtceu.machine.exhaust_hatch.tooltip", "Accepts exhaust steam from turbines");
+        provider.add("gtceu.machine.cooling_tower.tooltip", "Condenses exhaust steam into distilled water");
+        provider.add("gtceu.machine.cooling_tower.rate", "§bProcessing Rate: §f%s mB/s");
+        provider.add("gtceu.multiblock.cooling_tower.exhaust", "Exhaust Steam");
+        provider.add("gtceu.multiblock.status", "Status");
+        provider.add("gtceu.multiblock.status.working", "Working");
+        provider.add("gtceu.multiblock.status.idle", "Idle");
+        provider.add("gtceu.machine.steam_turbine.status.no_steam", "No steam");
+        provider.add("gtceu.machine.steam_turbine.status.output", "Output: %s EU/t");
+        provider.add("gtceu.machine.steam_pressure_reducer.status.no_steam", "No steam or exhaust");
+        provider.add("gtceu.machine.steam_pressure_reducer.status.output", "Output: %s");
+        provider.add("gtceu.machine.cooling_tower.status.no_exhaust", "Waiting for exhaust steam");
+        provider.add("gtceu.machine.cooling_tower.output", "Distilled Water");
         provider.add("gtceu.gui.multiblock.max_power", "Max Voltage");
         provider.add("gtceu.gui.multiblock.cleanliness", "Cleanliness");
         provider.add("gtceu.gui.multiblock.clean_per_cycle", "Cleanliness per Cycle");

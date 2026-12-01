@@ -1297,6 +1297,14 @@ public class FirstDegreeMaterials {
                 .components(Hydrogen, 2, Oxygen, 1)
                 .buildAndRegister();
 
+        ExhaustSteam = GTMaterials.builder("exhaust_steam")
+                .gas(new FluidBuilder()
+                        .state(FluidState.GAS)
+                        .temperature(373)
+                        .customStill())
+                .flags(DISABLE_DECOMPOSITION)
+                .buildAndRegister();
+
         DistilledWater = GTMaterials.builder("distilled_water")
                 .fluid()
                 .color(0x4A94FF)

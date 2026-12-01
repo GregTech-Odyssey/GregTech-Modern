@@ -15,6 +15,7 @@ import com.gregtechceu.gtceu.api.machine.feature.ICleanroomProvider;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.steam.SimpleSteamMachine;
 import com.gregtechceu.gtceu.api.machine.steam.SteamBoilerMachine;
+import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
 import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
 import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
@@ -30,8 +31,10 @@ import com.gregtechceu.gtceu.common.machine.electric.*;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.*;
 import com.gregtechceu.gtceu.common.machine.steam.SteamLiquidBoilerMachine;
 import com.gregtechceu.gtceu.common.machine.steam.SteamMinerMachine;
+import com.gregtechceu.gtceu.common.machine.steam.SteamReducerMachine;
 import com.gregtechceu.gtceu.common.machine.steam.SteamSolarBoiler;
 import com.gregtechceu.gtceu.common.machine.steam.SteamSolidBoilerMachine;
+import com.gregtechceu.gtceu.common.machine.steam.SteamTurbineMachine;
 import com.gregtechceu.gtceu.common.machine.storage.*;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
@@ -279,9 +282,19 @@ public class GTMachines {
     public static final MachineDefinition[] COMBUSTION = registerSimpleGenerator("combustion",
             GTRecipeTypes.COMBUSTION_GENERATOR_FUELS, genericGeneratorTankSizeFunction, 0.1f, GTValues.LV, GTValues.MV,
             GTValues.HV);
-    public static final MachineDefinition[] STEAM_TURBINE = registerSimpleGenerator("steam_turbine",
-            GTRecipeTypes.STEAM_TURBINE_FUELS, steamGeneratorTankSizeFunction, 0.0f, GTValues.LV, GTValues.MV,
-            GTValues.HV);
+    public static final MachineDefinition[] STEAM_TURBINE = registerTieredMachines("steam_turbine",
+            (holder, tier) -> new SteamTurbineMachine(holder, tier),
+            (tier, builder) -> builder
+                    .langValue("%s Steam Turbine%s".formatted(VLVH[tier], VLVT[tier]))
+                    .allRotation()
+                    .renderer(() -> new SimpleGeneratorMachineRenderer(tier, GTCEu.id("block/generators/steam_turbine")))
+                    .tips(Tips.feature(Component.translatable("gtceu.machine.steam_turbine.tooltip")),
+                            Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
+                                    FormattingUtil.formatNumbers(16 * 1000))),
+                            Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_turbine_pressure",
+                                    SteamPressure.of(SteamTurbineMachine.getPressureRatingForTier(tier)).getDisplayName())))
+                    .register(),
+            GTValues.LV, GTValues.MV, GTValues.HV);
     public static final MachineDefinition[] GAS_TURBINE = registerSimpleGenerator("gas_turbine",
             GTRecipeTypes.GAS_TURBINE_FUELS, genericGeneratorTankSizeFunction, 0.1f, GTValues.LV, GTValues.MV,
             GTValues.HV);
@@ -729,9 +742,40 @@ public class GTMachines {
             .allRotation()
             .abilities(PartAbility.STEAM)
             .overlaySteamHullRenderer("steam_hatch")
-            .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.fluid_storage_capacity",
+            .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
                     FormattingUtil.formatNumbers(SteamHatchPartMachine.INITIAL_TANK_CAPACITY))),
+                    Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
+                            SteamPressure.LOW.getDisplayName(),
+                            FormattingUtil.formatNumbers(SteamPressure.LOW.getNominalPressure()))),
                     Tips.stat(Component.translatable("gtceu.machine.steam.steam_hatch.tooltip")))
+            .allowCoverOnFront(true)
+            .register();
+
+    public static final MachineDefinition STEAM_PRESSURE_REDUCER = REGISTRATE
+            .machine("steam_pressure_reducer", SteamReducerMachine::new)
+            .allRotation()
+            .overlaySteamHullRenderer("steam_hatch")
+            .langValue("Steam Pressure Reducer")
+            .tips(Tips.feature(Component.translatable("gtceu.machine.steam_pressure_reducer.tooltip")),
+                    Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
+                            SteamPressure.MEDIUM.getDisplayName(),
+                            FormattingUtil.formatNumbers(SteamPressure.MEDIUM.getNominalPressure()))),
+                    Tips.stat(Component.translatable("gtceu.machine.steam_pressure_reducer.pressure")),
+                    Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
+                            FormattingUtil.formatNumbers(256_000))))
+            .allowCoverOnFront(true)
+            .register();
+
+    public static final MachineDefinition EXHAUST_HATCH = REGISTRATE
+            .machine("exhaust_input_hatch", ExhaustHatchPartMachine::new)
+            .allRotation()
+            .abilities(PartAbility.EXHAUST_STEAM)
+            .overlaySteamHullRenderer("steam_hatch")
+            .langValue("Exhaust Steam Input Hatch")
+            .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
+                    FormattingUtil.formatNumbers(SteamHatchPartMachine.INITIAL_TANK_CAPACITY))),
+                    Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_any")),
+                    Tips.stat(Component.translatable("gtceu.machine.exhaust_hatch.tooltip")))
             .allowCoverOnFront(true)
             .register();
 
