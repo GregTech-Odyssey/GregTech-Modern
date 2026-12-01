@@ -116,21 +116,22 @@ public class GTCommands {
         OrePlacer placer = new OrePlacer();
         OreGenerator generator = placer.getOreGenCache().getOreGenerator();
 
-        try (BulkSectionAccess access = new BulkSectionAccess(level)) {
-            var generated = generator.generateOres(new OreGenerator.VeinConfiguration(metadata, random), level,
-                    chunkPos);
-            if (generated.isEmpty()) {
-                throw new CommandRuntimeException(Component.translatable("command.gtceu.place_vein.failure",
-                        id.toString(), sourcePos.toString()));
-            }
-            for (long pos : generated.get().getGeneratedChunks()) {
-                placer.placeVein(pos, random, access, generated.get(), AlwaysTrueTest.INSTANCE);
-                level.getChunk(ChunkPos.getX(pos), ChunkPos.getZ(pos)).setUnsaved(true);
-            }
-            context.getSource().sendSuccess(() -> Component.translatable("command.gtceu.place_vein.success",
-                    id.toString(), sourcePos.toString()), true);
+        var generated = generator.generateOres(new OreGenerator.VeinConfiguration(metadata, random), level, chunkPos);
+        if (generated.isEmpty()) {
+            throw new CommandRuntimeException(Component.translatable("command.gtceu.place_vein.failure",
+                    id.toString(), sourcePos.toShortString()));
         }
 
+        var veinData = generated.get();
+        try (BulkSectionAccess access = new BulkSectionAccess(level)) {
+            for (long pos : veinData.getGeneratedChunks()) {
+                placer.placeVein(pos, random, access, veinData, AlwaysTrueTest.INSTANCE);
+                level.getChunk(ChunkPos.getX(pos), ChunkPos.getZ(pos)).setUnsaved(true);
+            }
+        }
+
+        context.getSource().sendSuccess(() -> Component.translatable("command.gtceu.place_vein.success",
+                id.toString(), sourcePos.toShortString()), true);
         return 1;
     }
 }
