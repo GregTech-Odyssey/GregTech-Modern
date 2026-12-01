@@ -62,9 +62,14 @@ public class SteamHatchPartMachine extends WorkableTieredIOPartMachine {
     }
 
     protected SteamHatchPartMachine(MetaMachineBlockEntity holder, AEFluidKey fluidKey, long maxPressure) {
+        this(holder, fluidKey, maxPressure, INITIAL_TANK_CAPACITY);
+    }
+
+    protected SteamHatchPartMachine(MetaMachineBlockEntity holder, AEFluidKey fluidKey, long maxPressure,
+                                    long capacity) {
         super(holder, 0, IO.IN);
         this.fluidKey = fluidKey;
-        this.steamTank = new SteamContainer(this, INITIAL_TANK_CAPACITY, 0, maxPressure, IO.IN, fluidKey);
+        this.steamTank = new SteamContainer(this, capacity, 0, maxPressure, IO.IN, fluidKey);
         this.steamFluidHandler = new PressureFluidKeyHandler(() -> this.steamTank, IO.IN, SteamPressure.ULTRA_LOW_PRESSURE);
         new KeyHandlerTrait<>(this, steamFluidHandler, IO.IN);
     }
