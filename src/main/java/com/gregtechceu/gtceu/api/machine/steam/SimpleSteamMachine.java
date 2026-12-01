@@ -7,6 +7,7 @@ import com.gregtechceu.gtceu.api.machine.feature.IDummyEnergyMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IExhaustVentMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IFancyUIMachine;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableInventory;
+import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
@@ -31,9 +32,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.fluids.FluidType;
 
-import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import com.google.common.collect.Tables;
 import com.gto.datasynclib.annotations.SaveToDisk;
@@ -69,12 +68,12 @@ public class SimpleSteamMachine extends SteamWorkableMachine implements IExhaust
         super(holder, isHighPressure, args);
         this.importItems = createImportItemHandler(args);
         this.exportItems = createExportItemHandler(args);
-        this.energyContainer = new SteamEnergyContainer(getConversionRate(), steamTank);
+        this.energyContainer = new SteamEnergyContainer(steamTank, getConversionRate(), getSteamPressureRating());
     }
 
     @Override
-    protected NotifiableInventory<AEFluidKey> createSteamTank(Object... args) {
-        return NotifiableInventory.fluids(this, 1, 16 * FluidType.BUCKET_VOLUME, IO.NONE, IO.IN);
+    protected SteamContainer createSteamTank(Object... args) {
+        return new SteamContainer(this, getSteamCapacity(), getSteamPressureRating(), IO.IN);
     }
 
     protected NotifiableInventory<AEItemKey> createImportItemHandler(Object... args) {
@@ -191,14 +190,20 @@ public class SimpleSteamMachine extends SteamWorkableMachine implements IExhaust
     private final class SteamText implements Supplier<Component> {
 
         private long amount = -1;
+        private long pressure = -1;
         private Component text = Component.empty();
 
         @Override
         public Component get() {
-            long current = steamTank.storage.amountAt(0);
-            if (current != amount) {
+            long current = steamTank.getFluidStored();
+            long currentPressure = steamTank.getPressure();
+            if (current != amount || currentPressure != pressure) {
                 amount = current;
-                text = Component.literal(FormattingUtil.formatNumbers(current) + " / " + FormattingUtil.formatNumbers(steamTank.storage.slotLimit(0)) + " mB");
+                pressure = currentPressure;
+                Component tier = currentPressure <= 0 ? Component.empty() :
+                        Component.literal(" · ").append(SteamPressure.of(currentPressure).getDisplayName());
+                text = Component.literal(FormattingUtil.formatNumbers(current) + " / " +
+                        FormattingUtil.formatNumbers(steamTank.getCapacity()) + " mB").append(tier);
             }
             return text;
         }

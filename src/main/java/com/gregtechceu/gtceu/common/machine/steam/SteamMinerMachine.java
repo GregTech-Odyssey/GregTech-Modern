@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.api.machine.steam.SteamWorkableMachine;
 import com.gregtechceu.gtceu.api.machine.trait.EnchantmentSlotHandler;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableInventory;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
+import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
 import com.gregtechceu.gtceu.api.misc.TickTimeMonitor;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.forge.MenuItemAdapter;
@@ -41,9 +42,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.fluids.FluidType;
 
-import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
@@ -116,8 +115,8 @@ public class SteamMinerMachine extends SteamWorkableMachine implements IMiner, I
     }
 
     @Override
-    protected NotifiableInventory<AEFluidKey> createSteamTank(Object... args) {
-        return NotifiableInventory.fluids(this, 1, 16 * FluidType.BUCKET_VOLUME, IO.NONE, IO.IN);
+    protected SteamContainer createSteamTank(Object... args) {
+        return new SteamContainer(this, getSteamCapacity(), getSteamPressureRating(), IO.IN);
     }
 
     protected NotifiableInventory<AEItemKey> createImportItemHandler(@SuppressWarnings("unused") Object... args) {
@@ -243,18 +242,13 @@ public class SteamMinerMachine extends SteamWorkableMachine implements IMiner, I
     }
 
     private boolean drainSteam(boolean simulate) {
-        long stored = steamTank.storage.amountAt(0);
+        long stored = steamTank.getFluidStored();
+        long pressure = steamTank.getPressure();
         // 附魔会抬高耗汽；蒸汽不够时按比例削弱效果，而不是直接停机
         long cost = getRecipeLogic().resolveEnchantmentCost(energyPerTick, stored);
-        long resultSteam = stored - cost;
-        if (!this.isVentingBlocked() && resultSteam >= 0L && resultSteam <= steamTank.storage.slotLimit(0)) {
-            if (!simulate) {
-                var steam = steamTank.storage.keyAt(0);
-                if (steam != null) steamTank.storage.extract(0, steam, cost, false);
-            }
-            return true;
-        }
-        return false;
+        if (this.isVentingBlocked() || pressure < getSteamPressureRating() || stored < cost) return false;
+        if (!simulate) steamTank.removeFluid(pressure, cost, false);
+        return true;
     }
 
     @Override

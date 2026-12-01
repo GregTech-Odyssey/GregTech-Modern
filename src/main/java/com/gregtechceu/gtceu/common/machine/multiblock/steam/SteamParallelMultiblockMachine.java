@@ -12,14 +12,14 @@ import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockDisplayText;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.steam.SteamEnergyContainer;
-import com.gregtechceu.gtceu.api.machine.trait.NotifiableInventory;
+import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
-import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.recipe.modifier.ParallelLogic;
 import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.SteamHatchPartMachine;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.elements.ProgressBar;
@@ -37,8 +37,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEKeyTypes;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,18 +88,12 @@ public class SteamParallelMultiblockMachine extends WorkableMultiblockMachine im
     }
 
     protected void addSteamEnergy() {
+        // 蒸汽多方块只能放一个蒸汽输入仓
         for (var part : getParts(IWorkableMultiPart.class)) {
             if (!PartAbility.STEAM.isApplicable(part.self().getDefinition().get())) continue;
-            var handlers = part.getRecipeHandlers();
-            for (var hl : handlers) {
-                if (!hl.isValid(IO.IN)) continue;
-                for (var fluidHandler : hl.fluidHandlers) {
-                    if (!(fluidHandler instanceof NotifiableInventory<?> inventory) || inventory.keyType() != AEKeyTypes.FLUIDS) continue;
-                    @SuppressWarnings("unchecked")
-                    var steamTank = (NotifiableInventory<AEFluidKey>) inventory;
-                    energyContainer = new SteamEnergyContainer(getConversionRate(), steamTank);
-                    return;
-                }
+            if (part.self() instanceof SteamHatchPartMachine hatch) {
+                energyContainer = new SteamEnergyContainer(hatch.getSteamTank(), getConversionRate(), SteamPressure.ULTRA_LOW_PRESSURE);
+                return;
             }
         }
     }
@@ -146,7 +138,7 @@ public class SteamParallelMultiblockMachine extends WorkableMultiblockMachine im
         IMultiblockFancyUIMachine.super.addDisplayText(textList);
         if (isFormed()) {
             if (energyContainer instanceof SteamEnergyContainer container) {
-                textList.add(Component.translatable("gtceu.multiblock.steam.steam_stored", container.steamTank.storage.amountAt(0), container.steamTank.storage.slotLimit(0)));
+                textList.add(Component.translatable("gtceu.multiblock.steam.steam_stored", container.getFluidStored(), container.getCapacity()));
             }
             MultiblockDisplayText.builder(textList, true, false).addReasonLines(recipeLogic);
             if (recipeLogic.isWaiting() && IdleReasonInfo.reasonOf(recipeLogic) == null) {
@@ -213,11 +205,11 @@ public class SteamParallelMultiblockMachine extends WorkableMultiblockMachine im
     }
 
     private int steamAmount() {
-        return energyContainer instanceof SteamEnergyContainer container ? Keys.saturatedInt(container.steamTank.storage.amountAt(0)) : 0;
+        return energyContainer instanceof SteamEnergyContainer container ? Keys.saturatedInt(container.getFluidStored()) : 0;
     }
 
     private int steamCapacity() {
-        return energyContainer instanceof SteamEnergyContainer container ? Keys.saturatedInt(container.steamTank.storage.slotLimit(0)) : 0;
+        return energyContainer instanceof SteamEnergyContainer container ? Keys.saturatedInt(container.getCapacity()) : 0;
     }
 
     private long steamUsage() {

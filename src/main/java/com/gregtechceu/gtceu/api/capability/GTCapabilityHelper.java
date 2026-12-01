@@ -168,6 +168,16 @@ public class GTCapabilityHelper {
     }
 
     @Nullable
+    public static ISteamContainer getSteamContainer(BlockEntity blockEntity, @Nullable Direction side) {
+        return getBlockEntityGTCapability(GTCapability.STEAM_CONTAINER, blockEntity, side);
+    }
+
+    @Nullable
+    public static IExhaustSteamContainer getExhaustSteamContainer(BlockEntity blockEntity, @Nullable Direction side) {
+        return getBlockEntityGTCapability(GTCapability.EXHAUST_STEAM_CONTAINER, blockEntity, side);
+    }
+
+    @Nullable
     public static RecipeLogic getRecipeLogic(BlockEntity blockEntity) {
         if (MetaMachine.getMachine(blockEntity) instanceof IRecipeLogicMachine recipeLogicMachine) {
             return recipeLogicMachine.getRecipeLogic();
