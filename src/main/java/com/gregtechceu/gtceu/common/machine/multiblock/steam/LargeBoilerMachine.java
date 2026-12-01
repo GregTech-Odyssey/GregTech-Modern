@@ -5,9 +5,10 @@ import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.gui.fancy.TooltipsPanel;
 import com.gregtechceu.gtceu.api.machine.feature.IExplosionMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiblockFancyUIMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IWorkableMultiPart;
+import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
-import com.gregtechceu.gtceu.api.machine.steam.SteamTransfer;
 import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
 import com.gregtechceu.gtceu.api.misc.TickTimeMonitor;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -16,8 +17,10 @@ import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.recipe.modifier.ParallelLogic;
 import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
+import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.common.data.machines.GTMultiMachines;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.SteamOutputHatchPartMachine;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.elements.ProgressBar;
 import com.gregtechceu.gtceu.uipro.styletemplate.MachineEra;
@@ -161,7 +164,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
                 }
             }
             if (!steamTank.isEmpty()) {
-                SteamTransfer.pushAll(steamTank, this);
+                outputSteam();
             }
             if (explode) {
                 doExplosion(2.0F);
@@ -171,6 +174,36 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
 
     protected int getCoolDownRate() {
         return 1;
+    }
+
+    /**
+     * 蒸汽只从结构里的蒸汽输出仓输出；如果装了流体输出仓，则按 1:1 转成超低压流体蒸汽（损失压力）。
+     */
+    protected void outputSteam() {
+        boolean fluidOutput = false;
+        for (var part : getParts(IWorkableMultiPart.class)) {
+            if (steamTank.isEmpty()) break;
+            var definition = part.self().getDefinition().get();
+            if (PartAbility.STEAM_OUTPUT.isApplicable(definition) &&
+                    part.self() instanceof SteamOutputHatchPartMachine hatch) {
+                var target = hatch.getSteamTank();
+                long pressure = steamTank.getPressure();
+                if (pressure > target.getMaxPressure()) continue;
+                long amount = Math.min(steamTank.getFluidStored(), target.getFreeSpace());
+                if (amount <= 0) continue;
+                long moved = target.addFluid(pressure, amount, false);
+                if (moved > 0) steamTank.removeFluid(pressure, moved, false);
+            } else if (PartAbility.EXPORT_FLUIDS.isApplicable(definition)) {
+                fluidOutput = true;
+            }
+        }
+        if (fluidOutput && !steamTank.isEmpty()) {
+            long pressure = steamTank.getPressure();
+            long amount = Math.min(steamTank.getFluidStored(), 1000);
+            if (outputFluid(GTMaterials.Steam.getFluid(), amount)) {
+                steamTank.removeFluid(pressure, amount, false);
+            }
+        }
     }
 
     /**

@@ -763,6 +763,10 @@ public class MetaTileEntityLoader {
                 GTMachines.EXHAUST_HATCH.asStack(), "BPB", "PHP", "BPB", 'B',
                 new MaterialEntry(TagPrefix.plate, GTMaterials.Bronze), 'P',
                 new MaterialEntry(TagPrefix.pipeSmallFluid, GTMaterials.Bronze), 'H', GTBlocks.BRONZE_HULL.asStack());
+        VanillaRecipeHelper.addShapedRecipe(true, "steam_output_hatch",
+                GTMachines.STEAM_OUTPUT_HATCH.asStack(), "BPB", "PHP", "BPB", 'B',
+                new MaterialEntry(TagPrefix.plate, GTMaterials.Steel), 'P',
+                new MaterialEntry(TagPrefix.pipeSmallFluid, GTMaterials.Steel), 'H', GTBlocks.STEEL_HULL.asStack());
         VanillaRecipeHelper.addShapedRecipe(true, "cooling_tower",
                 GTMultiMachines.COOLING_TOWER.asStack(), "PCP", "CSC", "PCP", 'P',
                 new MaterialEntry(TagPrefix.pipeNormalFluid, GTMaterials.Steel), 'C',

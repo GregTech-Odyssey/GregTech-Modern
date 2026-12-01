@@ -1314,6 +1314,7 @@ public class LangHandler {
         provider.add("gtceu.part_ability.rotor_holder", "Rotor Holder");
         provider.add("gtceu.part_ability.pump_fluid_hatch", "Pump Fluid Hatch");
         provider.add("gtceu.part_ability.steam", "Steam Hatch");
+        provider.add("gtceu.part_ability.steam_output", "Steam Output Hatch");
         provider.add("gtceu.part_ability.exhaust_steam", "Exhaust Steam Hatch");
         provider.add("gtceu.part_ability.steam_import_items", "Steam Import Items");
         provider.add("gtceu.part_ability.steam_export_items", "Steam Export Items");

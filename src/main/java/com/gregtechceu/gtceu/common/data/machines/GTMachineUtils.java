@@ -607,7 +607,9 @@ public class GTMachineUtils {
                             .wherePart('X', fireboxPred)
                             .wherePart('C', blocks(casing.get()).setMinGlobalLimited(20)
                                     .or(Predicates.abilities(PartAbility.EXPORT_FLUIDS).setMinGlobalLimited(1)
-                                            .setPreviewCount(1)));
+                                            .setPreviewCount(1))
+                                    .or(Predicates.abilities(PartAbility.STEAM_OUTPUT).setMinGlobalLimited(1)
+                                            .setMaxGlobalLimited(2).setPreviewCount(1)));
                     var piece = Piece.start(LEFT, UP, FRONT)
                             .aisle("XXX", "CCC", "CCC", "CCC")
                             .aisle("XXX", "CPC", "CPC", "CCC")

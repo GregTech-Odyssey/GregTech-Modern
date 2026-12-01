@@ -779,6 +779,20 @@ public class GTMachines {
             .allowCoverOnFront(true)
             .register();
 
+    public static final MachineDefinition STEAM_OUTPUT_HATCH = REGISTRATE
+            .machine("steam_output_hatch", SteamOutputHatchPartMachine::new)
+            .allRotation()
+            .abilities(PartAbility.STEAM_OUTPUT)
+            .overlaySteamHullRenderer("steam_hatch")
+            .langValue("Steam Output Hatch")
+            .tips(Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
+                    FormattingUtil.formatNumbers(SteamOutputHatchPartMachine.OUTPUT_CAPACITY))),
+                    Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
+                            SteamPressure.LOW.getDisplayName(),
+                            FormattingUtil.formatNumbers(SteamPressure.LOW.getNominalPressure()))))
+            .allowCoverOnFront(true)
+            .register();
+
     public static final MachineDefinition COKE_OVEN_HATCH = REGISTRATE.machine("coke_oven_hatch", CokeOvenHatch::new)
             .allRotation()
             .modelRenderer(() -> GTCEu.id("block/machine/part/coke_oven_hatch"))
