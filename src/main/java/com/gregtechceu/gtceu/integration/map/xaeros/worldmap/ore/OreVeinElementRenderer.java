@@ -1,9 +1,6 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 
-import com.gregtechceu.gtceu.api.data.chemical.material.Material;
-import com.gregtechceu.gtceu.api.data.chemical.material.info.MaterialIconType;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
-import com.gregtechceu.gtceu.client.util.DrawUtil;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.utils.GTUtil;
@@ -14,9 +11,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import xaero.map.element.MapElementReader;
 import xaero.map.element.MapElementRenderProvider;
 import xaero.map.element.MapElementRenderer;
@@ -82,43 +77,19 @@ public class OreVeinElementRenderer extends
                                  boolean cave, float partialTicks) {
         GeneratedVeinMetadata vein = element.getVein();
         int iconSize = ConfigHolder.INSTANCE.compat.minimap.oreIconSize;
-
+        int start = -iconSize / 2;
+        int end = start + iconSize;
         var icon = element.getIcon();
-        Material firstMaterial = icon.material();
-        int materialARGB = icon.color();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
+        int iconColor = icon.color() | 0xFF000000;
+        graphics.fill(start, start, end, end, iconColor);
 
-        if (firstMaterial == null) {
-            var oreSprite = mc.getBlockRenderer().getBlockModel(icon.block()).getParticleIcon();
-            graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                    oreSprite, 1, 1, 1, 1);
-        } else {
-            float[] colors = DrawUtil.floats(materialARGB);
-            ResourceLocation oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(),
-                    true);
-            if (oreTexture != null) {
-                var oreSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(oreTexture);
-                graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                        oreSprite, colors[0], colors[1], colors[2], 1);
-            }
-            oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(), "secondary", true);
-            if (oreTexture != null) {
-                int materialSecondaryARGB = firstMaterial.getMaterialSecondaryARGB();
-                colors = DrawUtil.floats(materialSecondaryARGB);
-                var oreSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(oreTexture);
-                graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                        oreSprite, colors[0], colors[1], colors[2], 1);
-            }
-        }
-
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        int borderColor = ConfigHolder.INSTANCE.compat.minimap.getBorderColor(materialARGB | 0xFF000000);
+        int borderColor = ConfigHolder.INSTANCE.compat.minimap.getBorderColor(iconColor);
         if ((borderColor & 0xFF000000) != 0) {
             int thickness = iconSize / 16;
-            graphics.fill(-iconSize / 2, -iconSize / 2, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2 - thickness, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2, thickness, iconSize, borderColor);
-            graphics.fill(-iconSize / 2 - thickness, -iconSize / 2, thickness, iconSize, borderColor);
+            graphics.fill(start, start, end, start + thickness, borderColor);
+            graphics.fill(start, end - thickness, end, end, borderColor);
+            graphics.fill(start, start, start + thickness, end, borderColor);
+            graphics.fill(end - thickness, start, end, end, borderColor);
         }
         return true;
     }
