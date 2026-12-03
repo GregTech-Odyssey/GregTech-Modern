@@ -2576,6 +2576,7 @@
   "gtceu.gui.vein_drill.no_vein": "None below",
   "gtceu.gui.vein_drill.vein": "Vein: %s",
   "gtceu.gui.waiting_list": "Sending Queue:",
+  "gtceu.gui.xaeros.ore_search": "Search ore veins",
   "gtceu.hazard_trigger.any": "Any contact",
   "gtceu.hazard_trigger.description": "Caused by:",
   "gtceu.hazard_trigger.inhalation": "Inhalation",

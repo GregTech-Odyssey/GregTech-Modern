@@ -38,8 +38,6 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
                     .filter(element -> OreVeinSearch.matches(element.getSearchText(), searchTerm))
                     .map(element -> new OreVeinElement(element.getVein(), element.getName(), element.getIcon()))
                     .iterator();
-            context.worldmapWaypointsScale = WorldMap.INSTANCE.getConfigs().getClientConfigManager()
-                    .getEffective(WorldMapProfiledConfigOptions.WAYPOINT_SCALE).floatValue();
         } else {
             this.iterator = null;
         }

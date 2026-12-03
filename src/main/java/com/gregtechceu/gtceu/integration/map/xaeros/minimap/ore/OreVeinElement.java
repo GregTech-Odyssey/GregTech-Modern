@@ -30,6 +30,6 @@ public class OreVeinElement {
                     material -> TagPrefix.ore.getLocalizedName(material).getString());
             searchText.append(' ').append(entryName);
         }
-        this.searchText = OreVeinSearch.normalize(searchText.toString());
+        this.searchText = OreVeinSearch.index(searchText.toString());
     }
 }

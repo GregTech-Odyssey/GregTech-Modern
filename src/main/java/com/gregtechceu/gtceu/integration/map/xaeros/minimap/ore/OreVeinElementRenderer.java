@@ -1,17 +1,15 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore;
 
-import com.gregtechceu.gtceu.api.data.chemical.material.Material;
-import com.gregtechceu.gtceu.api.data.chemical.material.info.MaterialIconType;
-import com.gregtechceu.gtceu.client.util.DrawUtil;
+import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
-import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.Blocks;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import xaero.common.graphics.renderer.multitexture.MultiTextureRenderTypeRendererProvider;
@@ -20,8 +18,6 @@ import xaero.hud.minimap.element.render.MinimapElementRenderLocation;
 import xaero.hud.minimap.element.render.MinimapElementRenderer;
 
 public class OreVeinElementRenderer extends MinimapElementRenderer<OreVeinElement, OreVeinElementContext> {
-
-    protected static final ResourceLocation STONE = GTUtil.getResourceLocation("block/stone");
 
     private OreVeinElementRenderer(OreVeinElementReader elementReader,
                                    OreVeinElementRenderProvider provider,
@@ -41,51 +37,51 @@ public class OreVeinElementRenderer extends MinimapElementRenderer<OreVeinElemen
                                  MinimapElementRenderInfo renderInfo,
                                  GuiGraphics graphics, MultiBufferSource.BufferSource renderTypeBuffers) {
         int iconSize = ConfigHolder.INSTANCE.compat.minimap.oreIconSize;
-
+        int start = -iconSize / 2;
+        int end = start + iconSize;
+        var mc = Minecraft.getInstance();
         var icon = element.getIcon();
-        Material firstMaterial = icon.material();
+        var material = icon.material();
         int materialARGB = icon.color();
         RenderSystem.setShaderColor(1, 1, 1, 1);
 
-        if (firstMaterial == null) {
-            var oreSprite = Minecraft.getInstance().getBlockRenderer().getBlockModel(icon.block()).getParticleIcon();
-            graphics.blit(-iconSize / 2, -iconSize / 2, 0, iconSize, iconSize,
+        if (material == null) {
+            var oreSprite = mc.getBlockRenderer().getBlockModel(icon.block()).getParticleIcon();
+            graphics.blit(start, start, 0, iconSize, iconSize,
                     oreSprite, 1, 1, 1, 1);
         } else {
-            float[] colors = DrawUtil.floats(materialARGB);
-            ResourceLocation oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(),
-                    true);
-            if (oreTexture != null) {
-                var oreSprite = Minecraft.getInstance()
-                        .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-                        .apply(oreTexture);
-                graphics.blit(-iconSize / 2, -iconSize / 2, 0, iconSize, iconSize,
-                        oreSprite, colors[0], colors[1], colors[2], 1);
-            }
+            var atlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+            var stoneSprite = mc.getBlockRenderer().getBlockModel(Blocks.STONE.defaultBlockState()).getParticleIcon();
+            graphics.blit(start, start, 0, iconSize, iconSize, stoneSprite, 1, 1, 1, 1);
+
+            var oreIconType = TagPrefix.ore.materialIconType();
+            var layer0 = atlas.apply(oreIconType.getBlockTexturePath(material.getMaterialIconSet(), true));
+            var layer1 = atlas.apply(oreIconType.getBlockTexturePath(material.getMaterialIconSet(), "layer2", true));
+            // Preserve the opaque base in Xaero's minimap framebuffer when drawing transparent ore layers.
+            RenderSystem.colorMask(true, true, true, false);
+            this.blitLayer(graphics, layer0, material.getLayerARGB(0), start, iconSize);
+            this.blitLayer(graphics, layer1, material.getLayerARGB(1), start, iconSize);
+            RenderSystem.colorMask(true, true, true, true);
         }
-        // FIXME drawing the 2nd layer makes xaero's minimap transparent. so we won't. for now.
-        // oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(), "secondary",
-        // true);
-        // if (oreTexture != null) {
-        // int materialSecondaryARGB = firstMaterial.getMaterialSecondaryARGB();
-        // colors = DrawUtil.floats(materialSecondaryARGB);
-        // var oreSprite = Minecraft.getInstance()
-        // .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-        // .apply(oreTexture);
-        // graphics.blit(-iconSize / 2, -iconSize / 2, 0, iconSize, iconSize,
-        // oreSprite, colors[0], colors[1], colors[2], 1);
-        // }
 
         RenderSystem.setShaderColor(1, 1, 1, 1);
         int borderColor = ConfigHolder.INSTANCE.compat.minimap.getBorderColor(materialARGB | 0xFF000000);
         if ((borderColor & 0xFF000000) != 0) {
-            int thickness = iconSize / 16;
-            graphics.fill(-iconSize / 2, -iconSize / 2, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2 - thickness, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2, thickness, iconSize, borderColor);
-            graphics.fill(-iconSize / 2 - thickness, -iconSize / 2, thickness, iconSize, borderColor);
+            int thickness = Math.max(1, iconSize / 16);
+            graphics.fill(start, start, end, start + thickness, borderColor);
+            graphics.fill(start, end - thickness, end, end, borderColor);
+            graphics.fill(start, start, start + thickness, end, borderColor);
+            graphics.fill(end - thickness, start, end, end, borderColor);
         }
         return true;
+    }
+
+    private void blitLayer(GuiGraphics graphics, TextureAtlasSprite sprite, int color, int start, int iconSize) {
+        graphics.blit(start, start, 0, iconSize, iconSize, sprite,
+                (color >> 16 & 0xFF) / 255.0F,
+                (color >> 8 & 0xFF) / 255.0F,
+                (color & 0xFF) / 255.0F,
+                (color >>> 24) / 255.0F);
     }
 
     @Override

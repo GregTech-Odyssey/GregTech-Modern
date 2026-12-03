@@ -31,7 +31,7 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
 
     private static final int ORE_SEARCH_WIDTH = 160;
     private static final int ORE_SEARCH_HEIGHT = 20;
-    private static final int ORE_SEARCH_Y = 8;
+    private static final int ORE_SEARCH_Y = 28;
 
     @Shadow
     public abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addButton(T guiEventListener);

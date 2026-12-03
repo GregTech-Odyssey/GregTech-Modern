@@ -1,6 +1,5 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 
-import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 
@@ -20,8 +19,6 @@ import java.util.stream.Collectors;
 public class OreVeinElementReader extends
                                   MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
 
-    private static final int HITBOX_PADDING = 2;
-
     @Override
     public boolean isHidden(OreVeinElement element, OreVeinElementContext context) {
         return !GroupingMapRenderer.getInstance().doShowLayer("ore_veins");
@@ -33,18 +30,15 @@ public class OreVeinElementReader extends
     }
 
     @Override
-    public float getBoxScale(int location, OreVeinElement element, OreVeinElementContext context) {
-        return context.worldmapWaypointsScale;
-    }
-
-    @Override
     public double getRenderX(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getX();
+        int chunkSize = OreVeinElementRenderer.CHUNK_ICON_SIZE;
+        return Math.floorDiv(element.getVein().center().getX(), chunkSize) * chunkSize + chunkSize / 2;
     }
 
     @Override
     public double getRenderZ(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getZ();
+        int chunkSize = OreVeinElementRenderer.CHUNK_ICON_SIZE;
+        return Math.floorDiv(element.getVein().center().getZ(), chunkSize) * chunkSize + chunkSize / 2;
     }
 
     @Override
@@ -68,7 +62,12 @@ public class OreVeinElementReader extends
     }
 
     private int getInteractionBoxHalfSize() {
-        return ConfigHolder.INSTANCE.compat.minimap.oreIconSize / 2 + HITBOX_PADDING;
+        return OreVeinElementRenderer.CHUNK_ICON_SIZE / 2;
+    }
+
+    @Override
+    public float getBoxScale(int location, OreVeinElement element, OreVeinElementContext context) {
+        return context.scale;
     }
 
     @Override
@@ -125,7 +124,7 @@ public class OreVeinElementReader extends
 
     @Override
     public boolean shouldScaleBoxWithOptionalScale() {
-        return true;
+        return false;
     }
 
     @Override
