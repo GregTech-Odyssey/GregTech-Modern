@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinSearch;
 import com.gregtechceu.gtceu.integration.map.xaeros.XaerosRenderer;
 
 import net.minecraft.client.Minecraft;
@@ -14,16 +15,27 @@ import java.util.Iterator;
 
 public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVeinElement, OreVeinElementContext> {
 
+    private static String searchTerm = "";
     private Iterator<OreVeinElement> iterator;
 
     public OreVeinElementRenderProvider() {}
+
+    public static String getSearchTerm() {
+        return searchTerm;
+    }
+
+    public static void setSearchTerm(String searchTerm) {
+        OreVeinElementRenderProvider.searchTerm = OreVeinSearch.normalize(searchTerm);
+    }
 
     public void begin(int location, OreVeinElementContext context) {
         if (WorldMap.INSTANCE.getConfigs().getClientConfigManager()
                 .getEffective(WorldMapProfiledConfigOptions.WAYPOINTS)) {
             ResourceKey<Level> currentDim = Minecraft.getInstance().level.dimension();
+            String searchTerm = OreVeinElementRenderProvider.searchTerm;
             this.iterator = XaerosRenderer.oreElements.get(currentDim).values()
                     .stream()
+                    .filter(element -> OreVeinSearch.matches(element.getSearchText(), searchTerm))
                     .map(element -> new OreVeinElement(element.getVein(), element.getName(), element.getIcon()))
                     .iterator();
             context.worldmapWaypointsScale = WorldMap.INSTANCE.getConfigs().getClientConfigManager()

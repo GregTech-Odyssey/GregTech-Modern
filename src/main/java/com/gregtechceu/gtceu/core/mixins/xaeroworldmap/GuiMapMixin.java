@@ -4,8 +4,10 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ButtonState;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.gui.GuiTexturedButtonWithSize;
+import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElementRenderProvider;
 
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -27,6 +29,10 @@ import xaero.map.gui.ScreenBase;
 @Mixin(value = GuiMap.class, remap = false)
 public abstract class GuiMapMixin extends ScreenBase implements IRightClickableElement {
 
+    private static final int ORE_SEARCH_WIDTH = 160;
+    private static final int ORE_SEARCH_HEIGHT = 20;
+    private static final int ORE_SEARCH_Y = 8;
+
     @Shadow
     public abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addButton(T guiEventListener);
 
@@ -36,6 +42,13 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
 
     @Inject(method = "init", at = @At("TAIL"), remap = true)
     private void gtceu$injectInitGui(CallbackInfo ci) {
+        EditBox oreSearch = new EditBox(font, (width - ORE_SEARCH_WIDTH) / 2, ORE_SEARCH_Y,
+                ORE_SEARCH_WIDTH, ORE_SEARCH_HEIGHT, Component.empty());
+        oreSearch.setHint(Component.translatable("gtceu.gui.xaeros.ore_search"));
+        oreSearch.setValue(OreVeinElementRenderProvider.getSearchTerm());
+        oreSearch.setResponder(OreVeinElementRenderProvider::setSearchTerm);
+        addButton(oreSearch);
+
         if (!ConfigHolder.INSTANCE.compat.minimap.toggle.xaerosMapIntegration) return;
         int startX, startY, xOffset, yOffset;
 
