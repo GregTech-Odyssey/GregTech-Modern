@@ -244,7 +244,7 @@ public class ConfigHolder {
             @Configurable
             @Configurable.Comment({ "The color to draw a box around the ore icon with.",
                     "Accepts either an ARGB hex color prefixed with # or the string 'material' to use the ore's material color" })
-            public String borderColor = "#00000000";
+            public String borderColor = "material";
 
             @Configurable
             @Configurable.Comment({ "Which part of the screen to anchor buttons to", "Default: \"BOTTOM_LEFT\"" })

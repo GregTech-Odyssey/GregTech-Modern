@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 
+import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinIconRenderer;
 
@@ -21,11 +22,6 @@ public class OreVeinElementRenderer extends
 
     public static final int CHUNK_ICON_SIZE = 16;
 
-    /** Returns the screen-space edge length of one map chunk at the current map scale. */
-    public static int getChunkIconSize(double scale) {
-        return Math.max(1, (int) Math.round(CHUNK_ICON_SIZE * scale));
-    }
-
     protected OreVeinElementRenderer(OreVeinElementContext context,
                                      MapElementRenderProvider<OreVeinElement, OreVeinElementContext> provider,
                                      MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> reader) {
@@ -46,7 +42,6 @@ public class OreVeinElementRenderer extends
                              MultiTextureRenderTypeRendererProvider rendererProvider,
                              boolean pre) {
         var context = this.getContext();
-        context.scale = (float) scale;
         context.blockAtlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         context.stoneSprite = mc.getBlockRenderer().getBlockModel(Blocks.STONE.defaultBlockState()).getParticleIcon();
     }
@@ -86,7 +81,7 @@ public class OreVeinElementRenderer extends
                                  boolean cave, float partialTicks) {
         var context = this.getContext();
         OreVeinIconRenderer.render(graphics, mc, context.blockAtlas, context.stoneSprite,
-                element.getIcon(), getChunkIconSize(scale), false);
+                element.getIcon(), ConfigHolder.INSTANCE.compat.minimap.oreIconSize, false);
         return true;
     }
 

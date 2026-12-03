@@ -6430,5 +6430,6 @@
     "gtceu.machine.recipe_handling.on.desc": "该仓参与配方匹配与执行；点击可关闭。",
     "gtceu.machine.recipe_handling.off.desc": "配方会忽略该仓：不匹配、不扣料、也不接收产物；自动输入输出照常，点击可开启。",
     "cover.recipe_handler_control.redstone_blocked": "红石信号禁止配方处理",
-    "gtceu.gui.xaeros.ore_search": "搜索矿脉"
+    "gtceu.gui.xaeros.ore_search": "搜索矿脉",
+    "gtceu.gui.xaeros.mark_depleted_hint": "标记枯竭 DELETE"
 }

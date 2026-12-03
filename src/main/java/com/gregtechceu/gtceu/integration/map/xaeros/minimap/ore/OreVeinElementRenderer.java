@@ -17,6 +17,10 @@ import xaero.hud.minimap.element.render.MinimapElementRenderer;
 
 public class OreVeinElementRenderer extends MinimapElementRenderer<OreVeinElement, OreVeinElementContext> {
 
+    static int getIconSize() {
+        return Math.max(4, ConfigHolder.INSTANCE.compat.minimap.oreIconSize / 2);
+    }
+
     private OreVeinElementRenderer(OreVeinElementReader elementReader,
                                    OreVeinElementRenderProvider provider,
                                    OreVeinElementContext context) {
@@ -40,7 +44,7 @@ public class OreVeinElementRenderer extends MinimapElementRenderer<OreVeinElemen
                                  MinimapElementRenderInfo renderInfo,
                                  GuiGraphics graphics, MultiBufferSource.BufferSource renderTypeBuffers) {
         OreVeinIconRenderer.render(graphics, Minecraft.getInstance(), this.context.blockAtlas, this.context.stoneSprite,
-                element.getIcon(), ConfigHolder.INSTANCE.compat.minimap.oreIconSize, true);
+                element.getIcon(), getIconSize(), true);
         return true;
     }
 

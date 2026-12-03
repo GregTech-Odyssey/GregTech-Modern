@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ButtonState;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.gui.GuiTexturedButtonWithSize;
+import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElement;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElementRenderProvider;
 
 import net.minecraft.client.gui.components.Button;
@@ -15,14 +16,17 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 
+import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import xaero.lib.client.gui.widget.Tooltip;
 import xaero.map.MapProcessor;
+import xaero.map.element.HoveredMapElementHolder;
 import xaero.map.gui.GuiMap;
 import xaero.map.gui.IRightClickableElement;
 import xaero.map.gui.ScreenBase;
@@ -38,6 +42,14 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
     private static final int gtceu$ORE_SEARCH_Y = 28;
     @Unique
     private EditBox gtceu$oreSearch;
+
+    @Shadow
+    private HoveredMapElementHolder<?, ?> viewed;
+
+    @Shadow
+    private boolean isUsingTextField() {
+        throw new AssertionError();
+    }
 
     @Shadow
     public abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addButton(T guiEventListener);
@@ -151,5 +163,14 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
     @Inject(method = "tick", at = @At("TAIL"), remap = true)
     private void gtceu$injectTick(CallbackInfo ci) {
         if (gtceu$oreSearch != null) gtceu$oreSearch.tick();
+    }
+
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, remap = true)
+    private void gtceu$injectKeyPressed(int keyCode, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
+        if (keyCode == GLFW.GLFW_KEY_DELETE && !isUsingTextField() &&
+                viewed != null && viewed.getElement() instanceof OreVeinElement oreVein) {
+            oreVein.toggleDepleted();
+            cir.setReturnValue(true);
+        }
     }
 }
