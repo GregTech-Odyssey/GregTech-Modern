@@ -3,6 +3,7 @@ package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinIconRenderer;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,8 @@ import java.util.List;
 public class OreVeinElementReader extends
                                   MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
 
+    private static final int NAME_LABEL_TOP_PADDING = 32;
+
     @Override
     public boolean isHidden(OreVeinElement element, OreVeinElementContext context) {
         return !GroupingMapRenderer.getInstance().doShowLayer("ore_veins");
@@ -33,14 +36,12 @@ public class OreVeinElementReader extends
 
     @Override
     public double getRenderX(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        int chunkSize = OreVeinElementRenderer.CHUNK_ICON_SIZE;
-        return Math.floorDiv(element.getVein().center().getX(), chunkSize) * chunkSize + chunkSize / 2;
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getX());
     }
 
     @Override
     public double getRenderZ(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        int chunkSize = OreVeinElementRenderer.CHUNK_ICON_SIZE;
-        return Math.floorDiv(element.getVein().center().getZ(), chunkSize) * chunkSize + chunkSize / 2;
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getZ());
     }
 
     @Override
@@ -138,7 +139,7 @@ public class OreVeinElementReader extends
 
     @Override
     public int getRenderBoxTop(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return this.getInteractionBoxTop(element, context, partialTicks) - 32;
+        return this.getInteractionBoxTop(element, context, partialTicks) - NAME_LABEL_TOP_PADDING;
     }
 
     @Override

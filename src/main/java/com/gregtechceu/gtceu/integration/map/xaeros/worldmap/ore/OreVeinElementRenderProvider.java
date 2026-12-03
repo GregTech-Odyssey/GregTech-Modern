@@ -17,7 +17,9 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
 
     private static String rawSearchTerm = "";
     private static String searchTerm = "";
-    private Iterator<OreVeinElement> iterator;
+    private Iterator<com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement> sourceIterator;
+    private String activeSearchTerm = "";
+    private com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement nextElement;
 
     public OreVeinElementRenderProvider() {}
 
@@ -31,27 +33,42 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
     }
 
     public void begin(int location, OreVeinElementContext context) {
+        this.nextElement = null;
         if (WorldMap.INSTANCE.getConfigs().getClientConfigManager()
                 .getEffective(WorldMapProfiledConfigOptions.WAYPOINTS)) {
             ResourceKey<Level> currentDim = Minecraft.getInstance().level.dimension();
-            String searchTerm = OreVeinElementRenderProvider.searchTerm;
-            this.iterator = XaerosRenderer.oreElements.get(currentDim).values()
-                    .stream()
-                    .filter(element -> OreVeinSearch.matches(element.getSearchText(), searchTerm))
-                    .map(element -> new OreVeinElement(element.getVein(), element.getName(), element.getIcon()))
-                    .iterator();
+            this.activeSearchTerm = OreVeinElementRenderProvider.searchTerm;
+            this.sourceIterator = XaerosRenderer.oreElements.get(currentDim).values().iterator();
+            this.advance();
         } else {
-            this.iterator = null;
+            this.sourceIterator = null;
+        }
+    }
+
+    private void advance() {
+        this.nextElement = null;
+        if (this.sourceIterator == null) return;
+        while (this.sourceIterator.hasNext()) {
+            var candidate = this.sourceIterator.next();
+            if (OreVeinSearch.matches(candidate.getSearchText(), this.activeSearchTerm)) {
+                this.nextElement = candidate;
+                return;
+            }
         }
     }
 
     public boolean hasNext(int location, OreVeinElementContext context) {
-        return this.iterator != null && this.iterator.hasNext();
+        return this.nextElement != null;
     }
 
     public OreVeinElement getNext(int location, OreVeinElementContext context) {
-        return this.iterator.next();
+        var current = this.nextElement;
+        this.advance();
+        return new OreVeinElement(current.getVein(), current.getName(), current.getIcon());
     }
 
-    public void end(int location, OreVeinElementContext context) {}
+    public void end(int location, OreVeinElementContext context) {
+        this.sourceIterator = null;
+        this.nextElement = null;
+    }
 }

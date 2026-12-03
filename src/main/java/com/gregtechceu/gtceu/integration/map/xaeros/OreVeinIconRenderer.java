@@ -15,9 +15,16 @@ import java.util.function.Function;
 
 public final class OreVeinIconRenderer {
 
+    private static final int CHUNK_SIZE = 16;
+    private static final int CHUNK_HALF_SIZE = CHUNK_SIZE / 2;
     private static final int MIN_BORDER_ICON_SIZE = 4;
+    private static final int BORDER_THICKNESS_DIVISOR = 16;
 
     private OreVeinIconRenderer() {}
+
+    public static int chunkCenter(int coord) {
+        return Math.floorDiv(coord, CHUNK_SIZE) * CHUNK_SIZE + CHUNK_HALF_SIZE;
+    }
 
     public static void render(GuiGraphics graphics, Minecraft mc,
                               Function<ResourceLocation, TextureAtlasSprite> blockAtlas,
@@ -53,7 +60,7 @@ public final class OreVeinIconRenderer {
         RenderSystem.setShaderColor(1, 1, 1, 1);
         int borderColor = ConfigHolder.INSTANCE.compat.minimap.getBorderColor(icon.color() | 0xFF000000);
         if (iconSize >= MIN_BORDER_ICON_SIZE && (borderColor & 0xFF000000) != 0) {
-            int thickness = Math.max(1, iconSize / 16);
+            int thickness = Math.max(1, iconSize / BORDER_THICKNESS_DIVISOR);
             graphics.fill(start, start, end, start + thickness, borderColor);
             graphics.fill(start, end - thickness, end, end, borderColor);
             graphics.fill(start, start, start + thickness, end, borderColor);

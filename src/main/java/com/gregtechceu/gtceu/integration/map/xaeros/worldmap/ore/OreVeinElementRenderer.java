@@ -20,8 +20,6 @@ import xaero.map.graphics.renderer.multitexture.MultiTextureRenderTypeRendererPr
 public class OreVeinElementRenderer extends
                                     MapElementRenderer<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
 
-    public static final int CHUNK_ICON_SIZE = 16;
-
     protected OreVeinElementRenderer(OreVeinElementContext context,
                                      MapElementRenderProvider<OreVeinElement, OreVeinElementContext> provider,
                                      MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> reader) {
