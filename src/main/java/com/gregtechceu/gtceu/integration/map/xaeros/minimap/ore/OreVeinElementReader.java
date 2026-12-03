@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore;
 
-import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinIconRenderer;
 
 import net.minecraft.client.Minecraft;
 
@@ -18,7 +18,7 @@ public class OreVeinElementReader extends MinimapElementReader<OreVeinElement, O
 
     @Override
     public double getRenderX(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getX();
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getX());
     }
 
     @Override
@@ -28,7 +28,7 @@ public class OreVeinElementReader extends MinimapElementReader<OreVeinElement, O
 
     @Override
     public double getRenderZ(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getZ();
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getZ());
     }
 
     @Override
@@ -52,7 +52,7 @@ public class OreVeinElementReader extends MinimapElementReader<OreVeinElement, O
     }
 
     private int getInteractionBoxHalfSize() {
-        return ConfigHolder.INSTANCE.compat.minimap.oreIconSize / 2 + HITBOX_PADDING;
+        return OreVeinElementRenderer.getIconSize() / 2 + HITBOX_PADDING;
     }
 
     @Override
