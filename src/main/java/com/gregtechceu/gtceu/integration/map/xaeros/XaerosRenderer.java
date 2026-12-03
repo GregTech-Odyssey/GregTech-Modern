@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.integration.map.GenericMapRenderer;
 import com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement;
+import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElementRenderProvider;
 
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
@@ -68,5 +69,6 @@ public class XaerosRenderer extends GenericMapRenderer {
         oreElements.clear();
         fluidElements.clear();
         bedrockOreElements.clear();
+        OreVeinElementRenderProvider.setSearchTerm("");
     }
 }

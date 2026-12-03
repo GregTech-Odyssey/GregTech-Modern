@@ -17,6 +17,7 @@ import net.minecraft.world.entity.Entity;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -29,9 +30,14 @@ import xaero.map.gui.ScreenBase;
 @Mixin(value = GuiMap.class, remap = false)
 public abstract class GuiMapMixin extends ScreenBase implements IRightClickableElement {
 
-    private static final int ORE_SEARCH_WIDTH = 160;
-    private static final int ORE_SEARCH_HEIGHT = 20;
-    private static final int ORE_SEARCH_Y = 28;
+    @Unique
+    private static final int gtceu$ORE_SEARCH_WIDTH = 160;
+    @Unique
+    private static final int gtceu$ORE_SEARCH_HEIGHT = 20;
+    @Unique
+    private static final int gtceu$ORE_SEARCH_Y = 28;
+    @Unique
+    private EditBox gtceu$oreSearch;
 
     @Shadow
     public abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addButton(T guiEventListener);
@@ -42,14 +48,15 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
 
     @Inject(method = "init", at = @At("TAIL"), remap = true)
     private void gtceu$injectInitGui(CallbackInfo ci) {
-        EditBox oreSearch = new EditBox(font, (width - ORE_SEARCH_WIDTH) / 2, ORE_SEARCH_Y,
-                ORE_SEARCH_WIDTH, ORE_SEARCH_HEIGHT, Component.empty());
+        gtceu$oreSearch = null;
+        if (!ConfigHolder.INSTANCE.compat.minimap.toggle.xaerosMapIntegration) return;
+
+        EditBox oreSearch = new EditBox(font, (width - gtceu$ORE_SEARCH_WIDTH) / 2, gtceu$ORE_SEARCH_Y,
+                gtceu$ORE_SEARCH_WIDTH, gtceu$ORE_SEARCH_HEIGHT, Component.empty());
         oreSearch.setHint(Component.translatable("gtceu.gui.xaeros.ore_search"));
         oreSearch.setValue(OreVeinElementRenderProvider.getSearchTerm());
         oreSearch.setResponder(OreVeinElementRenderProvider::setSearchTerm);
-        addButton(oreSearch);
-
-        if (!ConfigHolder.INSTANCE.compat.minimap.toggle.xaerosMapIntegration) return;
+        gtceu$oreSearch = addButton(oreSearch);
         int startX, startY, xOffset, yOffset;
 
         switch (ConfigHolder.INSTANCE.compat.minimap.direction) {
@@ -139,5 +146,10 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
             addButton(mapButton);
             offset++;
         }
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"), remap = true)
+    private void gtceu$injectTick(CallbackInfo ci) {
+        if (gtceu$oreSearch != null) gtceu$oreSearch.tick();
     }
 }

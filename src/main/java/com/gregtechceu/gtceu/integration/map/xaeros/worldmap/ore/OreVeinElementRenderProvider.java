@@ -15,16 +15,18 @@ import java.util.Iterator;
 
 public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVeinElement, OreVeinElementContext> {
 
+    private static String rawSearchTerm = "";
     private static String searchTerm = "";
     private Iterator<OreVeinElement> iterator;
 
     public OreVeinElementRenderProvider() {}
 
     public static String getSearchTerm() {
-        return searchTerm;
+        return rawSearchTerm;
     }
 
     public static void setSearchTerm(String searchTerm) {
+        OreVeinElementRenderProvider.rawSearchTerm = searchTerm;
         OreVeinElementRenderProvider.searchTerm = OreVeinSearch.normalize(searchTerm);
     }
 
