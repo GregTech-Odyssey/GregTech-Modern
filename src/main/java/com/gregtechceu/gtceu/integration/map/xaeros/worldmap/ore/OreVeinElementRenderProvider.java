@@ -15,29 +15,19 @@ import java.util.Iterator;
 
 public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVeinElement, OreVeinElementContext> {
 
-    private static String rawSearchTerm = "";
-    private static String searchTerm = "";
     private Iterator<com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement> sourceIterator;
     private String activeSearchTerm = "";
     private com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement nextElement;
 
     public OreVeinElementRenderProvider() {}
 
-    public static String getSearchTerm() {
-        return rawSearchTerm;
-    }
-
-    public static void setSearchTerm(String searchTerm) {
-        OreVeinElementRenderProvider.rawSearchTerm = searchTerm;
-        OreVeinElementRenderProvider.searchTerm = OreVeinSearch.normalize(searchTerm);
-    }
-
     public void begin(int location, OreVeinElementContext context) {
         this.nextElement = null;
         if (WorldMap.INSTANCE.getConfigs().getClientConfigManager()
                 .getEffective(WorldMapProfiledConfigOptions.WAYPOINTS)) {
             ResourceKey<Level> currentDim = Minecraft.getInstance().level.dimension();
-            this.activeSearchTerm = OreVeinElementRenderProvider.searchTerm;
+            this.activeSearchTerm = OreVeinSearch.getNormalizedSearchTerm();
+            if (!this.activeSearchTerm.isEmpty()) OreVeinSearch.syncLanguage();
             this.sourceIterator = XaerosRenderer.oreElements.get(currentDim).values().iterator();
             this.advance();
         } else {
@@ -50,7 +40,7 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
         if (this.sourceIterator == null) return;
         while (this.sourceIterator.hasNext()) {
             var candidate = this.sourceIterator.next();
-            if (OreVeinSearch.matches(candidate.getSearchText(), this.activeSearchTerm)) {
+            if (OreVeinSearch.matches(candidate.getVein(), this.activeSearchTerm)) {
                 this.nextElement = candidate;
                 return;
             }

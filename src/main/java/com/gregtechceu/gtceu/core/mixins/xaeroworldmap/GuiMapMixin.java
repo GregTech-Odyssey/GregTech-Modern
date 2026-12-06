@@ -3,9 +3,9 @@ package com.gregtechceu.gtceu.core.mixins.xaeroworldmap;
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ButtonState;
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinSearch;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.gui.GuiTexturedButtonWithSize;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElement;
-import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElementRenderProvider;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -66,8 +66,8 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
         EditBox oreSearch = new EditBox(font, (width - gtceu$ORE_SEARCH_WIDTH) / 2, gtceu$ORE_SEARCH_Y,
                 gtceu$ORE_SEARCH_WIDTH, gtceu$ORE_SEARCH_HEIGHT, Component.empty());
         oreSearch.setHint(Component.translatable("gtceu.gui.xaeros.ore_search"));
-        oreSearch.setValue(OreVeinElementRenderProvider.getSearchTerm());
-        oreSearch.setResponder(OreVeinElementRenderProvider::setSearchTerm);
+        oreSearch.setValue(OreVeinSearch.getSearchTerm());
+        oreSearch.setResponder(OreVeinSearch::setSearchTerm);
         gtceu$oreSearch = addButton(oreSearch);
         int startX, startY, xOffset, yOffset;
 

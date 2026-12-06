@@ -1,6 +1,14 @@
 package com.gregtechceu.gtceu.integration.map.xaeros;
 
+import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
+import com.gregtechceu.gtceu.api.data.worldgen.GTOreDefinition;
+import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
+import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
+
+import net.minecraft.client.Minecraft;
+
 import com.ibm.icu.text.Transliterator;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
 import java.util.Locale;
 
@@ -11,10 +19,43 @@ public final class OreVeinSearch {
     private static final ThreadLocal<Transliterator> LATIN_TO_ASCII = ThreadLocal.withInitial(
             () -> Transliterator.getInstance("Latin-ASCII"));
 
+    private static String rawSearchTerm = "";
+    private static String searchTerm = "";
+    private static String cachedLanguage = "";
+    private static final Reference2ObjectOpenHashMap<GTOreDefinition, String> indexCache = new Reference2ObjectOpenHashMap<>();
+
     private OreVeinSearch() {}
 
+    public static String getSearchTerm() {
+        return rawSearchTerm;
+    }
+
+    public static String getNormalizedSearchTerm() {
+        return searchTerm;
+    }
+
+    public static void setSearchTerm(String term) {
+        rawSearchTerm = term;
+        searchTerm = normalize(term);
+    }
+
+    public static void clear() {
+        rawSearchTerm = "";
+        searchTerm = "";
+        indexCache.clear();
+    }
+
+    /** 语言切换时失效按矿脉定义缓存的本地化拼音索引。 */
+    public static void syncLanguage() {
+        String language = Minecraft.getInstance().getLanguageManager().getSelected();
+        if (!language.equals(cachedLanguage)) {
+            cachedLanguage = language;
+            indexCache.clear();
+        }
+    }
+
     public static String normalize(String value) {
-        return value.toLowerCase(Locale.ROOT);
+        return value.toLowerCase(Locale.ROOT).replace('ü', 'v');
     }
 
     public static String index(String value) {
@@ -72,6 +113,24 @@ public final class OreVeinSearch {
             }
         }
         return replaced == null ? null : replaced.toString();
+    }
+
+    public static boolean matches(GeneratedVeinMetadata vein, String normalizedTerm) {
+        if (normalizedTerm.isEmpty()) return true;
+        var def = vein.definition();
+        String indexed = indexCache.get(def);
+        if (indexed == null) {
+            var text = new StringBuilder(OreRenderLayer.getName(vein).getString());
+            for (var entry : def.veinGenerator().getAllEntries()) {
+                String entryName = entry.map(
+                        state -> state.getBlock().getName().getString(),
+                        material -> TagPrefix.ore.getLocalizedName(material).getString());
+                text.append(' ').append(entryName);
+            }
+            indexed = index(text.toString());
+            indexCache.put(def, indexed);
+        }
+        return indexed.contains(normalizedTerm);
     }
 
     public static boolean matches(String searchableText, String normalizedTerm) {
