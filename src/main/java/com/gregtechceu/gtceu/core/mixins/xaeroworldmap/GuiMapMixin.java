@@ -3,6 +3,7 @@ package com.gregtechceu.gtceu.core.mixins.xaeroworldmap;
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ButtonState;
+import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinSearch;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.gui.GuiTexturedButtonWithSize;
 import com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore.OreVeinElement;
@@ -44,12 +45,17 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
     private EditBox gtceu$oreSearch;
 
     @Shadow
-    private HoveredMapElementHolder<?, ?> viewed;
-
-    @Shadow
     private boolean isUsingTextField() {
         throw new AssertionError();
     }
+
+    @Shadow
+    private IRightClickableElement getHoverTarget() {
+        throw new AssertionError();
+    }
+
+    @Shadow
+    public abstract void closeRightClick();
 
     @Shadow
     public abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addButton(T guiEventListener);
@@ -68,6 +74,7 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
         oreSearch.setHint(Component.translatable("gtceu.gui.xaeros.ore_search"));
         oreSearch.setValue(OreVeinSearch.getSearchTerm());
         oreSearch.setResponder(OreVeinSearch::setSearchTerm);
+        oreSearch.setVisible(GroupingMapRenderer.getInstance().doShowLayer("ore_veins"));
         gtceu$oreSearch = addButton(oreSearch);
         int startX, startY, xOffset, yOffset;
 
@@ -162,14 +169,31 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
 
     @Inject(method = "tick", at = @At("TAIL"), remap = true)
     private void gtceu$injectTick(CallbackInfo ci) {
-        if (gtceu$oreSearch != null) gtceu$oreSearch.tick();
+        if (gtceu$oreSearch == null) return;
+        boolean showVeins = GroupingMapRenderer.getInstance().doShowLayer("ore_veins");
+        if (gtceu$oreSearch.visible != showVeins) {
+            gtceu$oreSearch.setVisible(showVeins);
+            if (!showVeins && gtceu$oreSearch.isFocused()) {
+                gtceu$oreSearch.setFocused(false);
+                if (getFocused() == gtceu$oreSearch) setFocused(null);
+            }
+        }
+        if (showVeins) gtceu$oreSearch.tick();
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true, remap = true)
     private void gtceu$injectKeyPressed(int keyCode, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> cir) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && gtceu$oreSearch != null && gtceu$oreSearch.isFocused()) {
+            gtceu$oreSearch.setFocused(false);
+            if (getFocused() == gtceu$oreSearch) setFocused(null);
+            cir.setReturnValue(true);
+            return;
+        }
         if (keyCode == GLFW.GLFW_KEY_DELETE && !isUsingTextField() &&
-                viewed != null && viewed.getElement() instanceof OreVeinElement oreVein) {
+                getHoverTarget() instanceof HoveredMapElementHolder<?, ?> holder &&
+                holder.getElement() instanceof OreVeinElement oreVein) {
             oreVein.toggleDepleted();
+            closeRightClick();
             cir.setReturnValue(true);
         }
     }

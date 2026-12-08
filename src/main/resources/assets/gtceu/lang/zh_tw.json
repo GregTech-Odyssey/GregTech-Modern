@@ -6156,5 +6156,7 @@
     "tile.gtceu.seal.name": "密封方塊",
     "gtceu.button.bedrock_ore_veins": "顯示基岩礦脈",
     "gtceu.minimap.bedrock_ore.title": "基岩礦脈",
-    "gtceu.minimap.bedrock_ore.unknown": "未知礦脈"
+    "gtceu.minimap.bedrock_ore.unknown": "未知礦脈",
+    "gtceu.gui.xaeros.ore_search": "搜尋礦脈",
+    "gtceu.gui.xaeros.mark_depleted_hint": "標記枯竭 DELETE"
 }

@@ -22,7 +22,8 @@ import java.util.List;
 public class OreVeinElementReader extends
                                   MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
 
-    private static final int NAME_LABEL_TOP_PADDING = 32;
+    private static final int NAME_LABEL_TOP_PADDING = 48;
+    private static final int NAME_LABEL_HALF_WIDTH_PADDING = 8;
 
     @Override
     public boolean isHidden(OreVeinElement element, OreVeinElementContext context) {
@@ -128,13 +129,13 @@ public class OreVeinElementReader extends
     @Override
     public int getRenderBoxLeft(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
         int left = this.getInteractionBoxLeft(element, context, partialTicks);
-        return Math.min(left, -element.getCachedNameLength() * 3 / 2);
+        return Math.min(left, -element.getCachedNameLength() * 2 - NAME_LABEL_HALF_WIDTH_PADDING);
     }
 
     @Override
     public int getRenderBoxRight(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
         int right = this.getInteractionBoxRight(element, context, partialTicks) + 12;
-        return Math.max(right, element.getCachedNameLength() * 3 / 2);
+        return Math.max(right, element.getCachedNameLength() * 2 + NAME_LABEL_HALF_WIDTH_PADDING);
     }
 
     @Override

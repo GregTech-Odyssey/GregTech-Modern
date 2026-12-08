@@ -54,7 +54,12 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
     public OreVeinElement getNext(int location, OreVeinElementContext context) {
         var current = this.nextElement;
         this.advance();
-        return new OreVeinElement(current.getVein(), current.getName(), current.getIcon());
+        return current.getOrCreateWorldMapElement(OreVeinElementRenderProvider::toWorldMapElement);
+    }
+
+    private static OreVeinElement toWorldMapElement(
+                                                    com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore.OreVeinElement source) {
+        return new OreVeinElement(source.getVein(), source.getName(), source.getIcon());
     }
 
     public void end(int location, OreVeinElementContext context) {

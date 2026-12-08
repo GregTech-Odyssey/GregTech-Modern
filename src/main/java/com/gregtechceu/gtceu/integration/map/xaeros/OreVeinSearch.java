@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.integration.map.xaeros;
 
+import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.api.data.worldgen.GTOreDefinition;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
@@ -10,10 +11,15 @@ import net.minecraft.client.Minecraft;
 import com.ibm.icu.text.Transliterator;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
+import java.lang.invoke.LambdaMetafactory;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Locale;
+import java.util.function.BiPredicate;
 
 public final class OreVeinSearch {
 
+    private static final BiPredicate<String, CharSequence> JECH_CONTAINS = resolveJechContains();
     private static final ThreadLocal<Transliterator> HAN_TO_LATIN = ThreadLocal.withInitial(
             () -> Transliterator.getInstance("Han-Latin"));
     private static final ThreadLocal<Transliterator> LATIN_TO_ASCII = ThreadLocal.withInitial(
@@ -25,6 +31,28 @@ public final class OreVeinSearch {
     private static final Reference2ObjectOpenHashMap<GTOreDefinition, String> indexCache = new Reference2ObjectOpenHashMap<>();
 
     private OreVeinSearch() {}
+
+    @SuppressWarnings("unchecked")
+    private static BiPredicate<String, CharSequence> resolveJechContains() {
+        if (!GTCEu.isModLoaded("jecharacters")) return null;
+        try {
+            var lookup = MethodHandles.lookup();
+            var matchClass = Class.forName("me.towdium.jecharacters.utils.Match");
+            var target = lookup.findStatic(matchClass, "contains",
+                    MethodType.methodType(boolean.class, String.class, CharSequence.class));
+            var callSite = LambdaMetafactory.metafactory(
+                    lookup,
+                    "test",
+                    MethodType.methodType(BiPredicate.class),
+                    MethodType.methodType(boolean.class, Object.class, Object.class),
+                    target,
+                    MethodType.methodType(boolean.class, String.class, CharSequence.class));
+            return (BiPredicate<String, CharSequence>) callSite.getTarget().invokeExact();
+        } catch (Throwable ignored) {
+            // JECharacters 类或签名不兼容时降级到 ICU4J 拼音索引。
+            return null;
+        }
+    }
 
     public static String getSearchTerm() {
         return rawSearchTerm;
@@ -127,13 +155,9 @@ public final class OreVeinSearch {
                         material -> TagPrefix.ore.getLocalizedName(material).getString());
                 text.append(' ').append(entryName);
             }
-            indexed = index(text.toString());
+            indexed = JECH_CONTAINS != null ? text.toString().toLowerCase(Locale.ROOT) : index(text.toString());
             indexCache.put(def, indexed);
         }
-        return indexed.contains(normalizedTerm);
-    }
-
-    public static boolean matches(String searchableText, String normalizedTerm) {
-        return normalizedTerm.isEmpty() || searchableText.contains(normalizedTerm);
+        return JECH_CONTAINS != null ? JECH_CONTAINS.test(indexed, normalizedTerm) : indexed.contains(normalizedTerm);
     }
 }
