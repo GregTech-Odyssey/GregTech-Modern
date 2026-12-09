@@ -26,6 +26,7 @@ import com.gregtechceu.gtceu.common.item.ToggleEnergyConsumerBehavior;
 import com.gregtechceu.gtceu.common.item.armor.ArmorSuiteFeatures;
 import com.gregtechceu.gtceu.common.item.armor.IJetpack;
 import com.gregtechceu.gtceu.common.item.armor.QuarkTechSuite;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.SPacketSendWorldID;
 import com.gregtechceu.gtceu.common.recipe.condition.FTBQuestCondition;
@@ -205,6 +206,7 @@ public class ForgeCommonEventListener {
         ServerCache.instance.clear();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
+        MachineOwner.clearCache();
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }

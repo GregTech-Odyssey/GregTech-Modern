@@ -102,8 +102,11 @@ public class MultiblockWorldData {
 
     public void removeMapping(MultiblockState state) {
         synchronized (chunkPosMapping) {
-            for (Set<MultiblockState> set : chunkPosMapping.values()) {
-                set.remove(state);
+            for (var it = chunkPosMapping.values().iterator(); it.hasNext();) {
+                var set = it.next();
+                if (set.remove(state) && set.isEmpty()) {
+                    it.remove();
+                }
             }
         }
     }

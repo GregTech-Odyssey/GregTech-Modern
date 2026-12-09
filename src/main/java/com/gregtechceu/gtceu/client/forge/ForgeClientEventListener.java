@@ -10,6 +10,7 @@ import com.gregtechceu.gtceu.client.tooltip.TipTooltipLayout;
 import com.gregtechceu.gtceu.client.util.TooltipHelper;
 import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.item.InfiniteSprayCanBehaviour;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumChestMachine;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumTankMachine;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
@@ -134,6 +135,7 @@ public class ForgeClientEventListener {
         StructureBuildFlow.clear();
         WaypointManager.clear();
         SceneView.releaseAll();
+        MachineOwner.clearCache();
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }
