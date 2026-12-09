@@ -985,7 +985,6 @@ public class LangHandler {
         provider.add("gtceu.recipe.environmental_hazard", "§cArea must have %s");
         provider.add("gtceu.recipe.cleanroom.1", "Cleanroom");
         provider.add("gtceu.recipe.cleanroom.2", "Sterile Cleanroom");
-        provider.add("gtceu.recipe.research", "Requires Research");
         provider.add("gtceu.recipe.scan_for_research", "Scan for Assembly Line");
         provider.add("gtceu.recipe.computation_per_tick", "Min. Computation: %s CWU/t");
         provider.add("gtceu.recipe.total_computation", "Computation: %s CWU");
@@ -1135,7 +1134,6 @@ public class LangHandler {
         provider.add("gtceu.multiblock.work_paused", "Work Paused.");
         provider.add("gtceu.multiblock.running", "Running perfectly.");
         provider.add("gtceu.multiblock.idling", "§6Idling.");
-        provider.add("gtceu.multiblock.research_station.researching", "§6Researching.");
         provider.add("gtceu.multiblock.not_enough_energy", "WARNING: Machine needs more energy.");
         provider.add("gtceu.multiblock.not_enough_energy_output", "WARNING: Energy Dynamo Tier Too Low!");
         provider.add("gtceu.multiblock.waiting", "WARNING: Machine is waiting.");
@@ -2038,6 +2036,10 @@ public class LangHandler {
         provider.add("gtceu.gui.part_cells.truncated", "Too many positions: showing the %s nearest to you (%s in total)");
 
         // 配方页（uipro）
+        provider.add("gtceu.emi.recipe_detail.adjacent_fluid", "Adjacent Fluid Sources");
+        provider.add("gtceu.emi.recipe_detail.dimension", "Dimension: %s");
+        provider.add("gtceu.emi.recipe_detail.heating_coils", "Compatible Heating Coils");
+        provider.add("gtceu.emi.recipe_detail.minimum_coil", "Coil: %s or higher");
         provider.add("gtceu.recipe.info.duration", "Duration");
         provider.add("gtceu.recipe.info.seconds", "%s s");
         provider.add("gtceu.recipe.info.total_eu", "Total");

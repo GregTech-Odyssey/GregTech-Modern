@@ -468,7 +468,7 @@ public class ConfigHolder {
                 "This does nothing if enableCleanroom is false.", "Default: false" })
         public boolean cleanMultiblocks = false;
         @Configurable
-        @Configurable.Comment({ "Whether to enable Assembly Line research for recipes.", "Default: true" })
+        @Configurable.Comment({ "Whether Assembly Lines can accept Data Access and Optical Data Reception Hatches.", "Default: true" })
         public boolean enableResearch = true;
         @Configurable
         @Configurable.Comment({ "Whether to enable the Maintenance Hatch, required for Multiblocks.", "Default: true" })

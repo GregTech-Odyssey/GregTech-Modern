@@ -16,35 +16,20 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyTypes;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import it.unimi.dsi.fastutil.ints.Int2ObjectFunction;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public final class ResearchManager {
 
-    public static Int2ObjectFunction<Item> DATA_ITEM_PROVIDER = cwut -> {
-        if (cwut > 32) {
-            return GTItems.TOOL_DATA_MODULE.get();
-        } else {
-            return GTItems.TOOL_DATA_ORB.get();
-        }
-    };
-
     public static final String RESEARCH_NBT_TAG = "assembly_line_research";
     public static final String RESEARCH_ID_NBT_TAG = "research_id";
     public static final String RESEARCH_TYPE_NBT_TAG = "research_type";
-
-    @NotNull
-    public static ItemStack getDefaultResearchStationItem(int cwut) {
-        return DATA_ITEM_PROVIDER.apply(cwut).getDefaultInstance();
-    }
 
     private ResearchManager() {}
 
