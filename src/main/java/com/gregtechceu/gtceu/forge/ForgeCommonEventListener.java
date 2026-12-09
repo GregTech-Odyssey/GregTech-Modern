@@ -28,6 +28,7 @@ import com.gregtechceu.gtceu.common.item.armor.IJetpack;
 import com.gregtechceu.gtceu.common.item.armor.QuarkTechSuite;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.SPacketSendWorldID;
+import com.gregtechceu.gtceu.common.recipe.condition.FTBQuestCondition;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
@@ -204,6 +205,9 @@ public class ForgeCommonEventListener {
         ServerCache.instance.clear();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
+        if (GTCEu.Mods.isFTBQuestsLoaded()) {
+            FTBQuestCondition.clearCache();
+        }
     }
 
     @SubscribeEvent

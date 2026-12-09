@@ -250,6 +250,16 @@ public class ProspectorMapView extends UIElement {
         createTexture();
     }
 
+    @Override
+    protected void onUIClosed() {
+        super.onUIClosed();
+        if (isRemote() && texture != null) {
+            var old = texture;
+            texture = null;
+            RenderSystem.recordRenderCall(old::releaseId);
+        }
+    }
+
     @OnlyIn(Dist.CLIENT)
     private void createTexture() {
         if (texture != null) RenderSystem.recordRenderCall(texture::releaseId);
