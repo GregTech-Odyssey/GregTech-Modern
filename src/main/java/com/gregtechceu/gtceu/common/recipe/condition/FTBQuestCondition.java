@@ -13,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.QuestObject;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 public class FTBQuestCondition extends RecipeCondition {
@@ -21,7 +20,8 @@ public class FTBQuestCondition extends RecipeCondition {
     private static final Component COMPLETED = Component.translatable("gtceu.recipe.info.quest");
     private static final Component NOT_COMPLETED = Component.translatable("gtceu.recipe.info.quest_not_completed");
 
-    private static final Long2ObjectMap<QuestObject> QUEST_CACHE = new Long2ObjectOpenHashMap<>();
+    private static final Long2ObjectOpenHashMap<QuestObject> QUEST_CACHE = new Long2ObjectOpenHashMap<>();
+    private static BaseQuestFile cachedQuestFile;
     private final long parsedQuestId;
 
     public FTBQuestCondition(boolean isReverse, long questId) {
@@ -29,8 +29,18 @@ public class FTBQuestCondition extends RecipeCondition {
         this.parsedQuestId = questId;
     }
 
+    public static void clearCache() {
+        cachedQuestFile = null;
+        QUEST_CACHE.clear();
+    }
+
     private QuestObject getQuest() {
-        return QUEST_CACHE.computeIfAbsent(parsedQuestId, id -> FTBQuestsAPI.api().getQuestFile(false).get(id));
+        BaseQuestFile questFile = FTBQuestsAPI.api().getQuestFile(false);
+        if (cachedQuestFile != questFile) {
+            cachedQuestFile = questFile;
+            QUEST_CACHE.clear();
+        }
+        return QUEST_CACHE.computeIfAbsent(parsedQuestId, questFile::get);
     }
 
     @Override
