@@ -36,11 +36,13 @@ import xaero.map.gui.ScreenBase;
 public abstract class GuiMapMixin extends ScreenBase implements IRightClickableElement {
 
     @Unique
-    private static final int gtceu$ORE_SEARCH_WIDTH = 160;
+    private static final int gtceu$ORE_SEARCH_WIDTH = 152;
     @Unique
     private static final int gtceu$ORE_SEARCH_HEIGHT = 20;
     @Unique
-    private static final int gtceu$ORE_SEARCH_Y = 28;
+    private static final int gtceu$ORE_SEARCH_LEFT = 54;
+    @Unique
+    private static final int gtceu$ORE_SEARCH_BOTTOM = 28;
     @Unique
     private EditBox gtceu$oreSearch;
 
@@ -69,11 +71,18 @@ public abstract class GuiMapMixin extends ScreenBase implements IRightClickableE
         gtceu$oreSearch = null;
         if (!ConfigHolder.INSTANCE.compat.minimap.toggle.xaerosMapIntegration) return;
 
-        EditBox oreSearch = new EditBox(font, (width - gtceu$ORE_SEARCH_WIDTH) / 2, gtceu$ORE_SEARCH_Y,
-                gtceu$ORE_SEARCH_WIDTH, gtceu$ORE_SEARCH_HEIGHT, Component.empty());
-        oreSearch.setHint(Component.translatable("gtceu.gui.xaeros.ore_search"));
-        oreSearch.setValue(OreVeinSearch.getSearchTerm());
-        oreSearch.setResponder(OreVeinSearch::setSearchTerm);
+        Component searchLabel = Component.translatable("gtceu.gui.xaeros.ore_search");
+        String placeholder = searchLabel.getString();
+        EditBox oreSearch = new EditBox(font, gtceu$ORE_SEARCH_LEFT,
+                height - gtceu$ORE_SEARCH_BOTTOM - gtceu$ORE_SEARCH_HEIGHT,
+                gtceu$ORE_SEARCH_WIDTH, gtceu$ORE_SEARCH_HEIGHT, searchLabel);
+        String searchTerm = OreVeinSearch.getSearchTerm();
+        oreSearch.setValue(searchTerm);
+        oreSearch.setSuggestion(searchTerm.isEmpty() ? placeholder : null);
+        oreSearch.setResponder(term -> {
+            oreSearch.setSuggestion(term.isEmpty() ? placeholder : null);
+            OreVeinSearch.setSearchTerm(term);
+        });
         oreSearch.setVisible(GroupingMapRenderer.getInstance().doShowLayer("ore_veins"));
         gtceu$oreSearch = addButton(oreSearch);
         int startX, startY, xOffset, yOffset;
