@@ -115,7 +115,7 @@ public class ObjectHolderMachine extends MultiblockPartMachine implements IObjec
     }
 
     private ItemSlot heldSlot(int index, IGuiTexture overlay) {
-        var slot = ItemSlot.of(heldItems.storage, index).disabled(this::isLocked, null);
+        var slot = ItemSlot.of(heldItems.storage, index);
         slot.setBackgroundTexture(new GuiTextureGroup(UITheme.ITEM_SLOT, overlay));
         return slot;
     }

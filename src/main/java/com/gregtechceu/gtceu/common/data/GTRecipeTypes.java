@@ -410,6 +410,7 @@ public class GTRecipeTypes {
             .setSound(GTSoundEntries.COOLING);
 
     public static final GTRecipeType RESEARCH_STATION_RECIPES = register("research_station", ELECTRIC)
+            .setXEIVisible(false)
             .setSlotLayout(GTRecipeLayouts.RESEARCH_STATION)
             .setMaxIOSize(2, 1, 0, 0)
             .setEUIO(IO.IN)

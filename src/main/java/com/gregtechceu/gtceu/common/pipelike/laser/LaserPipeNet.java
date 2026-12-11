@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.common.pipelike.laser;
 
+import com.gregtechceu.gtceu.api.pipenet.Node;
 import com.gregtechceu.gtceu.api.pipenet.PipeNet;
 
 import net.minecraft.core.BlockPos;
@@ -38,7 +39,16 @@ public final class LaserPipeNet extends PipeNet<LaserPipeProperties> {
 
     @Override
     public void onPipeConnectionsUpdate() {
-        netData.clear();
+        if (!netData.isEmpty()) netData.clear();
+    }
+
+    @Override
+    protected void transferNodeData(Long2ObjectOpenHashMap<Node<LaserPipeProperties>> transferredNodes,
+                                    PipeNet<LaserPipeProperties> parentNet) {
+        super.transferNodeData(transferredNodes, parentNet);
+        if (!netData.isEmpty()) netData.clear();
+        var parent = (LaserPipeNet) parentNet;
+        if (!parent.netData.isEmpty()) parent.netData.clear();
     }
 
     @Override

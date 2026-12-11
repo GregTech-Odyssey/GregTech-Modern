@@ -5,7 +5,6 @@ import com.gregtechceu.gtceu.integration.map.IWaypointHandler;
 
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.util.Lazy;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import xaero.common.minimap.waypoints.Waypoint;
@@ -17,20 +16,28 @@ import java.util.List;
 
 public class XaeroWaypointHandler implements IWaypointHandler {
 
-    private final Lazy<Int2ObjectMap<Waypoint>> waypoints = Lazy.of(() -> BuiltInHudModules.MINIMAP.getCurrentSession()
-            .getWorldManager()
-            .getCustomWaypoints(GTCEu.id(GTCEu.MOD_ID)));
     private final List<String> knownKeys = new ArrayList<>();
+
+    private static Int2ObjectMap<Waypoint> waypoints() {
+        return BuiltInHudModules.MINIMAP.getCurrentSession()
+                .getWorldManager()
+                .getCustomWaypoints(GTCEu.id(GTCEu.MOD_ID));
+    }
 
     @Override
     public void setWaypoint(String key, String name, int color, ResourceKey<Level> dim, int x, int y, int z) {
-        waypoints.get().put(getIndex(key),
+        waypoints().put(getIndex(key),
                 new WaypointWithDimension(dim, x, y, z, name, name.substring(0, 1), WaypointColor.WHITE));
     }
 
     @Override
     public void removeWaypoint(String key) {
-        waypoints.get().remove(getIndex(key));
+        waypoints().remove(getIndex(key));
+    }
+
+    @Override
+    public void clear() {
+        knownKeys.clear();
     }
 
     private int getIndex(String key) {

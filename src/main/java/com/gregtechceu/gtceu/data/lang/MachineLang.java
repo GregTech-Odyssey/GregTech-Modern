@@ -674,14 +674,8 @@ public class MachineLang {
         provider.add("gtceu.machine.laser_hatch.target.tooltip", "§7Receiving power from distance");
         provider.add("gtceu.machine.laser_hatch.both.tooltip", "§cLaser Cables must be in a straight line!§7");
 
-        multiLang(provider, "gtceu.machine.research_station.tooltip",
-                "More than just a Multiblock Scanner",
-                "Used to scan onto §fData Orbs§7 and §fData Modules§7.",
-                "Requires §fComputation§7 to work.",
-                "Providing more Computation allows the recipe to run faster.");
-        provider.add("gtceu.multiblock.research_station.description",
-                "The Research Station is a multiblock structure used for researching much more complex Assembly Line Research Data. Any Research requiring a Data Orb or Data Module must be scanned in the Research Station. Requires Compute Work Units (CWU/t) to research recipes, which is supplied by High Performance Computing Arrays (HPCAs).");
-        provider.add("gtceu.machine.research_station.researching", "Researching.");
+        provider.add("gtceu.machine.retired_research.tooltip", "This machine has been retired.");
+        provider.add("gtceu.multiblock.research_station.description", "This machine has been retired.");
 
         multiLang(provider, "gtceu.machine.network_switch.tooltip",
                 "Ethernet Hub",
@@ -878,7 +872,6 @@ public class MachineLang {
                 "Computation Data Output for Multiblocks");
         provider.add("gtceu.machine.computation_receiver_hatch.tooltip",
                 "Computation Data Input for Multiblocks");
-        provider.add("gtceu.machine.object_holder.tooltip", "Advanced Holding Mechanism for Research Station");
 
         // Multiblock tooltips
         provider.add("gtceu.multiblock.blast_furnace.max_temperature", "Heat Capacity: %s");

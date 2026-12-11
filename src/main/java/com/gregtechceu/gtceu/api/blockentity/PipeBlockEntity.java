@@ -110,6 +110,15 @@ public class PipeBlockEntity<PipeType extends Enum<PipeType> & IPipeType<NodeDat
     //////////////////////////////////////
 
     @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        var net = getPipeNet();
+        if (net != null) {
+            net.onChunkUnloaded();
+        }
+    }
+
+    @Override
     public void setRemoved() {
         super.setRemoved();
         coverContainer.onUnload();

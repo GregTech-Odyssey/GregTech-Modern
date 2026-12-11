@@ -74,6 +74,11 @@ public abstract sealed class MachineOwner permits PlayerOwner, FTBOwner {
 
     public abstract boolean isPlayerFriendly(UUID playerUUID);
 
+    public static void clearCache() {
+        MACHINE_OWNERS.clear();
+        PLAYER_OWNERS.clear();
+    }
+
     @Nullable
     public static MachineOwner getOwner(UUID playerUUID) {
         if (playerUUID == null) {

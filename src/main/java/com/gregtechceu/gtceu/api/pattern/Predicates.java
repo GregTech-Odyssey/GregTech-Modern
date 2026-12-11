@@ -275,7 +275,7 @@ public class Predicates {
     }
 
     public static TraceabilityPredicate dataHatchPredicate(TraceabilityPredicate def) {
-        // if research is enabled, require the data hatch, otherwise use a grate instead
+        // Allow packs to use data hatches in place of a grate.
         if (ConfigHolder.INSTANCE.machines.enableResearch) {
             return abilities(PartAbility.DATA_ACCESS, PartAbility.OPTICAL_DATA_RECEPTION)
                     .setExactLimit(1)

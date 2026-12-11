@@ -34,8 +34,10 @@ import com.gregtechceu.gtceu.common.machine.multiblock.part.hpca.HPCACoolerPartM
 import com.gregtechceu.gtceu.common.machine.multiblock.part.hpca.HPCAEmptyPartMachine;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
 
+import com.gto.registrate.builders.ItemBuilder;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -60,12 +62,7 @@ public class GTResearchMachines {
             .recipeType(GTRecipeTypes.RESEARCH_STATION_RECIPES)
             .appearanceBlock(ADVANCED_COMPUTER_CASING)
             .recipeModifier(RecipeModifier.OVERCLOCKING)
-            .tooltipBuilder((s, l) -> {
-                l.add(Tips.lore(Component.translatable("gtceu.machine.research_station.tooltip.0")));
-                l.add(Tips.feature(Component.translatable("gtceu.machine.research_station.tooltip.1")));
-                l.add(Tips.requirement(Component.translatable("gtceu.machine.research_station.tooltip.2")));
-                l.add(Tips.bonus(Component.translatable("gtceu.machine.research_station.tooltip.3")));
-            })
+            .tips(Tips.warning(Component.translatable("gtceu.machine.retired_research.tooltip")))
             .structure(definition -> {
                 var symbols = Symbols.create()
                         .where('S', controller(definition))
@@ -92,15 +89,25 @@ public class GTResearchMachines {
             })
             .sidedWorkableCasingRenderer("block/casings/hpca/advanced_computer_casing",
                     GTCEu.id("block/multiblock/research_station"))
+            .renderMultiblockXEIPreview(false)
+            .itemBuilder(GTResearchMachines::hideRetiredMachine)
             .register();
 
     public static final MachineDefinition OBJECT_HOLDER = REGISTRATE.machine("object_holder", ObjectHolderMachine::new)
             .langValue("Object Holder")
             .tier(ZPM)
             .allRotation()
+            .itemBuilder(GTResearchMachines::hideRetiredMachine)
+            .tips(Tips.warning(Component.translatable("gtceu.machine.retired_research.tooltip")))
             .renderer(() -> new OverlayTieredActiveMachineRenderer(ZPM, GTCEu.id("block/machine/part/object_holder"),
                     GTCEu.id("block/machine/part/object_holder_active")))
             .register();
+
+    @SuppressWarnings("deprecation")
+    private static void hideRetiredMachine(ItemBuilder<?, ?> item) {
+        // Register the item for existing saves without filling a creative tab.
+        item.tab(CreativeModeTabs.SEARCH, tab -> {});
+    }
 
     public static final MachineDefinition DATA_BANK = REGISTRATE.multiblock("data_bank", DataBankMachine::new)
             .langValue("Data Bank")
