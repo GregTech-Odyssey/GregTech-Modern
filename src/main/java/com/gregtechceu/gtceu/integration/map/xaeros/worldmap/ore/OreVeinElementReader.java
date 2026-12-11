@@ -3,10 +3,13 @@ package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinIconRenderer;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import xaero.lib.client.gui.widget.Tooltip;
 import xaero.map.element.MapElementReader;
@@ -15,12 +18,12 @@ import xaero.map.gui.dropdown.rightclick.RightClickOption;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class OreVeinElementReader extends
                                   MapElementReader<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
 
-    private static final int HITBOX_PADDING = 2;
+    private static final int NAME_LABEL_TOP_PADDING = 48;
+    private static final int NAME_LABEL_HALF_WIDTH_PADDING = 8;
 
     @Override
     public boolean isHidden(OreVeinElement element, OreVeinElementContext context) {
@@ -33,18 +36,13 @@ public class OreVeinElementReader extends
     }
 
     @Override
-    public float getBoxScale(int location, OreVeinElement element, OreVeinElementContext context) {
-        return context.worldmapWaypointsScale;
-    }
-
-    @Override
     public double getRenderX(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getX();
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getX());
     }
 
     @Override
     public double getRenderZ(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return element.getVein().center().getZ();
+        return OreVeinIconRenderer.chunkCenter(element.getVein().center().getZ());
     }
 
     @Override
@@ -68,7 +66,7 @@ public class OreVeinElementReader extends
     }
 
     private int getInteractionBoxHalfSize() {
-        return ConfigHolder.INSTANCE.compat.minimap.oreIconSize / 2 + HITBOX_PADDING;
+        return ConfigHolder.INSTANCE.compat.minimap.oreIconSize / 2;
     }
 
     @Override
@@ -125,24 +123,24 @@ public class OreVeinElementReader extends
 
     @Override
     public boolean shouldScaleBoxWithOptionalScale() {
-        return true;
+        return false;
     }
 
     @Override
     public int getRenderBoxLeft(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
         int left = this.getInteractionBoxLeft(element, context, partialTicks);
-        return Math.min(left, -element.getCachedNameLength() * 3 / 2);
+        return Math.min(left, -element.getCachedNameLength() * 2 - NAME_LABEL_HALF_WIDTH_PADDING);
     }
 
     @Override
     public int getRenderBoxRight(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
         int right = this.getInteractionBoxRight(element, context, partialTicks) + 12;
-        return Math.max(right, element.getCachedNameLength() * 3 / 2);
+        return Math.max(right, element.getCachedNameLength() * 2 + NAME_LABEL_HALF_WIDTH_PADDING);
     }
 
     @Override
     public int getRenderBoxTop(OreVeinElement element, OreVeinElementContext context, float partialTicks) {
-        return this.getInteractionBoxTop(element, context, partialTicks);
+        return this.getInteractionBoxTop(element, context, partialTicks) - NAME_LABEL_TOP_PADDING;
     }
 
     @Override
@@ -154,7 +152,16 @@ public class OreVeinElementReader extends
     public Tooltip getTooltip(OreVeinElement element, OreVeinElementContext context, boolean overMenu) {
         List<Component> components = OreRenderLayer.getTooltip(element.getName(), element.getVein());
         // Xaeros requires spaces before/after newlines (see xaero.map.misc.TextSplitter)
-        String joined = components.stream().map(Component::getString).collect(Collectors.joining(" \n "));
-        return new Tooltip(joined);
+        MutableComponent tooltip = Component.empty();
+        for (int i = 0; i < components.size(); i++) {
+            if (i > 0) tooltip.append(" \n ");
+            tooltip.append(components.get(i));
+        }
+        if (!overMenu) {
+            tooltip.append(" \n ")
+                    .append(Component.translatable("gtceu.gui.xaeros.mark_depleted_hint")
+                            .withStyle(ChatFormatting.GRAY));
+        }
+        return new Tooltip(tooltip);
     }
 }

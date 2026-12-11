@@ -7,6 +7,8 @@ import net.minecraft.client.Minecraft;
 
 import lombok.Getter;
 
+import java.util.function.Function;
+
 @Getter
 public class OreVeinElement {
 
@@ -14,11 +16,20 @@ public class OreVeinElement {
     private final String name;
     private final int cachedNameLength;
     private final OreRenderLayer.Icon icon;
+    private Object worldMapElement;
 
     public OreVeinElement(GeneratedVeinMetadata vein, String name) {
         this.vein = vein;
         this.name = name;
         this.cachedNameLength = Minecraft.getInstance().font.width(this.getName());
         this.icon = OreRenderLayer.getIcon(vein);
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T> T getOrCreateWorldMapElement(Function<OreVeinElement, T> factory) {
+        if (this.worldMapElement == null) {
+            this.worldMapElement = factory.apply(this);
+        }
+        return (T) this.worldMapElement;
     }
 }
