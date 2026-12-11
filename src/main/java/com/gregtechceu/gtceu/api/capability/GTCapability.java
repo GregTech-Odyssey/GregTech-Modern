@@ -13,4 +13,8 @@ public final class GTCapability {
     public static final Class<IOpticalComputationProvider> COMPUTATION_PROVIDER = IOpticalComputationProvider.class;
 
     public static final Class<IDataAccessHatch> DATA_ACCESS = IDataAccessHatch.class;
+
+    public static final Class<ISteamContainer> STEAM_CONTAINER = ISteamContainer.class;
+
+    public static final Class<IExhaustSteamContainer> EXHAUST_STEAM_CONTAINER = IExhaustSteamContainer.class;
 }

@@ -604,6 +604,7 @@ public class GTMaterials {
     public static Material NeodymiumMagnetic;
     public static Material HydrochloricAcid;
     public static Material Steam;
+    public static Material ExhaustSteam;
     public static Material DistilledWater;
     public static Material SodiumPotassium;
     public static Material SamariumMagnetic;

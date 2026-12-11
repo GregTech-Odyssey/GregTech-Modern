@@ -16,6 +16,7 @@ import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Slot;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
@@ -67,23 +68,27 @@ public class GTMultiMachines {
             CASING_BRONZE_BRICKS, CASING_BRONZE_PIPE, FIREBOX_BRONZE,
             GTCEu.id("block/casings/solid/machine_casing_bronze_plated_bricks"), BoilerFireboxType.BRONZE_FIREBOX,
             ConfigHolder.INSTANCE.machines.largeBoilers.bronzeBoilerMaxTemperature,
-            ConfigHolder.INSTANCE.machines.largeBoilers.bronzeBoilerHeatSpeed);
+            ConfigHolder.INSTANCE.machines.largeBoilers.bronzeBoilerHeatSpeed,
+            SteamPressure.LOW.getNominalPressure());
     public static final MultiblockMachineDefinition LARGE_BOILER_STEEL = registerLargeBoiler("steel",
             CASING_STEEL_SOLID, CASING_STEEL_PIPE, FIREBOX_STEEL,
             GTCEu.id("block/casings/solid/machine_casing_solid_steel"), BoilerFireboxType.STEEL_FIREBOX,
             ConfigHolder.INSTANCE.machines.largeBoilers.steelBoilerMaxTemperature,
-            ConfigHolder.INSTANCE.machines.largeBoilers.steelBoilerHeatSpeed);
+            ConfigHolder.INSTANCE.machines.largeBoilers.steelBoilerHeatSpeed,
+            SteamPressure.MEDIUM.getNominalPressure());
     public static final MultiblockMachineDefinition LARGE_BOILER_TITANIUM = registerLargeBoiler("titanium",
             CASING_TITANIUM_STABLE, CASING_TITANIUM_PIPE, FIREBOX_TITANIUM,
             GTCEu.id("block/casings/solid/machine_casing_stable_titanium"), BoilerFireboxType.TITANIUM_FIREBOX,
             ConfigHolder.INSTANCE.machines.largeBoilers.titaniumBoilerMaxTemperature,
-            ConfigHolder.INSTANCE.machines.largeBoilers.titaniumBoilerHeatSpeed);
+            ConfigHolder.INSTANCE.machines.largeBoilers.titaniumBoilerHeatSpeed,
+            SteamPressure.HIGH.getNominalPressure());
     public static final MultiblockMachineDefinition LARGE_BOILER_TUNGSTENSTEEL = registerLargeBoiler("tungstensteel",
             CASING_TUNGSTENSTEEL_ROBUST, CASING_TUNGSTENSTEEL_PIPE, FIREBOX_TUNGSTENSTEEL,
             GTCEu.id("block/casings/solid/machine_casing_robust_tungstensteel"),
             BoilerFireboxType.TUNGSTENSTEEL_FIREBOX,
             ConfigHolder.INSTANCE.machines.largeBoilers.tungstensteelBoilerMaxTemperature,
-            ConfigHolder.INSTANCE.machines.largeBoilers.tungstensteelBoilerHeatSpeed);
+            ConfigHolder.INSTANCE.machines.largeBoilers.tungstensteelBoilerHeatSpeed,
+            SteamPressure.ULTRA_HIGH.getNominalPressure());
 
     public static final MultiblockMachineDefinition COKE_OVEN = REGISTRATE.multiblock("coke_oven", CokeOvenMachine::new)
             .allRotation()
@@ -684,7 +689,7 @@ public class GTMultiMachines {
             CASING_STEEL_TURBINE, CASING_STEEL_GEARBOX,
             GTCEu.id("block/casings/mechanic/machine_casing_turbine_steel"),
             GTCEu.id("block/multiblock/generator/large_steam_turbine"),
-            false);
+            false, true);
 
     public static final MultiblockMachineDefinition LARGE_GAS_TURBINE = registerLargeTurbine("gas_large_turbine", EV,
             GTRecipeTypes.GAS_TURBINE_FUELS,
@@ -829,6 +834,28 @@ public class GTMultiMachines {
             "steel_multiblock_tank", "Steel Multiblock Tank", 10000 * 10000,
             CASING_STEEL_SOLID, STEEL_TANK_VALVE,
             null,
+            (builder, overlay) -> builder.workableCasingRenderer(
+                    GTCEu.id("block/casings/solid/machine_casing_solid_steel"), overlay));
+
+    // Steam Tanks：内部是 ISteamContainer，不存流体
+    public static final MachineDefinition STEAM_TANK_VALVE = GTMachineUtils.registerSteamTankValve(
+            "steam_tank_valve", "Steam Tank Valve",
+            (builder, overlay) -> builder.workableCasingRenderer(
+                    GTCEu.id("block/casings/solid/machine_casing_solid_steel"), overlay));
+    public static final MultiblockMachineDefinition BRONZE_STEAM_TANK = registerSteamTank(
+            "bronze_steam_tank", "Bronze Steam Tank", 1000L * 100000, SteamPressure.LOW.getNominalPressure(),
+            CASING_BRONZE_BRICKS, STEAM_TANK_VALVE,
+            (builder, overlay) -> builder.workableCasingRenderer(
+                    GTCEu.id("block/casings/solid/machine_casing_bronze_plated_bricks"), overlay));
+    public static final MultiblockMachineDefinition STEEL_STEAM_TANK = registerSteamTank(
+            "steel_steam_tank", "Steel Steam Tank", 10000L * 100000, SteamPressure.MEDIUM.getNominalPressure(),
+            CASING_STEEL_SOLID, STEAM_TANK_VALVE,
+            (builder, overlay) -> builder.workableCasingRenderer(
+                    GTCEu.id("block/casings/solid/machine_casing_solid_steel"), overlay));
+
+    // 冷却塔：乏气 -> 蒸馏水
+    public static final MultiblockMachineDefinition COOLING_TOWER = registerCoolingTower(
+            "cooling_tower", "Cooling Tower", CASING_STEEL_SOLID,
             (builder, overlay) -> builder.workableCasingRenderer(
                     GTCEu.id("block/casings/solid/machine_casing_solid_steel"), overlay));
 

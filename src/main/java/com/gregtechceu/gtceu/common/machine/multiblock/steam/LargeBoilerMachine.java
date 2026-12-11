@@ -6,8 +6,11 @@ import com.gregtechceu.gtceu.api.gui.fancy.TooltipsPanel;
 import com.gregtechceu.gtceu.api.machine.feature.IExplosionMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiblockFancyUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
+import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
+import com.gregtechceu.gtceu.api.machine.trait.SteamContainer;
 import com.gregtechceu.gtceu.api.misc.TickTimeMonitor;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.recipe.modifier.ParallelLogic;
@@ -15,6 +18,7 @@ import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.common.data.machines.GTMultiMachines;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.SteamOutputHatchPartMachine;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.elements.ProgressBar;
 import com.gregtechceu.gtceu.uipro.styletemplate.MachineEra;
@@ -32,11 +36,9 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidType;
 
-import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.suried.gtoutils.schedule.Schedulers;
 import com.suried.gtoutils.schedule.Task;
@@ -59,13 +61,18 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     private static final Component STEAM_OUTPUT_LABEL = Component.translatable("gtceu.multiblock.large_boiler.steam_output.label");
     private static final Component STEAM_BUFFER_LABEL = Component.translatable("gtceu.multiblock.large_boiler.steam_buffer.label");
 
-    private static final Fluid STEAM = GTMaterials.Steam.getFluid();
-    private static final AEFluidKey STEAM_KEY = AEFluidKey.of(STEAM);
-
     @Getter
     public final int maxTemperature;
     @Getter
     public final int heatSpeed;
+    /** 这台锅炉产出蒸汽的压力，单位 kPa。 */
+    @Getter
+    private final long steamPressure;
+    @Getter
+    @SaveToDisk
+    private final SteamContainer steamTank;
+    private SteamOutputHatchPartMachine[] outputHatches = new SteamOutputHatchPartMachine[0];
+    private boolean hasFluidOutput;
     @Getter
     @SaveToDisk(defaultValue = "0")
     private int currentTemperature;
@@ -74,9 +81,6 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     private int throttle;
     @SaveToDisk(defaultValue = "100")
     private int activeThrottle;
-    @Getter
-    @SaveToDisk(defaultValue = "0")
-    private long steamBuffer;
     @Nullable
     private final TickTimeMonitor steamMonitor = holder.monitorTick(GTTickTimeMonitors.STEAM, this::updateCurrentTemperature);
     protected Task temperatureSubs;
@@ -84,12 +88,14 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
 
     private boolean hasNoWater;
 
-    public LargeBoilerMachine(MetaMachineBlockEntity holder, int maxTemperature, int heatSpeed, Object... args) {
+    public LargeBoilerMachine(MetaMachineBlockEntity holder, int maxTemperature, int heatSpeed, long steamPressure, Object... args) {
         super(holder, args);
         this.maxTemperature = maxTemperature;
         this.heatSpeed = heatSpeed;
+        this.steamPressure = steamPressure;
         this.throttle = 100;
         this.activeThrottle = 100;
+        this.steamTank = new SteamContainer(this, STEAM_BUFFER_CAPACITY, 0, steamPressure, IO.OUT);
     }
 
     //////////////////////////////////////
@@ -121,7 +127,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     }
 
     protected void updateSteamSubscription() {
-        if (currentTemperature > 0 || steamBuffer > 0) {
+        if (currentTemperature > 0 || !steamTank.isEmpty()) {
             temperatureSubs = subscribeServerTick(temperatureSubs, steamMonitor);
         } else if (temperatureSubs != null) {
             temperatureSubs.cancel();
@@ -140,7 +146,6 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
             currentTemperature -= 1;
         }
         if (isFormed() && getOffsetTimer() % 5 == 0) {
-            long steam = steamBuffer;
             boolean explode = false;
             if (currentTemperature > 100) {
                 int currentThrottle = recipeLogic.isWorking() ? activeThrottle : throttle;
@@ -149,7 +154,8 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
                     if (inputFluid(Fluids.WATER, water)) {
                         steamGenerated = currentTemperature * currentThrottle * 5 / 100;
                         if (steamGenerated > 0) {
-                            steam += steamGenerated;
+                            steamTank.addFluid(getOutputPressure(), steamGenerated, false);
+                            onChanged();
                         }
                         explode = hasNoWater;
                     } else {
@@ -157,12 +163,8 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
                     }
                 }
             }
-            if (steam > 0) {
-                long next = Math.min(STEAM_BUFFER_CAPACITY, steam - outputUpTo(STEAM_KEY, steam));
-                if (next != steamBuffer) {
-                    steamBuffer = next;
-                    onChanged();
-                }
+            if (!steamTank.isEmpty()) {
+                outputSteam();
             }
             if (explode) {
                 doExplosion(2.0F);
@@ -172,6 +174,43 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
 
     protected int getCoolDownRate() {
         return 1;
+    }
+
+    /**
+     * 蒸汽只从结构里的蒸汽输出仓输出；如果装了流体输出仓，则按 1:1 转成超低压流体蒸汽（损失压力）。
+     */
+    protected void outputSteam() {
+        if (outputHatches.length == 0) {
+            outputFluidSteam();
+            return;
+        }
+        for (var hatch : outputHatches) {
+            if (steamTank.isEmpty()) return;
+            var target = hatch.getSteamTank();
+            long pressure = steamTank.getPressure();
+            if (pressure > target.getMaxPressure()) continue;
+            long amount = Math.min(steamTank.getFluidStored(), target.getFreeSpace());
+            if (amount <= 0) continue;
+            long moved = target.addFluid(pressure, amount, false);
+            if (moved > 0) steamTank.removeFluid(pressure, moved, false);
+        }
+    }
+
+    private void outputFluidSteam() {
+        if (!hasFluidOutput || steamTank.isEmpty()) return;
+        long pressure = steamTank.getPressure();
+        long amount = Math.min(steamTank.getFluidStored(), 1000);
+        if (outputFluid(GTMaterials.Steam.getFluid(), amount)) {
+            steamTank.removeFluid(pressure, amount, false);
+        }
+    }
+
+    /**
+     * 当前温度对应的输出压力：温度越高压力越高，满温才达到这台锅炉支持的最高压力。
+     */
+    public long getOutputPressure() {
+        return Math.max(SteamPressure.ULTRA_LOW_PRESSURE,
+                steamPressure * currentTemperature / Math.max(1, maxTemperature));
     }
 
     @Override
@@ -221,6 +260,8 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
         IMultiblockFancyUIMachine.super.addDisplayText(textList);
         if (isFormed()) {
             textList.add(Component.translatable("gtceu.multiblock.large_boiler.temperature", currentTemperature + 274, maxTemperature + 274));
+            textList.add(Component.translatable("gtceu.multiblock.large_boiler.pressure",
+                    SteamPressure.of(getOutputPressure()).getDisplayName()));
             textList.add(Component.translatable("gtceu.multiblock.large_boiler.steam_output", steamGenerated / TICKS_PER_STEAM_GENERATION));
             var throttleText = Component.translatable("gtceu.multiblock.large_boiler.throttle", ChatFormatting.AQUA.toString() + getThrottle() + "%").withStyle(Style.EMPTY.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, THROTTLE_TOOLTIP)));
             textList.add(throttleText);
@@ -251,8 +292,8 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
         page.addBar(TEMPERATURE_LABEL, UITheme::barHeat, () -> new ProgressBar.Progress(currentTemperature, maxTemperature, 0)).percent()
                 .bindDetail(MultiblockPage.cached(() -> currentTemperature, temperature -> Component.literal((temperature + 274) + " / " + (maxTemperature + 274) + " K")));
         page.addNumber(STEAM_OUTPUT_LABEL, () -> steamGenerated / TICKS_PER_STEAM_GENERATION, "mB/t");
-        page.addBar(STEAM_BUFFER_LABEL, UITheme::barSteam, () -> new ProgressBar.Progress(steamBuffer, STEAM_BUFFER_CAPACITY, 0)).percent()
-                .bindDetail(MultiblockPage.fractionText(() -> steamBuffer, () -> STEAM_BUFFER_CAPACITY, "mB"));
+        page.addBar(STEAM_BUFFER_LABEL, UITheme::barSteam, () -> new ProgressBar.Progress(steamTank.getFluidStored(), steamTank.getCapacity(), 0)).percent()
+                .bindDetail(MultiblockPage.fractionText(steamTank::getFluidStored, steamTank::getCapacity, "mB"));
         addScreenReadouts(page);
         addControls(page.getControls());
         return page.build();

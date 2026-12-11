@@ -22,6 +22,7 @@ import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
 import com.gregtechceu.gtceu.api.machine.steam.SimpleSteamMachine;
+import com.gregtechceu.gtceu.api.machine.steam.SteamPressure;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
@@ -42,13 +43,17 @@ import com.gregtechceu.gtceu.common.machine.electric.BatteryBufferMachine;
 import com.gregtechceu.gtceu.common.machine.electric.ChargerMachine;
 import com.gregtechceu.gtceu.common.machine.electric.TransformerMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.generator.LargeCombustionEngineMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.generator.LargeSteamTurbineMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.generator.LargeTurbineMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.LaserHatchPartMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.SteamTankValvePartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.TankValvePartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.primitive.MultiblockTankMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.steam.CoolingTowerMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.steam.LargeBoilerMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.steam.LargeBoilerSpec;
+import com.gregtechceu.gtceu.common.machine.multiblock.steam.SteamTankMachine;
 import com.gregtechceu.gtceu.common.machine.storage.CrateMachine;
 import com.gregtechceu.gtceu.common.machine.storage.DrumMachine;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumChestMachine;
@@ -144,7 +149,7 @@ public class GTMachineUtils {
                             .nonYAxisRotation()
                             .recipeType(recipeType)
                             .workableTieredHullRenderer(GTCEu.id("block/machines/" + name))
-                            .tips(workableTiered(tier, GTValues.V[tier], GTValues.V[tier] * 64, recipeType,
+                            .tips(workableTiered(tier, GTValues.V[tier], GTValues.V[tier] << 6, recipeType,
                                     tankScalingFunction.applyAsInt(tier), true))
                             .register();
                 },
@@ -172,12 +177,24 @@ public class GTMachineUtils {
         MachineDefinition lowTier = builder.apply(false,
                 REGISTRATE.machine("lp_%s".formatted(name), holder -> factory.apply(holder, false))
                         .langValue("Low Pressure " + FormattingUtil.toEnglishName(name))
-                        .tier(0));
+                        .tier(0)
+                        .tips(Tips.stat(steamPressureOnlyTip(SteamPressure.ULTRA_LOW_PRESSURE))));
         MachineDefinition highTier = builder.apply(true,
                 REGISTRATE.machine("hp_%s".formatted(name), holder -> factory.apply(holder, true))
                         .langValue("High Pressure " + FormattingUtil.toEnglishName(name))
-                        .tier(1));
+                        .tier(1)
+                        .tips(Tips.stat(steamPressureOnlyTip(SteamPressure.ULTRA_LOW_PRESSURE))));
         return Pair.of(lowTier, highTier);
+    }
+
+    private static Component steamPressureOnlyTip(long pressure) {
+        return Component.translatable("gtceu.universal.tooltip.steam_pressure_only",
+                SteamPressure.of(pressure).getDisplayName(), FormattingUtil.formatNumbers(pressure));
+    }
+
+    private static Component steamPressureMaxTip(long pressure) {
+        return Component.translatable("gtceu.universal.tooltip.steam_pressure_max",
+                SteamPressure.of(pressure).getDisplayName(), FormattingUtil.formatNumbers(pressure));
     }
 
     public static MachineDefinition[] registerFluidHatches(String name, String displayname, String model,
@@ -222,9 +239,9 @@ public class GTMachineUtils {
                         .tips(Tips.feature(Component.translatable("gtceu.machine.transformer.description")),
                                 Tips.control(Component.translatable("gtceu.machine.transformer.tooltip_tool_usage")),
                                 Tips.stat(Component.translatable("gtceu.machine.transformer.tooltip_transform_down",
-                                        ElectricText.flow(baseAmp, tier + 1), ElectricText.flow(baseAmp * 4, tier))),
+                                        ElectricText.flow(baseAmp, tier + 1), ElectricText.flow(baseAmp << 2, tier))),
                                 Tips.stat(Component.translatable("gtceu.machine.transformer.tooltip_transform_up",
-                                        ElectricText.flow(baseAmp * 4, tier), ElectricText.flow(baseAmp, tier + 1))))
+                                        ElectricText.flow(baseAmp << 2, tier), ElectricText.flow(baseAmp, tier + 1))))
                         .register(),
                 GTValues.tiersBetween(ULV, GTCEuAPI.isHighTier() ? OpV : UV));
         // UHV not needed, as a UV transformer transforms up to UHV
@@ -245,7 +262,7 @@ public class GTMachineUtils {
                         .recipeType(recipeType)
                         .recipeModifier(SimpleGeneratorMachine::recipeModifier)
                         .renderer(() -> new SimpleGeneratorMachineRenderer(tier, GTCEu.id("block/generators/" + name)))
-                        .tips(workableTiered(tier, GTValues.V[tier], GTValues.V[tier] * 64, recipeType,
+                        .tips(workableTiered(tier, GTValues.V[tier], GTValues.V[tier] << 6, recipeType,
                                 tankScalingFunction.applyAsInt(tier), false))
                         .register(),
                 tiers);
@@ -456,6 +473,88 @@ public class GTMachineUtils {
         return builder.register();
     }
 
+    public static MultiblockMachineDefinition registerSteamTank(String name, String displayName, long capacity,
+                                                                long maxPressure,
+                                                                Supplier<? extends Block> casing,
+                                                                Supplier<? extends Block> valve,
+                                                                BiConsumer<MultiblockMachineBuilder, ResourceLocation> rendererSetup) {
+        MultiblockMachineBuilder builder = REGISTRATE
+                .multiblock(name, holder -> new SteamTankMachine(holder, capacity, maxPressure))
+                .langValue(displayName)
+                .checkPriority(1)
+                .tips(
+                        Tips.feature(Component.translatable("gtceu.machine.steam_tank.tooltip")),
+                        Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_storage_capacity",
+                                FormattingUtil.formatNumbers(capacity))),
+                        Tips.stat(steamPressureMaxTip(maxPressure)))
+                .allRotation()
+                .recipeType(DUMMY_RECIPES)
+                .structure(definition -> {
+                    var symbols = Symbols.create()
+                            .where('S', controller(definition))
+                            .wherePart('C', blocks(casing.get())
+                                    .or(blocks(valve.get()).setMaxGlobalLimited(2, 0)))
+                            .where('#', air());
+                    var piece = Piece.start(LEFT, UP, FRONT)
+                            .aisle("CCC", "CCC", "CCC")
+                            .aisle("CCC", "C#C", "CCC")
+                            .aisle("CCC", "CSC", "CCC")
+                            .build();
+                    return Structure.root(piece).symbols(symbols).build();
+                })
+                .appearanceBlock(casing);
+        rendererSetup.accept(builder, GTCEu.id("block/multiblock/multiblock_tank"));
+        return builder.register();
+    }
+
+    public static MachineDefinition registerSteamTankValve(String name, String displayName,
+                                                           BiConsumer<MachineBuilder<?>, ResourceLocation> rendererSetup) {
+        MachineBuilder<MachineDefinition> builder = REGISTRATE
+                .machine(name, SteamTankValvePartMachine::new)
+                .langValue(displayName)
+                .tips(Tips.feature(Component.translatable("gtceu.machine.steam_tank_valve.tooltip")),
+                        Tips.stat(Component.translatable("gtceu.universal.tooltip.steam_pressure_any")),
+                        Tips.stat(Component.translatable("gtceu.part_sharing.disabled")))
+                .allRotation();
+        rendererSetup.accept(builder, GTCEu.id("block/multiblock/tank_valve"));
+        return builder.register();
+    }
+
+    public static MultiblockMachineDefinition registerCoolingTower(String name, String displayName,
+                                                                   Supplier<? extends Block> casing,
+                                                                   BiConsumer<MultiblockMachineBuilder, ResourceLocation> rendererSetup) {
+        MultiblockMachineBuilder builder = REGISTRATE
+                .multiblock(name, CoolingTowerMachine::new)
+                .langValue(displayName)
+                .checkPriority(1)
+                .tips(
+                        Tips.feature(Component.translatable("gtceu.machine.cooling_tower.tooltip")),
+                        Tips.stat(Component.translatable("gtceu.machine.cooling_tower.rate",
+                                FormattingUtil.formatNumbers(CoolingTowerMachine.EXHAUST_PER_OPERATION << 2))))
+                .allRotation()
+                .recipeType(DUMMY_RECIPES)
+                .structure(definition -> {
+                    var symbols = Symbols.create()
+                            .where('S', controller(definition))
+                            .wherePart('C', blocks(casing.get()).setMinGlobalLimited(60)
+                                    .or(Predicates.abilities(PartAbility.EXHAUST_STEAM).setExactLimit(1))
+                                    .or(Predicates.abilities(PartAbility.EXPORT_FLUIDS).setMinGlobalLimited(1)
+                                            .setMaxGlobalLimited(2)))
+                            .where('#', air());
+                    var piece = Piece.start(LEFT, UP, FRONT)
+                            .aisle("CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCSCC")
+                            .aisle("CCCCC", "C###C", "C###C", "C###C", "CCCCC")
+                            .aisle("CCCCC", "C###C", "C###C", "C###C", "CCCCC")
+                            .aisle("CCCCC", "C###C", "C###C", "C###C", "CCCCC")
+                            .aisle("CCCCC", "C###C", "C###C", "C###C", "CCCCC")
+                            .build();
+                    return Structure.root(piece).symbols(symbols).build();
+                })
+                .appearanceBlock(casing);
+        rendererSetup.accept(builder, GTCEu.id("block/multiblock/multiblock_tank"));
+        return builder.register();
+    }
+
     public static MultiblockMachineDefinition[] registerTieredMultis(String name,
                                                                      BiFunction<MetaMachineBlockEntity, Integer, MultiblockControllerMachine> factory,
                                                                      BiFunction<Integer, MultiblockMachineBuilder, MultiblockMachineDefinition> builder,
@@ -475,11 +574,11 @@ public class GTMachineUtils {
                                                                   Supplier<? extends Block> pipe,
                                                                   Supplier<? extends Block> fireBox,
                                                                   ResourceLocation texture, BoilerFireboxType firebox,
-                                                                  int maxTemperature, int heatSpeed) {
+                                                                  int maxTemperature, int heatSpeed, long steamPressure) {
         // spotless:off
         var boiler = REGISTRATE
                 .multiblock("%s_large_boiler".formatted(name),
-                        holder -> new LargeBoilerMachine(holder, maxTemperature, heatSpeed))
+                        holder -> new LargeBoilerMachine(holder, maxTemperature, heatSpeed, steamPressure))
                 .langValue("Large %s Boiler".formatted(FormattingUtil.toEnglishName(name)))
                 .checkPriority(1)
                 .allowExtendedFacing(false)
@@ -508,7 +607,9 @@ public class GTMachineUtils {
                             .wherePart('X', fireboxPred)
                             .wherePart('C', blocks(casing.get()).setMinGlobalLimited(20)
                                     .or(Predicates.abilities(PartAbility.EXPORT_FLUIDS).setMinGlobalLimited(1)
-                                            .setPreviewCount(1)));
+                                            .setPreviewCount(1))
+                                    .or(Predicates.abilities(PartAbility.STEAM_OUTPUT).setMinGlobalLimited(1)
+                                            .setMaxGlobalLimited(2).setPreviewCount(1)));
                     var piece = Piece.start(LEFT, UP, FRONT)
                             .aisle("XXX", "CCC", "CCC", "CCC")
                             .aisle("XXX", "CPC", "CPC", "CCC")
@@ -522,6 +623,9 @@ public class GTMachineUtils {
                 .tips(
                         Tips.stat(Component.translatable("gtceu.multiblock.large_boiler.max_temperature", maxTemperature + 274,
                                 maxTemperature)),
+                        Tips.stat(steamPressureMaxTip(steamPressure)),
+                        Tips.feature(Component.translatable("gtceu.machine.large_boiler.pressure_temp",
+                                SteamPressure.of(steamPressure).getDisplayName())),
                         Tips.requirement(Component.translatable("gtceu.multiblock.large_boiler.heat_time_tooltip",
                                 maxTemperature / heatSpeed / 20)),
                         Tips.warning(Component.translatable("gtceu.multiblock.large_boiler.explosion_tooltip")))
@@ -577,7 +681,7 @@ public class GTMachineUtils {
                         Tips.requirement(Component.translatable("gtceu.universal.tooltip.uses_per_hour_lubricant",
                                 FluidType.BUCKET_VOLUME)),
                         tier > EV ?
-                                Tips.bonus(Component.translatable("gtceu.machine.large_combustion_engine.tooltip.boost_extreme", ElectricText.power(V[tier] * 4))) :
+                                Tips.bonus(Component.translatable("gtceu.machine.large_combustion_engine.tooltip.boost_extreme", ElectricText.power(V[tier] << 2))) :
                                 Tips.bonus(Component.translatable("gtceu.machine.large_combustion_engine.tooltip.boost_regular", ElectricText.power(V[tier] * 3))))
                 .register();
     }
@@ -596,7 +700,18 @@ public class GTMachineUtils {
                                                                    ResourceLocation casingTexture,
                                                                    ResourceLocation overlayModel,
                                                                    boolean needsMuffler) {
-        return REGISTRATE.multiblock(name, holder -> new LargeTurbineMachine(holder, tier))
+        return registerLargeTurbine(name, tier, recipeType, casing, gear, casingTexture, overlayModel, needsMuffler,
+                false);
+    }
+
+    public static MultiblockMachineDefinition registerLargeTurbine(String name, int tier, GTRecipeType recipeType,
+                                                                   Supplier<? extends Block> casing,
+                                                                   Supplier<? extends Block> gear,
+                                                                   ResourceLocation casingTexture,
+                                                                   ResourceLocation overlayModel,
+                                                                   boolean needsMuffler,
+                                                                   boolean steam) {
+        return REGISTRATE.multiblock(name, holder -> steam ? new LargeSteamTurbineMachine(holder, tier) : new LargeTurbineMachine(holder, tier))
                 .allRotation()
                 .recipeType(recipeType)
                 .generator(true)
@@ -623,9 +738,14 @@ public class GTMachineUtils {
                                                     VN[tier]))
                                             .setExactLimit(1)
                                             .or(abilities(PartAbility.OUTPUT_ENERGY)).setExactLimit(1))
-                            .wherePart('H', blocks(casing.get())
-                                    .or(autoAbilities(definition.getRecipeTypes(), false, false, true, true, true, true))
-                                    .or(autoAbilities(true, needsMuffler, false)));
+                            .wherePart('H', steam ?
+                                    blocks(casing.get())
+                                            .or(autoAbilities(definition.getRecipeTypes(), false, false, true, true, true, true))
+                                            .or(autoAbilities(true, needsMuffler, false))
+                                            .or(Predicates.abilities(PartAbility.STEAM).setMaxGlobalLimited(1)) :
+                                    blocks(casing.get())
+                                            .or(autoAbilities(definition.getRecipeTypes(), false, false, true, true, true, true))
+                                            .or(autoAbilities(true, needsMuffler, false)));
                     var piece = Piece.start(LEFT, UP, FRONT)
                             .aisle("CCCC", "CHHC", "CCCC")
                             .aisle("CHHC", "RGGR", "CHHC")
@@ -637,8 +757,9 @@ public class GTMachineUtils {
                         () -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
                 .workableCasingRenderer(casingTexture, overlayModel)
                 .tips(
-                        Tips.stat(Component.translatable("gtceu.universal.tooltip.base_production_eut", ElectricText.power(V[tier] * 2))),
+                        Tips.stat(Component.translatable("gtceu.universal.tooltip.base_production_eut", ElectricText.power(V[tier] << 1))),
                         Tips.bonus(Component.translatable("gtceu.multiblock.turbine.efficiency_tooltip", VNF[tier])))
+                .tips(steam ? Component.translatable("gtceu.universal.tooltip.steam_pressure_any") : null)
                 .register();
     }
 
