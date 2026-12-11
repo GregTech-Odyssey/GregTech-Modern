@@ -42,6 +42,12 @@ public class OreGenCache {
     private final Cache<ChunkPos, List<GeneratedVein>> generatedVeinsByOrigin = CacheBuilder.newBuilder().maximumSize(oreGenerationCacheSize).expireAfterAccess(30, TimeUnit.SECONDS).softValues().build();
     private final Cache<ChunkPos, List<GeneratedIndicators>> indicatorsByOrigin = CacheBuilder.newBuilder().maximumSize(oreIndicatorCacheSize).expireAfterAccess(30, TimeUnit.SECONDS).softValues().build();
 
+    public void invalidateAll() {
+        veinMetadataByOrigin.invalidateAll();
+        generatedVeinsByOrigin.invalidateAll();
+        indicatorsByOrigin.invalidateAll();
+    }
+
     private List<GeneratedVeinMetadata> getOrCreateVeinMetadata(WorldGenLevel level, ChunkGenerator generator, ChunkPos chunkPos) {
         try {
             return veinMetadataByOrigin.get(chunkPos, () -> oreGenerator.generateMetadata(level, generator, chunkPos));

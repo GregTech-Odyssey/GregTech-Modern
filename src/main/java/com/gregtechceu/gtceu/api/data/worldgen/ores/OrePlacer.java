@@ -37,6 +37,11 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @ParametersAreNonnullByDefault
 public class OrePlacer {
 
+    public interface Holder {
+
+        void gtceu$clearOreGenCache();
+    }
+
     private final OreGenCache oreGenCache = new OreGenCache();
 
     /**
