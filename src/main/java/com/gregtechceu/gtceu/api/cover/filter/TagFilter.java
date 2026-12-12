@@ -105,6 +105,7 @@ public abstract class TagFilter<T, S extends Filter<T, S>> implements Filter<T, 
     @Override
     public Widget createConfigUI() {
         var view = createLookup(() -> oreDictFilterExpression, this::setOreDict, tag -> setOreDict(normalizeExpression(tag)));
+        view.getField().setRightClickClear(false);
         view.getField().getInput().setMaxStringLength(64).setValidator(TagFilter::normalizeExpression);
         return view.addInputTool(InfoIcon.of(Level.NORMAL, LangHandler.getMultiLang("cover.tag_filter.info").toArray(new Component[0])));
     }
