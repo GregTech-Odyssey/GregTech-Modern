@@ -172,7 +172,7 @@ public interface RecipeModifier extends IRecipeInfo {
             int maxParallel = 32 * coilMachine.getCoilType().getLevel();
             recipe = ParallelLogic.accurateParallel(holder, unit, recipe, maxParallel);
             if (recipe == null) return null;
-            recipe.eut = Math.max(1, 4 * (long) (recipe.parallels / (8.0 * coilMachine.getCoilType().getEnergyDiscount())));
+            recipe.eut = 2 * Math.max(1, 4 * (long) (recipe.parallels / (8.0 * coilMachine.getCoilType().getEnergyDiscount())));
             recipe.duration = (int) (128 * 2.0 * recipe.parallels / maxParallel);
             return overclocking(holder, unit, recipe);
         }

@@ -286,7 +286,7 @@ public class GTRecipeType implements RecipeType<Recipe<?>> {
         builder.outputItems(recipe.getResultItem(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)));
         if (recipe instanceof AbstractCookingRecipe cookingRecipe) {
             builder.duration(cookingRecipe.getCookingTime() / 4);
-            builder.EUt(GTValues.VA[GTValues.LV]);
+            builder.EUt(GTValues.VA[GTValues.LV] / 2);
         }
         return builder.build();
     }

@@ -164,7 +164,7 @@ public class GTMachines {
             ALL_TIERS);
 
     public static final MachineDefinition[] ELECTRIC_FURNACE = registerSimpleMachines("electric_furnace",
-            GTRecipeTypes.FURNACE_RECIPES);
+            GTRecipeTypes.FURNACE_RECIPES, RecipeModifier.multiplier(1, 0.5));
     public static final MachineDefinition[] ALLOY_SMELTER = registerSimpleMachines("alloy_smelter",
             GTRecipeTypes.ALLOY_SMELTER_RECIPES);
     public static final MachineDefinition[] ARC_FURNACE = registerSimpleMachines("arc_furnace",
