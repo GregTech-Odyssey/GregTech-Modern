@@ -504,22 +504,27 @@ final class StructureRenderer {
     }
 
     private RenderType ghostType(RenderType delegate) {
-        return ghostTypes.computeIfAbsent(delegate, d -> new RenderType(
-                d.toString() + "_ghost", d.format(), d.mode(), d.bufferSize(), d.affectsCrumbling(), true,
-                () -> {
-                    d.setupRenderState();
-                    applyGhostShader(d);
-                    RenderSystem.enableBlend();
-                    RenderSystem.defaultBlendFunc();
-                    RenderSystem.depthMask(false);
-                    RenderSystem.setShaderColor(tintR, tintG, tintB, tintA);
-                },
-                () -> {
-                    RenderSystem.setShaderColor(1, 1, 1, 1);
-                    RenderSystem.depthMask(true);
-                    RenderSystem.disableBlend();
-                    d.clearRenderState();
-                }) {});
+        class GhostRenderType extends RenderType {
+
+            GhostRenderType(RenderType source) {
+                super(source.toString() + "_ghost", source.format(), source.mode(), source.bufferSize(), source.affectsCrumbling(), true,
+                        () -> {
+                            source.setupRenderState();
+                            applyGhostShader(source);
+                            RenderSystem.enableBlend();
+                            RenderSystem.defaultBlendFunc();
+                            RenderSystem.depthMask(false);
+                            RenderSystem.setShaderColor(tintR, tintG, tintB, tintA);
+                        },
+                        () -> {
+                            RenderSystem.setShaderColor(1, 1, 1, 1);
+                            RenderSystem.depthMask(true);
+                            RenderSystem.disableBlend();
+                            source.clearRenderState();
+                        });
+            }
+        }
+        return ghostTypes.computeIfAbsent(delegate, GhostRenderType::new);
     }
 
     private void renderBlockEntities(FrustumIntersection frustum, float partialTicks) {

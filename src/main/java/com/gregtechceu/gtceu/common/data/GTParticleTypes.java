@@ -18,12 +18,19 @@ public class GTParticleTypes {
             .create(Registries.PARTICLE_TYPE, GTCEu.MOD_ID);
 
     public static final RegistryObject<ParticleType<HazardParticleOptions>> HAZARD_PARTICLE = PARTICLE_TYPES
-            .register("hazard", () -> new ParticleType<>(false, HazardParticleOptions.DESERIALIZER) {
+            .register("hazard", () -> {
+                class HazardParticleType extends ParticleType<HazardParticleOptions> {
 
-                @Override
-                public Codec<HazardParticleOptions> codec() {
-                    return HazardParticleOptions.CODEC;
+                    HazardParticleType() {
+                        super(false, HazardParticleOptions.DESERIALIZER);
+                    }
+
+                    @Override
+                    public Codec<HazardParticleOptions> codec() {
+                        return HazardParticleOptions.CODEC;
+                    }
                 }
+                return new HazardParticleType();
             });
     public static final RegistryObject<SimpleParticleType> MUFFLER_PARTICLE = PARTICLE_TYPES
             .register("muffler", () -> new SimpleParticleType(false));

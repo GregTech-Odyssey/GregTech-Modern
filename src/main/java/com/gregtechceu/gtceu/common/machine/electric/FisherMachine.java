@@ -44,6 +44,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
@@ -248,12 +249,18 @@ public class FisherMachine extends TieredEnergyMachine implements IAutoOutputIte
             if (!this.junkEnabled) {
                 lootTable = getLevel().getServer().getLootData().getLootTable(BuiltInLootTables.FISHING_FISH);
             }
-            FishingHook simulatedHook = new FishingHook(EntityType.FISHING_BOBBER, getLevel()) {
+            class SimulatedFishingHook extends FishingHook {
 
+                SimulatedFishingHook(Level level) {
+                    super(EntityType.FISHING_BOBBER, level);
+                }
+
+                @Override
                 public boolean isOpenWaterFishing() {
                     return true;
                 }
-            };
+            }
+            var simulatedHook = new SimulatedFishingHook(getLevel());
             LootParams lootContext = new LootParams.Builder((ServerLevel) getLevel()).withOptionalParameter(LootContextParams.THIS_ENTITY, simulatedHook).withParameter(LootContextParams.TOOL, fishingRod).withParameter(LootContextParams.ORIGIN, new Vec3(getPos().getX(), getPos().getY(), getPos().getZ())).create(LootContextParamSets.FISHING);
             NonNullList<ItemStack> generatedLoot = NonNullList.create();
             generatedLoot.addAll(lootTable.getRandomItems(lootContext));
