@@ -24,7 +24,6 @@ public class GTTickTimeMonitors {
     /** 机器的自动输出。 */
     public static final TickTimeMonitor.Entry AUTO_OUTPUT = TickTimeMonitor.create("auto_output");
 
-    public static final TickTimeMonitor.Entry ACCELERATOR = TickTimeMonitor.create("accelerator");
     public static final TickTimeMonitor.Entry COLLECTION = TickTimeMonitor.create("collection");
     public static final TickTimeMonitor.Entry COMPUTATION = TickTimeMonitor.create("computation");
     public static final TickTimeMonitor.Entry PUMP = TickTimeMonitor.create("pump");

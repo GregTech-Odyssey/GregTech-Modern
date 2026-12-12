@@ -374,29 +374,6 @@ public class GTMachines {
                     .register(),
             LV, MV, HV);
 
-    public static final MachineDefinition[] WORLD_ACCELERATOR = registerTieredMachines("world_accelerator",
-            WorldAcceleratorMachine::new,
-            (tier, builder) -> builder
-                    .noneRotation()
-                    .langValue("%s World Accelerator%s".formatted(VLVH[tier], VLVT[tier]))
-                    .recipeType(DUMMY_RECIPES)
-                    .renderer(() -> new WorldAcceleratorRenderer(tier, GTCEu.id("block/machines/world_accelerator_te"),
-                            GTCEu.id("block/machines/world_accelerator")))
-                    .tooltipBuilder((stack, tooltip) -> {
-                        int randTickWorkingArea = 3 + (tier - 1) * 2;
-                        tooltip.add(Tips.feature(Component.translatable("gtceu.machine.world_accelerator.description")));
-
-                        tooltip.add(Tips.stat(Component.translatable("gtceu.universal.tooltip.voltage_in", ElectricText.voltage(GTValues.V[tier], tier))));
-                        tooltip.add(Tips.energy(StatKind.ENERGY_CAPACITY, GTValues.V[tier] * 64L, tier));
-
-                        tooltip.add(Tips.stat(Component.translatable("gtceu.machine.world_accelerator.working_area")));
-                        tooltip.add(Tips.stat(Component.translatable("gtceu.machine.world_accelerator.working_area_tile")));
-                        tooltip.add(Tips.stat(Component.translatable("gtceu.machine.world_accelerator.working_area_random",
-                                randTickWorkingArea, randTickWorkingArea)));
-                    })
-                    .register(),
-            LV, MV, HV, EV, IV, LuV, ZPM, UV);
-
     public static final MachineDefinition[] ITEM_COLLECTOR = registerTieredMachines("item_collector",
             ItemCollectorMachine::new,
             (tier, builder) -> builder
