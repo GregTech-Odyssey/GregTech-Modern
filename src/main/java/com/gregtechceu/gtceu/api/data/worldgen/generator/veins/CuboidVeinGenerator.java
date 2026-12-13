@@ -69,10 +69,14 @@ public class CuboidVeinGenerator extends VeinGenerator {
 
     @Override
     public Long2ObjectMap<SectionOreBlockPlacer> generate(WorldGenLevel level, RandomSource random, GTOreDefinition entry, BlockPos origin) {
-        var collector = new SectionOreBlockPlacer.Collector(
+        // 子类可以覆写 placeOre 并保留坐标，不能向它传递批处理复用的游标。
+        SectionOreBlockPlacer.BlockPlacer placer = getClass() == CuboidVeinGenerator.class ?
                 (access, section, pos, current, randomSeed, ignored, target) -> OreVeinUtil.placeOre(
                         (Either<List<OreConfiguration.TargetBlockState>, Material>) target, current, access, section,
-                        new XoroshiroRandomSource(randomSeed), pos, entry));
+                        new XoroshiroRandomSource(randomSeed), pos, entry) :
+                (access, section, pos, current, randomSeed, ignored, target) -> placeOre(access, section, pos.immutable(),
+                        randomSeed, (Either<List<OreConfiguration.TargetBlockState>, Material>) target, entry);
+        var collector = new SectionOreBlockPlacer.Collector(placer);
         int size = entry.clusterSize().sample(random) / 2;
         int westBound = origin.getX() - random.nextInt(size);
         int eastBound = origin.getX() + 16 + random.nextInt(size);

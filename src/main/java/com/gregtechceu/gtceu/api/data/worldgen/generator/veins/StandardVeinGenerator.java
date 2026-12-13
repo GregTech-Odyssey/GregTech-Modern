@@ -164,8 +164,12 @@ public class StandardVeinGenerator extends VeinGenerator {
         int width = 2 * (Mth.ceil(f1) + i);
         int height = 2 * (2 + i);
 
-        this.doPlaceNormal(generatedBlocks, random, entry, origin, this.blocks, minX, maxX, minZ, maxZ, minY,
-                maxY, x, y, z, width, height);
+        // 每次重采样的球半径不同，小矿脉可能没有覆盖任何方块中心。保留原有的尝试次数。
+        int attempts = (width + 1) * (width + 1);
+        do {
+            this.doPlaceNormal(generatedBlocks, random, entry, origin, this.blocks, minX, maxX, minZ, maxZ, minY,
+                    maxY, x, y, z, width, height);
+        } while (generatedBlocks.isEmpty() && --attempts > 0);
         return generatedBlocks;
     }
 
