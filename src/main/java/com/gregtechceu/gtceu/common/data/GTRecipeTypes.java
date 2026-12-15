@@ -4,7 +4,6 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.addon.AddonFinder;
 import com.gregtechceu.gtceu.api.addon.IGTAddon;
-import com.gregtechceu.gtceu.api.block.ICoilType;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.recipe.*;
 import com.gregtechceu.gtceu.api.recipe.content.KeyIngredient;
@@ -490,11 +489,6 @@ public class GTRecipeTypes {
             .setEUIO(IO.IN)
             .addDataRequirement(Component.translatable("gtceu.recipe.info.temperature"),
                     recipe -> Component.translatable("gtceu.recipe.info.kelvin", FormattingUtil.formatNumbers(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP))))
-            .addDataRequirement(Component.translatable("gtceu.recipe.info.coil"), recipe -> {
-                ICoilType requiredCoil = ICoilType.getMinRequiredType(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP));
-                if (requiredCoil == null || requiredCoil.getMaterial() == null) return null;
-                return requiredCoil.getMaterial().getLocalizedName();
-            })
             .setUiBuilder(RecipeDisplaySlots::coilInfo)
             .setSound(GTSoundEntries.FURNACE);
 
