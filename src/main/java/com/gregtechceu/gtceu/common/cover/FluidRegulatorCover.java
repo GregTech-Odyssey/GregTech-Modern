@@ -84,6 +84,7 @@ public class FluidRegulatorCover extends PumpCover {
             }
             if (supplyAmount <= 0) continue;
             if (source.extract(key, supplyAmount, true) < supplyAmount) continue;
+            if (destination.insert(key, supplyAmount, true) < supplyAmount) continue;
             long moved = KeyTransfer.transferKey(source, destination, key, supplyAmount);
             if (moved > 0) {
                 fluidLeftToTransfer -= (int) (moved - fluidTransferBuffered);

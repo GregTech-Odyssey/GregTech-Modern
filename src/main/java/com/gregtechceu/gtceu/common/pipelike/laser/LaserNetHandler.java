@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 
+import com.suried.gtoutils.level.LoadedChunks;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -32,7 +33,7 @@ public final class LaserNetHandler implements ILaserContainer {
 
     private void setPipesActive() {
         net.getAllNodes().keySet().forEach(pos -> {
-            if (world.getBlockEntity(BlockPos.of(pos)) instanceof LaserPipeBlockEntity laserPipe) {
+            if (LoadedChunks.blockEntity(world, BlockPos.of(pos)) instanceof LaserPipeBlockEntity laserPipe) {
                 laserPipe.setActive(true, 100);
             }
         });

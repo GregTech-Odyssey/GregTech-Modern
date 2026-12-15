@@ -72,7 +72,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         if (net == null || pipe.isInValid() || pipe.isBlocked(facing)) {
             return 0;
         }
-        copyTransferred();
+        if (simulate) copyTransferred();
         CoverBehavior pipeCover = pipe.getCoverContainer().getCoverAtSide(facing);
         CoverBehavior tileCover = getCoverOnNeighbour(facing);
         boolean pipeConveyor = pipeCover instanceof ConveyorCover;
@@ -254,7 +254,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             return 0;
         }
         CoverBehavior pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
-        CoverBehavior tileCover = getCoverOnNeighbour(routePath.getTargetFacing());
+        CoverBehavior tileCover = getCoverOnNeighbour(routePath.getTargetPipe(), routePath.getTargetFacing());
         if (pipeCover != null) {
             testHandler.set(0, key, amount);
             var itemHandler = pipeCover.getItemHandlerCap(testHandler);
@@ -283,6 +283,11 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
 
     @Nullable
     public CoverBehavior getCoverOnNeighbour(Direction handlerFacing) {
+        return getCoverOnNeighbour(pipe, handlerFacing);
+    }
+
+    @Nullable
+    private static CoverBehavior getCoverOnNeighbour(ItemPipeBlockEntity pipe, Direction handlerFacing) {
         ICoverable coverable = GTCapabilityHelper.getCoverable(pipe.getNeighborBlockEntity(handlerFacing), handlerFacing.getOpposite());
         if (coverable == null) return null;
         return coverable.getCoverAtSide(handlerFacing.getOpposite());
@@ -307,9 +312,9 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
                 long max = allowed + arm.getBuffer();
                 count = Math.min(max, Math.min(rate, amount));
                 if (count < rate) {
-                    arm.buffer(Keys.saturatedInt(allowed));
+                    if (!simulate) arm.buffer(Keys.saturatedInt(allowed));
                     return 0;
-                } else {
+                } else if (!simulate) {
                     arm.clearBuffer();
                 }
                 if (insert(handler, key, amount, true, count, ignoreLimit) != count) {
@@ -330,8 +335,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             long stored = handler.amountAt(i);
             if (stored <= 0) continue;
             AEItemKey slot = handler.keyAt(i);
-            if (ignoreNBT && slot.getItem() != key.getItem()) continue;
-            else if (slot != key) continue;
+            if (ignoreNBT ? slot.getItem() != key.getItem() : slot != key) continue;
             if (filter.test(Keys.displayStack(slot))) {
                 count += stored;
             }

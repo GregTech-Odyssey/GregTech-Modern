@@ -1,6 +1,7 @@
 package com.gregtechceu.gtceu.common.cover;
 
 import com.gregtechceu.gtceu.GTCEu;
+import com.gregtechceu.gtceu.api.blockentity.PipeBlockEntity;
 import com.gregtechceu.gtceu.api.capability.ICoverable;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.cover.CoverDefinition;
@@ -81,6 +82,10 @@ public class ItemFilterCover extends CoverBehavior implements IUICover {
     public void setFilterMode(FilterMode filterMode) {
         this.filterMode = filterMode;
         coverHolder.onChanged();
+        if (coverHolder.holder() instanceof PipeBlockEntity<?, ?> pipe) {
+            var net = pipe.getPipeNet();
+            if (net != null) net.onPipeConnectionsUpdate();
+        }
     }
 
     public void setAllowFlow(ManualIOMode allowFlow) {

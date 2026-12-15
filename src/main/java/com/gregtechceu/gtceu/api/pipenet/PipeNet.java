@@ -134,9 +134,9 @@ public abstract class PipeNet<NodeDataType> {
             if (isBlocked) {
                 // need to unblock node before doing canNodesConnectCheck
                 setBlocked(selfNode, facing, false);
-                if (canNodesConnect(selfNode, facing, getNodeAt(offsetPosLong))) {
-                    // now block again to call findAllConnectedBlocks
-                    setBlocked(selfNode, facing, true);
+                boolean connected = canNodesConnect(selfNode, facing, getNodeAt(offsetPosLong));
+                setBlocked(selfNode, facing, true);
+                if (connected) {
                     Long2ObjectOpenHashMap<Node<NodeDataType>> thisENet = findAllConnectedBlocks(posLong);
                     if (!nodeByBlockPos.equals(thisENet)) {
                         // node visibility has changed, split network into 2
