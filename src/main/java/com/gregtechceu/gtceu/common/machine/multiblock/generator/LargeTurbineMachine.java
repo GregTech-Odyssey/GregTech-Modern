@@ -96,7 +96,7 @@ public class LargeTurbineMachine extends WorkableElectricMultiblockMachine {
         long EUt = recipe.getOutputEUt();
         long turbineMaxVoltage = turbineMachine.getOverclockVoltage();
         double holderEfficiency = rotorHolder.getTotalEfficiency() / 100.0;
-        if (EUt <= 0 || turbineMaxVoltage <= EUt || holderEfficiency <= 0) {
+        if (EUt <= 0 || turbineMaxVoltage < EUt || holderEfficiency <= 0) {
             if (EUt > 0) {
                 if (holderEfficiency <= 0) machine.setIdleReason(Component.translatable("gtceu.issue.rotor_missing"));
                 else machine.setIdleReason(Component.translatable("gtceu.issue.output_power_low", ElectricText.power(EUt), ElectricText.power(turbineMaxVoltage)));
@@ -110,6 +110,7 @@ public class LargeTurbineMachine extends WorkableElectricMultiblockMachine {
         double eutMultiplier = turbineMachine.productionBoost() * actualParallel;
         recipe.modifier(actualParallel, false);
         recipe.euMultiplier(eutMultiplier);
+        recipe.durationMultiplier(holderEfficiency);
         return recipe;
     }
 

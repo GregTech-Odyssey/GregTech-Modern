@@ -148,10 +148,19 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
                 machine.setIdleReason(startEnergyShort(heatDiff, fusionReactorMachine.energyContainer.getEnergyStored()));
                 return null;
             }
-            fusionReactorMachine.energyContainer.removeEnergy(heatDiff);
-            fusionReactorMachine.heat += heatDiff;
         }
         return RecipeModifier.perfectOverclocking(machine, unit, recipe);
+    }
+
+    @Override
+    public void beforeWorking(RecipeHandlerUnit unit, GTRecipe recipe) {
+        long startup = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START);
+        if (startup > heat) {
+            energyContainer.removeEnergy(startup - heat);
+            heat = startup;
+            updatePreHeatSubscription();
+        }
+        super.beforeWorking(unit, recipe);
     }
 
     private static Component startEnergyShort(long need, long stored) {
@@ -169,9 +178,8 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
             long heatDiff = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - this.heat;
             // if the remaining energy needed is more than stored, do not run
             if (heatDiff > 0) {
-                recipeLogic.setWaiting(startEnergyShort(heatDiff, this.energyContainer.getEnergyStored()));
-                // if the remaining energy needed is more than stored, do not run
                 if (this.energyContainer.getEnergyStored() < heatDiff) {
+                    recipeLogic.setWaiting(startEnergyShort(heatDiff, this.energyContainer.getEnergyStored()));
                     return;
                 }
                 // remove the energy needed
