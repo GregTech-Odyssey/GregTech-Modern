@@ -147,7 +147,7 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
         var player = gui.entityPlayer;
         var world = player.level();
         var held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        while (chunkIndex < ((chunkRadius << 1) - 1) * ((chunkRadius << 1) - 1)) {
+        if (chunkIndex < ((chunkRadius << 1) - 1) * ((chunkRadius << 1) - 1)) {
 
             int row = chunkIndex / ((chunkRadius << 1) - 1);
             int column = chunkIndex % ((chunkRadius << 1) - 1);

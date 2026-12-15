@@ -1,5 +1,7 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.minimap.ore;
 
+import com.gregtechceu.gtceu.GTCEu;
+import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.integration.map.xaeros.XaerosRenderer;
 
 import net.minecraft.client.Minecraft;
@@ -21,7 +23,7 @@ public class OreVeinElementRenderProvider extends MinimapElementRenderProvider<O
 
     @Override
     public void begin(MinimapElementRenderLocation location, OreVeinElementContext context) {
-        if (WorldMap.INSTANCE.getConfigs().getClientConfigManager()
+        if (!GTCEu.isModLoaded(GTValues.MODID_XAEROS_WORLDMAP) || WorldMap.INSTANCE.getConfigs().getClientConfigManager()
                 .getEffective(WorldMapProfiledConfigOptions.WAYPOINTS)) {
             ResourceKey<Level> currentDim = Minecraft.getInstance().level.dimension();
             this.iterator = XaerosRenderer.oreElements.get(currentDim).values().iterator();

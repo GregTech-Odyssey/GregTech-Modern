@@ -20,7 +20,6 @@ import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib.side.fluid.forge.FluidHelperImpl;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -42,7 +41,6 @@ import com.gto.datasynclib.util.ByteBufCodecExtends;
 import com.gto.fastcollection.fastutil.O2IOpenCacheHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import me.kall.duplicationless.ext.RegistryEntry;
-import org.apache.commons.lang3.ArrayUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,25 +55,30 @@ public abstract class ProspectorMode<T> {
 
         @Override
         public void scan(String[][][] storage, LevelChunk chunk) {
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            var column = new ArrayList<String>();
             var oreTag = TagUtil.createBlockTag("ores");
             for (int x = 0; x < 16; x++) {
                 for (int z = 0; z < 16; z++) {
-                    for (int y = chunk.getMaxBuildHeight() - 1; y >= chunk.getMinBuildHeight(); y--) {
-                        pos.set(x, y, z);
-                        var state = chunk.getBlockState(pos);
-                        if (state.is(oreTag)) {
-                            var itemName = BLOCK_CACHE.computeIfAbsent(state, blockState -> {
-                                var name = RegistryEntry.get(blockState.getBlock()).toString();
-                                var entry = ChemicalHelper.getMaterialEntry(blockState.getBlock());
-                                if (entry != null) {
-                                    name = "material_" + entry.material();
-                                }
-                                return name;
-                            });
-                            storage[x][z] = ArrayUtils.add(storage[x][z], itemName);
+                    column.clear();
+                    for (int sectionIndex = chunk.getSectionsCount() - 1; sectionIndex >= 0; sectionIndex--) {
+                        var section = chunk.getSection(sectionIndex);
+                        if (section.hasOnlyAir()) continue;
+                        for (int y = 15; y >= 0; y--) {
+                            var state = section.getBlockState(x, y, z);
+                            if (state.is(oreTag)) {
+                                var itemName = BLOCK_CACHE.computeIfAbsent(state, blockState -> {
+                                    var name = RegistryEntry.get(blockState.getBlock()).toString();
+                                    var entry = ChemicalHelper.getMaterialEntry(blockState.getBlock());
+                                    if (entry != null) {
+                                        name = "material_" + entry.material();
+                                    }
+                                    return name;
+                                });
+                                column.add(itemName);
+                            }
                         }
                     }
+                    if (!column.isEmpty()) storage[x][z] = column.toArray(String[]::new);
                 }
             }
         }

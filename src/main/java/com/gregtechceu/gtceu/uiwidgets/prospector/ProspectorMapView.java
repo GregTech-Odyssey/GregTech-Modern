@@ -322,7 +322,7 @@ public class ProspectorMapView extends UIElement {
         var player = gui.entityPlayer;
         var level = player.level();
         var held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        while (chunkIndex < scanSide * scanSide) {
+        if (chunkIndex < scanSide * scanSide) {
             int ox = chunkIndex % scanSide - chunkRadius + 1;
             int oz = chunkIndex / scanSide - chunkRadius + 1;
             var chunk = level.getChunk(centerChunkX + ox, centerChunkZ + oz);

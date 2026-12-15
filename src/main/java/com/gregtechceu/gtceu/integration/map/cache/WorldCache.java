@@ -8,15 +8,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class WorldCache {
 
-    protected final Map<ResourceKey<Level>, DimensionCache> cache = new Reference2ObjectOpenHashMap<>();
+    protected final ConcurrentHashMap<ResourceKey<Level>, DimensionCache> cache = new ConcurrentHashMap<>();
 
     public boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein) {
         return cache.computeIfAbsent(dim, k -> new DimensionCache()).addVein(gridX, gridZ, vein);
