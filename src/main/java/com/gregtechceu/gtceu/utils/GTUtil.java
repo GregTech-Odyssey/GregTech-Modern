@@ -221,16 +221,12 @@ public class GTUtil {
      */
     public static int nearestLesserOrEqual(long[] array, long value) {
         int low = 0, high = array.length - 1;
-        while (true) {
-            int median = (low + high) / 2;
-            if (array[median] <= value) {
-                if (low == high) return low;
-                low = median + 1;
-            } else {
-                if (low == high) return low - 1;
-                high = median - 1;
-            }
+        while (low <= high) {
+            int median = (low + high) >>> 1;
+            if (array[median] <= value) low = median + 1;
+            else high = median - 1;
         }
+        return high;
     }
 
     /**
@@ -241,16 +237,12 @@ public class GTUtil {
      */
     public static int nearestLesser(long[] array, long value) {
         int low = 0, high = array.length - 1;
-        while (true) {
-            int median = (low + high) / 2;
-            if (array[median] < value) {
-                if (low == high) return low;
-                low = median + 1;
-            } else {
-                if (low == high) return low - 1;
-                high = median - 1;
-            }
+        while (low <= high) {
+            int median = (low + high) >>> 1;
+            if (array[median] < value) low = median + 1;
+            else high = median - 1;
         }
+        return high;
     }
 
     /**
