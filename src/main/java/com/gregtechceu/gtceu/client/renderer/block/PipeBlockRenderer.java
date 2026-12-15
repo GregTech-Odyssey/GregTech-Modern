@@ -2,7 +2,6 @@ package com.gregtechceu.gtceu.client.renderer.block;
 
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.blockentity.PipeBlockEntity;
-import com.gregtechceu.gtceu.api.data.chemical.material.info.MaterialIconType;
 import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.client.model.PipeModel;
 import com.gregtechceu.gtceu.client.renderer.cover.ICoverableRenderer;
@@ -75,15 +74,11 @@ public class PipeBlockRenderer implements ICoverableRenderer {
             var modelState = ModelFactory.getRotation(pipeNode.getCoverContainer().getFrontFacing());
             var modelFacing = side == null ? null : ModelFactory.modelFacing(side, pipeNode.getCoverContainer().getFrontFacing());
             ICoverableRenderer.super.renderCovers(quads, side, rand, pipeNode.getCoverContainer(), modelFacing, pos, level, modelState);
-            if (pipeNode.getFrameMaterial() != null) {
-                ResourceLocation rl = MaterialIconType.frameGt.getBlockTexturePath(pipeNode.getFrameMaterial().getMaterialIconSet(), true);
+            if (side != null && pipeNode.getFrameMaterial() != null && (pipeNode.getConnections() & 1 << (12 + side.get3DDataValue())) == 0) {
                 BlockState blockState = GTMaterialBlocks.MATERIAL_BLOCKS.get(TagPrefix.frameGt, pipeNode.getFrameMaterial()).getDefaultState();
                 var frameModel = Minecraft.getInstance().getBlockRenderer().getBlockModel(blockState);
-                for (Direction face : Direction.values()) {
-                    if ((pipeNode.getConnections() & 1 << (12 + face.get3DDataValue())) == 0) {
-                        var frameTintedFaces = frameModel.getQuads(state, face, rand).stream().map(quad -> new BakedQuad(quad.getVertices(), quad.getTintIndex() + (quad.isTinted() ? 3 : 0), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion())).toList();
-                        quads.addAll(frameTintedFaces);
-                    }
+                for (var quad : frameModel.getQuads(blockState, side, rand)) {
+                    quads.add(new BakedQuad(quad.getVertices(), quad.getTintIndex() + (quad.isTinted() ? 3 : 0), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion()));
                 }
             }
             return quads;

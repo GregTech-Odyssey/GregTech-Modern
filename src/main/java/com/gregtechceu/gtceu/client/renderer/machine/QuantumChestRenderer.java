@@ -63,9 +63,10 @@ public class QuantumChestRenderer extends StorageMachineRenderer {
             model.getTransforms().getTransform(transformType).apply(leftHand, poseStack);
             poseStack.translate(-0.5D, -0.5D, -0.5D);
 
-            ItemStack itemStack = ItemStack.of(stack.getOrCreateTagElement("stored"));
-            long storedAmount = stack.getOrCreateTag().getLong("storedAmount");
-            float tick = Minecraft.getInstance().level.getGameTime() + Minecraft.getInstance().getFrameTime();
+            ItemStack itemStack = ItemStack.of(stack.getTag().getCompound("stored"));
+            long storedAmount = stack.getTag().getLong("storedAmount");
+            var minecraft = Minecraft.getInstance();
+            float tick = minecraft.level == null ? 0 : minecraft.level.getGameTime() + minecraft.getFrameTime();
             // Don't need to handle locked items here since they don't get saved to the item
             renderChest(poseStack, buffer, Direction.NORTH, itemStack, storedAmount, tick,
                     ItemStack.EMPTY,

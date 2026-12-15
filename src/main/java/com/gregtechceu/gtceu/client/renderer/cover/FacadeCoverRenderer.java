@@ -33,7 +33,6 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.jetbrains.annotations.NotNull;
-import org.joml.AxisAngle4d;
 import org.joml.Quaternionf;
 
 import java.util.LinkedList;
@@ -75,7 +74,7 @@ public class FacadeCoverRenderer implements ICoverRenderer {
                         transformType == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) {
                     matrixStack.translate(0.5, 0.5, 0.5);
 
-                    matrixStack.mulPose(new Quaternionf(new AxisAngle4d().set(90, 0, 1, 0)));
+                    matrixStack.mulPose(new Quaternionf().rotationY((float) (Math.PI / 2)));
                     matrixStack.translate(-0.5, -0.5, -0.5);
                 }
                 var pose = matrixStack.last();
@@ -88,8 +87,6 @@ public class FacadeCoverRenderer implements ICoverRenderer {
 
                 for (Direction side : GTUtil.DIRECTIONS) {
                     if (side != Direction.NORTH) {
-                        quads.add(FaceQuad.builder(side, ModelFactory.getBlockSprite(GTCEu.id("block/cable/wire")))
-                                .cube(cube).cubeUV().tintIndex(-1).bake());
                         quads.add(FaceQuad.builder(side, ModelFactory.getBlockSprite(GTCEu.id("block/cable/wire")))
                                 .cube(cube).cubeUV().tintIndex(-1).bake());
                     }
