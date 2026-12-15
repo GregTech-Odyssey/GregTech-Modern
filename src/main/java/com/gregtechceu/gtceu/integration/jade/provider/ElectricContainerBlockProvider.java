@@ -45,7 +45,7 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
     @Override
     protected void addTooltip(CompoundTag capData, ITooltip tooltip, Player player, BlockAccessor block,
                               BlockEntity blockEntity, IPluginConfig config) {
-        if (!capData.contains("Energy") && !capData.contains("MaxEnergy")) return;
+        if (!capData.contains("Energy") || !capData.contains("MaxEnergy")) return;
 
         var energy = new BigInteger(capData.getByteArray("Energy"));
         var maxEnergy = new BigInteger(capData.getByteArray("MaxEnergy"));
@@ -59,7 +59,7 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
                         progress,
                         Component.translatable("gtceu.jade.energy_stored", ElectricText.chargeExact(energy, maxEnergy)),
                         helper.progressStyle().color(0xFFEEE600, 0xFFEEE600).textColor(-1),
-                        Util.make(BoxStyle.DEFAULT, style -> style.borderColor = 0xFF555555),
+                        Util.make(new BoxStyle(), style -> style.borderColor = 0xFF555555),
                         true));
     }
 

@@ -65,7 +65,7 @@ public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
                             getProgress(currentProgress, maxProgress),
                             text,
                             tooltip.getElementHelper().progressStyle().color(0xFF006D6A).textColor(-1),
-                            Util.make(BoxStyle.DEFAULT, style -> style.borderColor = 0xFF555555),
+                            Util.make(new BoxStyle(), style -> style.borderColor = 0xFF555555),
                             true));
             return;
         }
@@ -84,7 +84,7 @@ public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
                             getProgress(currentProgress, maxProgress),
                             text,
                             tooltip.getElementHelper().progressStyle().color(color).textColor(-1),
-                            Util.make(BoxStyle.DEFAULT, style -> style.borderColor = 0xFF555555),
+                            Util.make(new BoxStyle(), style -> style.borderColor = 0xFF555555),
                             true));
         }
     }

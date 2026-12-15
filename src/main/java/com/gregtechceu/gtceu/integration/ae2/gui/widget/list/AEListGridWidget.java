@@ -50,14 +50,14 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
     private void addSlotRows(int amount) {
         for (int i = 0; i < amount; i++) {
             int widgetAmount = this.widgets.size();
-            Widget widget = createDisplayWidget(0, i * 18, widgetAmount);
+            Widget widget = createDisplayWidget(0, widgetAmount * 18, widgetAmount);
             this.addWidget(widget);
         }
     }
 
     private void removeSlotRows(int amount) {
         for (int i = 0; i < amount; i++) {
-            Widget slotWidget = this.widgets.removeLast();
+            Widget slotWidget = this.widgets.getLast();
             removeWidget(slotWidget);
         }
     }
@@ -66,11 +66,11 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
         if (delta > 0) {
             addSlotRows(delta);
         } else {
-            removeSlotRows(delta);
+            removeSlotRows(-delta);
         }
     }
 
-    protected void writeListChange(FriendlyByteBuf buffer) {
+    private void collectChanges() {
         this.changeMap.clear();
 
         // Remove
@@ -101,7 +101,9 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
                 }
             }
         }
+    }
 
+    protected void writeListChange(FriendlyByteBuf buffer) {
         buffer.writeVarInt(this.changeMap.size());
         this.changeMap.reference2LongEntrySet().fastForEach(entry -> {
             entry.getKey().writeToPacket(buffer);
@@ -153,7 +155,8 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
             this.writeUpdateInfo(ROW_CHANGE_ID, buf -> buf.writeVarInt(slotsToAdd));
             this.modifySlotRows(slotsToAdd);
         }
-        this.writeUpdateInfo(CONTENT_CHANGE_ID, this::writeListChange);
+        collectChanges();
+        if (!changeMap.isEmpty()) this.writeUpdateInfo(CONTENT_CHANGE_ID, this::writeListChange);
     }
 
     @Override
@@ -178,6 +181,7 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
         this.slotRowsAmount = slotRowsRequired;
         this.modifySlotRows(slotsToAdd);
         buffer.writeVarInt(slotsToAdd);
+        collectChanges();
         this.writeListChange(buffer);
     }
 

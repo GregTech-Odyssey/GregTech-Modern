@@ -115,13 +115,14 @@ public class RecipeLogicProvider extends CapabilityBlockProvider<RecipeLogic> {
                                     .withStyle(style -> style.withColor(GTValues.VC[tier])));
                         } else {
                             int speed = tier - 14;
+                            int color = GTValues.VC[Math.min(speed, GTValues.VC.length - 1)];
                             text = text.append(Component
                                     .literal("MAX")
                                     .withStyle(style -> style.withColor(TooltipHelper.rainbowColor(speed)))
                                     .append(Component.literal("+")
-                                            .withStyle(style -> style.withColor(GTValues.VC[speed]))
+                                            .withStyle(style -> style.withColor(color))
                                             .append(Component.literal(FormattingUtil.formatNumbers(tier - 14)))
-                                            .withStyle(style -> style.withColor(GTValues.VC[speed]))));
+                                            .withStyle(style -> style.withColor(color))));
 
                         }
                         text = text.append(Component.literal(")").withStyle(ChatFormatting.GREEN));
