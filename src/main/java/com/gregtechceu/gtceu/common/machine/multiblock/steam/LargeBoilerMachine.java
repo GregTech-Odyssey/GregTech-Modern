@@ -138,6 +138,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
             }
         } else if (currentTemperature > 0) {
             currentTemperature -= 1;
+            if (currentTemperature == 0) hasNoWater = false;
         }
         if (isFormed() && getOffsetTimer() % 5 == 0) {
             long steam = steamBuffer;
@@ -168,6 +169,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
                 doExplosion(2.0F);
             }
         }
+        if (currentTemperature == 0 && steamBuffer == 0 && !recipeLogic.isWorking()) updateSteamSubscription();
     }
 
     protected int getCoolDownRate() {

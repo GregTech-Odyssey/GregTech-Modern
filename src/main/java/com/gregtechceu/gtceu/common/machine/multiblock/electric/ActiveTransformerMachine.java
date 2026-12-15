@@ -54,14 +54,17 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
 
     public void convertEnergyTick() {
         if (isWorkingEnabled()) {
-            getRecipeLogic().setStatus(isSubscriptionActive() ? RecipeLogic.WORKING : RecipeLogic.SUSPEND);
-        }
-        if (isWorkingEnabled()) {
             long canDrain = powerInput.getEnergyStored();
             long totalDrained = powerOutput.changeEnergy(canDrain);
             powerInput.removeEnergy(totalDrained);
+            getRecipeLogic().setStatus(totalDrained > 0 ? RecipeLogic.WORKING : RecipeLogic.IDLE);
         }
+        updateConverterSubscription();
+    }
+
+    private void updateConverterSubscription() {
         converterSubscription.updateSubscription();
+        if (recipeLogic.isWorking() && !isSubscriptionActive()) recipeLogic.setStatus(RecipeLogic.IDLE);
     }
 
     @SuppressWarnings("RedundantIfStatement") // It is cleaner to have the final return true separate.
@@ -100,13 +103,14 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
                     powerOutput.addAll(Arrays.asList(containers));
                 }
 
-                this.addSubscription(handlerList.subscribe(converterSubscription::updateSubscription, GTCapability.ENERGY_CONTAINER));
+                this.addSubscription(handlerList.subscribe(this::updateConverterSubscription, GTCapability.ENERGY_CONTAINER));
             }
         }
 
         // Invalidate the structure if there is not at least one output and one input
         if (powerInput.isEmpty() || powerOutput.isEmpty()) {
             this.onStructureInvalid();
+            return;
         }
 
         this.powerOutput = new EnergyContainerInfoList(this, powerOutput);
@@ -147,7 +151,6 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
         this.powerInput.onMachineUnLoad();
         this.powerOutput = EnergyContainerInfoList.EMPTY;
         this.powerInput = EnergyContainerInfoList.EMPTY;
-        getRecipeLogic().setStatus(RecipeLogic.SUSPEND);
         converterSubscription.unsubscribe();
     }
 

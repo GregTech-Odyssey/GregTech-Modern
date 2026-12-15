@@ -24,7 +24,6 @@ import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
 import com.gregtechceu.gtceu.uiwidgets.multiblock.IMultiblockPageMachine;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -188,24 +187,22 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
         if (newValue.isEmpty()) {
             activeBlocksSubs = Task.cancel(activeBlocksSubs);
         } else {
-            activeBlocksSubs = subscribeAsyncTick(activeBlocksSubs, () -> {
+            activeBlocksSubs = subscribeClientTick(activeBlocksSubs, () -> {
                 if (getLevel() == null) return;
                 var shouldActive = isFormed && (activated || getRecipeLogic().isWorking());
                 var state = shouldActive ? ActiveBlock.State.ACTIVE : ActiveBlock.State.NON_ACTIVE;
                 if (activeState.ordinal() == 0 || state != activeState) {
                     activeState = state;
-                    List<Runnable> runnables = new ArrayList<>();
                     for (long pos : activeBlocks) {
                         var blockPos = BlockPos.of(pos);
                         var blockState = LoadedChunks.blockState(getLevel(), blockPos);
                         if (blockState.hasProperty(ActiveBlock.ACTIVE)) {
                             var newState = blockState.setValue(ActiveBlock.ACTIVE, shouldActive);
                             if (newState != blockState) {
-                                runnables.add(() -> getLevel().setBlock(blockPos, newState, Block.UPDATE_KNOWN_SHAPE));
+                                getLevel().setBlock(blockPos, newState, Block.UPDATE_KNOWN_SHAPE);
                             }
                         }
                     }
-                    if (!runnables.isEmpty()) Minecraft.getInstance().tell(() -> runnables.forEach(Runnable::run));
                 }
             }, 10);
         }
@@ -234,6 +231,7 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
     @MustBeInvokedByOverriders
     public void onStructureFormed() {
         super.onStructureFormed();
+        parallelHatch = null;
         availableRecipeTypesCache = null;
         var parts = getParts();
         List<IWorkableMultiPart> workableMultiPart = new ArrayList<>();
