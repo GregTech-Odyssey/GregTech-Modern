@@ -242,7 +242,10 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                         // 延时到服务端线程上的那次检查（requiresServerCheck 时是第二遍完整扫描）
                         structureCheckSampler.insertStart(holder.getOffsetTimer());
                         try {
-                            if (isRemoved()) return;
+                            if (isRemoved()) {
+                                getMultiblockState().removeShared();
+                                return;
+                            }
                             if ((requiresServerCheck() || hasRemovedParts()) && !checkPatternWithLock()) return;
                             isFlipped = getMultiblockState().isNeededFlip();
                             onStructureFormed();

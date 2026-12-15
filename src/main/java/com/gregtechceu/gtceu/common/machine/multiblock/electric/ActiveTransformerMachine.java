@@ -70,6 +70,8 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
     @SuppressWarnings("RedundantIfStatement") // It is cleaner to have the final return true separate.
     protected boolean isSubscriptionActive() {
         if (!isFormed()) return false;
+        if (!isWorkingEnabled()) return false;
+        if (recipeLogic.isWorking()) return true;
 
         if (powerInput.getEnergyStored() <= 0) return false;
         if (powerOutput.getEnergyStored() >= powerOutput.getEnergyCapacity()) return false;
