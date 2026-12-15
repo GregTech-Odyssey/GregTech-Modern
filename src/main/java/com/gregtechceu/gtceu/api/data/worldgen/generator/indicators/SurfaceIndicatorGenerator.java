@@ -135,8 +135,8 @@ public class SurfaceIndicatorGenerator extends IndicatorGenerator {
                 int sectionX = SectionPos.sectionRelative(pos.getX());
                 int sectionY = SectionPos.sectionRelative(pos.getY());
                 int sectionZ = SectionPos.sectionRelative(pos.getZ());
-                if (!section.getBlockState(sectionX, sectionY, sectionZ).isAir()) return;
-                if (!blockState.canSurvive(level, pos)) return;
+                if (!section.getBlockState(sectionX, sectionY, sectionZ).isAir()) continue;
+                if (!blockState.canSurvive(level, pos)) continue;
                 section.setBlockState(sectionX, sectionY, sectionZ, blockState, false);
             }
         };

@@ -127,7 +127,7 @@ public class VeinedVeinGenerator extends VeinGenerator {
                 }
             };
             double toggleNoise = veinToggle.compute(functionContext);
-            int blockY = origin.getY();
+            int blockY = y;
             double absToggleNoise = Math.abs(toggleNoise);
             int minY = blockY - this.minYLevel;
             int maxY = this.maxYLevel - blockY;
@@ -137,9 +137,6 @@ public class VeinedVeinGenerator extends VeinGenerator {
             int lowY = Math.min(maxY, minY);
             double edgeRoundoff = Mth.clampedMap(lowY, 0.0, edgeRoundoffBegin, -maxEdgeRoundoff, 0.0);
             if (absToggleNoise + edgeRoundoff < veininessThreshold) {
-                continue;
-            }
-            if (random.nextFloat() > entry.density()) {
                 continue;
             }
             if (veinRidged.compute(functionContext) >= 0.0) {

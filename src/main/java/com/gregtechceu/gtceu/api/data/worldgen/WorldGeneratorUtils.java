@@ -75,7 +75,7 @@ public class WorldGeneratorUtils {
             this.worldVeins = veinsList;
         }
 
-        private List<WeightedVein> getEntry(Holder<Biome> biome) {
+        private synchronized List<WeightedVein> getEntry(Holder<Biome> biome) {
             var cached = biomeVeins.get(biome);
             if (cached != null) return cached;
 

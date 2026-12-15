@@ -207,7 +207,7 @@ public class GTOreDefinition {
     public GTOreDefinition classicVeinGenerator(Consumer<ClassicVeinGenerator> config) {
         var veinGenerator = new ClassicVeinGenerator(this);
         config.accept(veinGenerator);
-        this.veinGenerator = veinGenerator;
+        this.veinGenerator = veinGenerator.build();
         return this;
     }
 
@@ -218,7 +218,7 @@ public class GTOreDefinition {
             veinGenerator.maxY(inferredProperties.heightRange.secondInt());
         }
         config.accept(veinGenerator);
-        this.veinGenerator = veinGenerator;
+        this.veinGenerator = veinGenerator.build();
         return this;
     }
 

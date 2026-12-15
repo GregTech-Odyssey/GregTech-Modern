@@ -12,7 +12,6 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import lombok.Getter;
-import org.apache.commons.lang3.mutable.MutableInt;
 
 import java.util.Collections;
 import java.util.List;
@@ -92,21 +91,17 @@ public class OreGenCache {
     }
 
     private Stream<ChunkPos> getSurroundingChunks(ChunkPos center, int searchDistance) {
-        final int minX = center.x - searchDistance;
-        final int minZ = center.z - searchDistance;
-        final int maxX = center.x + searchDistance;
-        final int maxZ = center.z + searchDistance;
-        MutableInt x = new MutableInt(minX - 1);
-        MutableInt z = new MutableInt(minZ);
-        return Stream.generate(() -> {
-            if (x.incrementAndGet() <= maxX) {
-                return new ChunkPos(x.intValue(), z.intValue());
+        int grid = ConfigHolder.INSTANCE.worldgen.oreVeins.oreVeinGridSize;
+        int minX = center.x - searchDistance;
+        int minZ = center.z - searchDistance;
+        int firstX = minX + Math.floorMod(-minX, grid);
+        int firstZ = minZ + Math.floorMod(-minZ, grid);
+        var chunks = Stream.<ChunkPos>builder();
+        for (int z = firstZ; z <= center.z + searchDistance; z += grid) {
+            for (int x = firstX; x <= center.x + searchDistance; x += grid) {
+                chunks.add(new ChunkPos(x, z));
             }
-            if (z.incrementAndGet() <= maxZ) {
-                x.setValue(minX);
-                return new ChunkPos(x.intValue(), z.intValue());
-            }
-            return null;
-        }).takeWhile(Objects::nonNull);
+        }
+        return chunks.build();
     }
 }

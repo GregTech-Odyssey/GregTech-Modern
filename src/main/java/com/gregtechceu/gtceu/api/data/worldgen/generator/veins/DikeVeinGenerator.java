@@ -62,8 +62,8 @@ public class DikeVeinGenerator extends VeinGenerator {
         Long2ObjectMap<OreBlockPlacer> generatedBlocks = new Long2ObjectOpenHashMap<>();
         NormalNoise normalNoise = createNoise(level.getSeed());
         ChunkPos chunkPos = new ChunkPos(origin);
-        int xPos = chunkPos.getMinBlockX() + level.getRandom().nextInt(16);
-        int zPos = chunkPos.getMinBlockZ() + level.getRandom().nextInt(16);
+        int xPos = chunkPos.getMinBlockX() + random.nextInt(16);
+        int zPos = chunkPos.getMinBlockZ() + random.nextInt(16);
         trace(random, entry, normalNoise, xPos, zPos, null, (pos, randomSeed) -> generatedBlocks
                 .put(pos.asLong(), (access, section) -> placeBlock(access, section, randomSeed, pos, entry)));
         return generatedBlocks;
@@ -172,7 +172,7 @@ public class DikeVeinGenerator extends VeinGenerator {
 
     public record DikeBlockDefinition(Either<List<TargetBlockState>, Material> block, int weight, int minY, int maxY) implements WeightedEntry {
 
-        public static final Codec<DikeBlockDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(Codec.either(TargetBlockState.CODEC.listOf(), GTRegistries.MATERIALS.codec()).fieldOf("block").forGetter(x -> x.block), Codec.INT.fieldOf("weight").forGetter(x -> x.weight), Codec.INT.fieldOf("min_y").orElse(320).forGetter(x -> x.minY), Codec.INT.fieldOf("max_y").orElse(-64).forGetter(x -> x.maxY)).apply(instance, DikeBlockDefinition::new));
+        public static final Codec<DikeBlockDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(Codec.either(TargetBlockState.CODEC.listOf(), GTRegistries.MATERIALS.codec()).fieldOf("block").forGetter(x -> x.block), Codec.INT.fieldOf("weight").forGetter(x -> x.weight), Codec.INT.fieldOf("min_y").orElse(-64).forGetter(x -> x.minY), Codec.INT.fieldOf("max_y").orElse(320).forGetter(x -> x.maxY)).apply(instance, DikeBlockDefinition::new));
 
         public DikeBlockDefinition(Material block, int weight, int minY, int maxY) {
             this(Either.right(block), weight, minY, maxY);
