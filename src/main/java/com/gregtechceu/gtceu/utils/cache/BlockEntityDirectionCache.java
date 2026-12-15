@@ -35,7 +35,9 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
     }
 
     private BlockEntity set(Level level, BlockPos pos, Direction direction) {
-        var blockEntity = level.getBlockEntity(pos.relative(direction));
+        var neighbor = pos.relative(direction);
+        if (!level.hasChunkAt(neighbor)) return null;
+        var blockEntity = level.getBlockEntity(neighbor);
         setCache(direction, blockEntity == null ? NULL : blockEntity);
         if (blockEntity == null) {
             var t = targets[direction.ordinal()];
