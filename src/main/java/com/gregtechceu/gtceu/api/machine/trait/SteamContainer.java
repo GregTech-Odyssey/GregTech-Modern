@@ -30,6 +30,8 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
     private long amount;
     @SaveToDisk(defaultValue = "0")
     private long pressure;
+    @SaveToDisk(defaultValue = "0")
+    private double steamEnergy;
 
     private final long capacity;
     private final long minPressure;
@@ -40,10 +42,6 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
 
     private final Predicate<@Nullable Direction> capabilityValidator = GTUtil.FAVORABLE;
     private final List<Runnable> changedListeners = new ArrayList<>();
-
-    /** 压力倍率缓存：压力不变时避免重复查表/插值。 */
-    private long cachedPressure = Long.MIN_VALUE;
-    private double cachedEnergyPerMb;
 
     private boolean exploded;
 
@@ -76,15 +74,22 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
         if (this.amount == clampedAmount && this.pressure == clampedPressure) return;
         this.amount = clampedAmount;
         this.pressure = clampedPressure;
+        this.steamEnergy = clampedAmount * SteamPressure.energyPerMb(clampedPressure);
         onContentsChanged();
     }
 
     @Override
     public long addFluid(long pressure, long amountToAdd, boolean simulate) {
+        return addSteam(pressure, amountToAdd, SteamPressure.energyPerMb(pressure), simulate);
+    }
+
+    @Override
+    public long addSteam(long pressure, long amountToAdd, double energyPerMb, boolean simulate) {
         if (amountToAdd <= 0 || capacity <= 0) return 0;
+        if (!Double.isFinite(energyPerMb) || energyPerMb <= 0) return 0;
         if (pressure > maxPressure) {
             // 超压：直接炸掉，一点也收不下
-            triggerOverpressure();
+            if (!simulate) triggerOverpressure();
             return 0;
         }
         // 低于最低压力（如机器只能吃对应压力）直接拒收
@@ -98,6 +103,11 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
             triggerOverpressure();
             return 0;
         }
+        double existingEnergy = amount <= 0 ? 0 :
+                steamEnergy > 0 ? steamEnergy : amount * SteamPressure.energyPerMb(this.pressure);
+        double nextEnergy = existingEnergy + accepted * energyPerMb;
+        if (!Double.isFinite(nextEnergy)) return 0;
+        steamEnergy = nextEnergy;
         this.amount += accepted;
         this.pressure = mixed;
         onContentsChanged();
@@ -111,10 +121,14 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
         if (pressure != this.pressure) return 0;
         long removed = Math.min(amount, amountToRemove);
         if (simulate) return removed;
+        double energyPerMb = getSteamEnergyPerMb();
         this.amount -= removed;
         if (this.amount <= 0) {
             this.amount = 0;
             this.pressure = 0;
+            this.steamEnergy = 0;
+        } else {
+            this.steamEnergy = this.amount * energyPerMb;
         }
         onContentsChanged();
         return removed;
@@ -156,21 +170,24 @@ public class SteamContainer extends MachineTrait implements ICapabilityTrait, IS
     public void setFluidKey(@Nullable AEFluidKey key) {}
 
     /**
-     * 当前压力下每 mB 流体携带的能量（EU/mB）。压力不变时走缓存。
+     * 当前容器每 mB 蒸汽携带的能量（EU/mB）。旧存档缺少能量字段时按压力换算。
      */
     public double getEnergyPerMb() {
-        long pressure = this.pressure;
-        if (pressure != cachedPressure) {
-            cachedPressure = pressure;
-            cachedEnergyPerMb = SteamPressure.energyPerMb(pressure);
-        }
-        return cachedEnergyPerMb;
+        return getSteamEnergyPerMb();
+    }
+
+    @Override
+    public double getSteamEnergyPerMb() {
+        long stored = amount;
+        return stored <= 0 || steamEnergy <= 0 ? SteamPressure.energyPerMb(pressure) : steamEnergy / stored;
     }
 
     @Override
     public long getSteamEnergy() {
         long stored = amount;
-        return stored <= 0 ? 0 : (long) Math.ceil(stored * getEnergyPerMb());
+        if (stored <= 0) return 0;
+        double energy = steamEnergy > 0 ? steamEnergy : stored * SteamPressure.energyPerMb(pressure);
+        return (long) Math.ceil(energy);
     }
 
     /**

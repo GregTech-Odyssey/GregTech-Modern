@@ -111,7 +111,7 @@ public final class SteamTransfer {
         long amount = to.getCapacity() - toStored;
         if (amount <= 0) return 0;
         if (amount > fromStored) amount = fromStored;
-        long accepted = to.addFluid(fromPressure, amount, false);
+        long accepted = to.addSteam(fromPressure, amount, from.getSteamEnergyPerMb(), false);
         if (accepted <= 0) return 0;
         return from.removeFluid(fromPressure, accepted, false);
     }
