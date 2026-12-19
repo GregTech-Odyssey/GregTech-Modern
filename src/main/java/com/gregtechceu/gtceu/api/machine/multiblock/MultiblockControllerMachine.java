@@ -234,6 +234,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
         if (getLevel() instanceof ServerLevel serverLevel) {
             // 结构检查的耗时：这一段跑在 MultiblockWorldData 的异步线程上，Jade 在服务端线程读（见 TickTimeSampler）
             structureCheckSampler.insertStart(holder.getOffsetTimer());
+            boolean scheduled = false;
             try {
                 checking = true;
                 if (checkPatternWithTryLock()) {
@@ -241,21 +242,23 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                         // 延时到服务端线程上的那次检查（requiresServerCheck 时是第二遍完整扫描）
                         structureCheckSampler.insertStart(holder.getOffsetTimer());
                         try {
-                            if ((requiresServerCheck() || hasRemovedParts()) && !checkPatternWithLock()) {
-                                checking = false;
+                            if (isRemoved()) {
+                                getMultiblockState().removeShared();
                                 return;
                             }
+                            if ((requiresServerCheck() || hasRemovedParts()) && !checkPatternWithLock()) return;
                             isFlipped = getMultiblockState().isNeededFlip();
                             onStructureFormed();
                             requestSync();
                             var mwsd = MultiblockWorldData.getOrCreate(serverLevel);
                             mwsd.addMapping(getMultiblockState());
                             mwsd.removeAsyncLogic(this);
-                            checking = false;
                         } finally {
+                            checking = false;
                             structureCheckSampler.insertEnd();
                         }
                     });
+                    scheduled = true;
                 } else {
                     if (sendMessage && getMultiblockState().getReportedIssue() != null && !toldNotFormed && getOwner() != null) {
                         Schedulers.of(serverLevel).schedule(() -> getOwner().getMembers().forEach(uuid -> {
@@ -268,9 +271,9 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                         }));
                         toldNotFormed = true;
                     }
-                    checking = false;
                 }
             } finally {
+                if (!scheduled) checking = false;
                 structureCheckSampler.insertEnd();
             }
         }

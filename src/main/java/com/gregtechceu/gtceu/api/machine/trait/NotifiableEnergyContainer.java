@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.StackInventory;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.config.ConfigHolder;
+import com.gregtechceu.gtceu.utils.GTMath;
 import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.core.Direction;
@@ -49,8 +50,12 @@ public class NotifiableEnergyContainer extends NotifiableRecipeHandlerTrait impl
     protected long outputVoltage;
     @Getter
     protected long outputAmperage;
+    private final Direction[] frontSide = new Direction[1];
     @Setter
-    protected Supplier<Direction[]> sideSupplier = () -> new Direction[] { machine.getFrontFacing() };
+    protected Supplier<Direction[]> sideSupplier = () -> {
+        frontSide[0] = machine.getFrontFacing();
+        return frontSide;
+    };
     @Setter
     protected Predicate<Direction> sideInputCondition;
     @Setter
@@ -115,7 +120,7 @@ public class NotifiableEnergyContainer extends NotifiableRecipeHandlerTrait impl
 
     public void checkOutputSubscription() {
         checkOutput = false;
-        if (machine.getLevel() instanceof ServerLevel && outputVoltage > 0 && outputAmperage > 0 && getEnergyStored() >= 0) {
+        if (machine.getLevel() instanceof ServerLevel && outputVoltage > 0 && outputAmperage > 0 && getEnergyStored() > 0) {
             outputSubs = machine.subscribeServerTick(outputSubs, energyOutputMonitor);
         } else if (outputSubs != null) {
             outputSubs.cancel();
@@ -144,7 +149,7 @@ public class NotifiableEnergyContainer extends NotifiableRecipeHandlerTrait impl
         long stored = getEnergyStored();
         if (stored > 0 && outputSubs != null) {
             long voltage = outputVoltage;
-            long canOutput = Math.min(stored, outputAmperage * voltage);
+            long canOutput = Math.min(stored, GTMath.saturatedMul(outputAmperage, voltage));
             long energyUsed = 0;
             for (Direction side : sideSupplier.get()) {
                 if (!outputsEnergy(side)) continue;
