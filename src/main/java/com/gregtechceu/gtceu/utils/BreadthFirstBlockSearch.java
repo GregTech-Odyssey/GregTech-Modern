@@ -21,31 +21,24 @@ import java.util.function.Predicate;
 
 public class BreadthFirstBlockSearch {
 
+    /** Examines at most limit positions, stopping each branch at its first match. */
     public static Set<BlockPos> search(Predicate<BlockPos> value, BlockPos start, int limit) {
-        Set<BlockPos> alreadyVisited = new OpenCacheHashSet<>();
-        Set<BlockPos> valid = new LinkedHashSet<>();
-        int iteration = 0;
-
-        Queue<BlockPos> queue = new ArrayDeque<>();
+        var visited = new OpenCacheHashSet<BlockPos>();
+        var valid = new LinkedHashSet<BlockPos>();
+        var queue = new ArrayDeque<BlockPos>();
+        visited.add(start);
         queue.add(start);
-
-        BlockPos currentNode;
-
-        while (!queue.isEmpty()) {
-            currentNode = queue.remove();
-
-            if (value.test(currentNode)) {
-                if (limit < iteration++) {
-                    break;
-                }
-                valid.add(currentNode);
+        for (int i = 0; i < limit && !queue.isEmpty(); i++) {
+            var pos = queue.remove();
+            if (value.test(pos)) {
+                valid.add(pos);
             } else {
-                alreadyVisited.add(currentNode);
-                queue.addAll(getNeighbors(currentNode));
-                queue.removeAll(alreadyVisited);
+                for (var side : GTUtil.DIRECTIONS) {
+                    var neighbor = pos.relative(side);
+                    if (visited.add(neighbor)) queue.add(neighbor);
+                }
             }
         }
-
         return valid;
     }
 
