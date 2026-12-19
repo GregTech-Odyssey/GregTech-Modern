@@ -138,7 +138,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
             }
         } else if (currentTemperature > 0) {
             currentTemperature -= 1;
-            if (currentTemperature == 0) hasNoWater = false;
+            if (currentTemperature <= 100) hasNoWater = false;
         }
         if (isFormed() && getOffsetTimer() % 5 == 0) {
             long steam = steamBuffer;
