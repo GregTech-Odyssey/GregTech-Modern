@@ -36,7 +36,9 @@ public class FTBQuestCondition extends RecipeCondition {
     }
 
     private Component questTitle() {
-        return FTBQuestsAPI.api().getQuestFile(GTCEu.isClientThread()).get(parsedQuestId).getTitle();
+        var file = FTBQuestsAPI.api().getQuestFile(GTCEu.isClientThread());
+        var quest = file == null ? null : file.get(parsedQuestId);
+        return quest == null ? Component.literal(Long.toHexString(parsedQuestId)) : quest.getTitle();
     }
 
     private QuestObject getQuest(BaseQuestFile questFile) {

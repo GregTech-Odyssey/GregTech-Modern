@@ -74,9 +74,9 @@ public class BatteryBufferMachine extends TieredEnergyMachine implements IContro
             checkEnergyStored = true;
             for (Object battery : getAllBatteries()) {
                 if (battery instanceof IElectricItem electricItem) {
-                    energyContainer.energyCapacity += electricItem.getMaxCharge();
+                    energyContainer.energyCapacity = GTMath.saturatedAdd(energyContainer.energyCapacity, electricItem.getMaxCharge());
                 } else if (battery instanceof IEnergyStorage energyStorage) {
-                    energyContainer.energyCapacity += FeCompat.toEu(energyStorage.getMaxEnergyStored(), FeCompat.ratio(false));
+                    energyContainer.energyCapacity = GTMath.saturatedAdd(energyContainer.energyCapacity, FeCompat.toEu(energyStorage.getMaxEnergyStored(), FeCompat.ratio(false)));
                 }
             }
         });
@@ -240,7 +240,7 @@ public class BatteryBufferMachine extends TieredEnergyMachine implements IContro
                     var voltage = getOutputVoltage();
                     var canOutput = 0L;
                     for (IElectricItem electricItem : batteries) {
-                        canOutput += electricItem.discharge(voltage, getTier(), false, true, true);
+                        canOutput = GTMath.saturatedAdd(canOutput, electricItem.discharge(voltage, getTier(), false, true, true));
                     }
                     long left = energyContainer.acceptEnergyFromNetwork(this, outFacing.getOpposite(), voltage, canOutput);
                     for (IElectricItem electricItem : batteries) {
@@ -273,7 +273,20 @@ public class BatteryBufferMachine extends TieredEnergyMachine implements IContro
                 var batteries = getNonFullBatteries();
                 var size = batteries.size();
                 if (size == 0) return 0;
-                long canAccept = Math.min(intake.limit(getOffsetTimer(), voltage, size, energyToAdd), getEnergyCapacity() - getEnergyStored());
+                long intakeLimit = intake.limit(getOffsetTimer(), voltage, size, energyToAdd);
+                if (intakeLimit <= 0) return 0;
+                long space = getEnergyCapacity() - getEnergyStored();
+                if (space <= 0 && getEnergyCapacity() == Long.MAX_VALUE) {
+                    for (Object item : batteries) {
+                        if (item instanceof IElectricItem electricItem) {
+                            space = GTMath.saturatedAdd(space, electricItem.getMaxCharge() - electricItem.getCharge());
+                        } else if (item instanceof IEnergyStorage energyStorage) {
+                            space = GTMath.saturatedAdd(space, FeCompat.toEu(energyStorage.getMaxEnergyStored() - energyStorage.getEnergyStored(), FeCompat.ratio(false)));
+                        }
+                        if (space >= intakeLimit) break;
+                    }
+                }
+                long canAccept = Math.min(intakeLimit, space);
                 if (canAccept <= 0) return 0;
                 long distributed = canAccept / size;
                 if (distributed == 0) {
@@ -310,9 +323,9 @@ public class BatteryBufferMachine extends TieredEnergyMachine implements IContro
                 checkEnergyStored = false;
                 for (Object battery : getAllBatteries()) {
                     if (battery instanceof IElectricItem electricItem) {
-                        energyStored += electricItem.getCharge();
+                        energyStored = GTMath.saturatedAdd(energyStored, electricItem.getCharge());
                     } else if (battery instanceof IEnergyStorage energyStorage) {
-                        energyStored += FeCompat.toEu(energyStorage.getEnergyStored(), FeCompat.ratio(false));
+                        energyStored = GTMath.saturatedAdd(energyStored, FeCompat.toEu(energyStorage.getEnergyStored(), FeCompat.ratio(false)));
                     }
                 }
             }

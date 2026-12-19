@@ -125,6 +125,7 @@ public class Ae2PatternTerminalHandler<T extends PatternEncodingTermMenu> implem
 
     @Nullable
     private static GenericStack fromEmiStack(EmiStack stack, long amount) {
+        if (stack.isEmpty()) return null;
         if (stack.getKey() instanceof Item) {
             return new GenericStack(AEItemKey.of(stack.getItemStack()), amount);
         } else if (stack.getKey() instanceof Fluid fluid) {

@@ -94,22 +94,4 @@ public final class GTRecipeLayouts {
         for (int i = 0; i < outputs.size(); i++) place(canvas, outputs.get(i), 70 + i * UISizes.SLOT_SIZE, 4);
         return canvas;
     }
-
-    /**
-     * 研究站：左侧研究站底图，扫描物嵌在图中央；右侧研究对象；进度线从底图伸出、在对象槽下方穿过，
-     * 最后转成向下的短箭头指向右下角的数据输出。前 75% 走横线，后 25% 走短箭头。
-     */
-    public static final RecipeSlotLayout RESEARCH_STATION = slots -> {
-        var canvas = canvas(124, 68);
-        place(canvas, slots.progress(GuiTextures.PROGRESS_BAR_RESEARCH_STATION_1, LEFT_TO_RIGHT, 54, 5).setRange(0, 0.75), 62, 28);
-        place(canvas, slots.progress(GuiTextures.PROGRESS_BAR_RESEARCH_STATION_2, UP_TO_DOWN, 10, 16).setRange(0.75, 1), 109, 31);
-        image(canvas, GuiTextures.PROGRESS_BAR_RESEARCH_STATION_BASE, 0, 0, 84, 60);
-        int inputs = slots.count(IO.IN, ItemRecipeInfo.INSTANCE);
-        if (inputs > 0) place(canvas, slots.slot(IO.IN, ItemRecipeInfo.INSTANCE, 0, GuiTextures.RESEARCH_STATION_OVERLAY), 87, 21);
-        if (inputs > 1) place(canvas, slots.slot(IO.IN, ItemRecipeInfo.INSTANCE, 1, GuiTextures.SCANNER_OVERLAY), 33, 21);
-        if (slots.count(IO.OUT, ItemRecipeInfo.INSTANCE) > 0) {
-            place(canvas, slots.slot(IO.OUT, ItemRecipeInfo.INSTANCE, 0, GuiTextures.DATA_ORB_OVERLAY), 105, 50);
-        }
-        return canvas;
-    };
 }

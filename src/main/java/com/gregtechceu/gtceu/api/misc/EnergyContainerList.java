@@ -3,6 +3,7 @@ package com.gregtechceu.gtceu.api.misc;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.capability.IEnergyContainer;
 import com.gregtechceu.gtceu.config.ConfigHolder;
+import com.gregtechceu.gtceu.utils.GTMath;
 
 import net.minecraft.core.Direction;
 
@@ -96,16 +97,16 @@ public class EnergyContainerList implements IEnergyContainer {
         int maxCount = 0;
         long capacity = 0;
         for (IEnergyContainer iEnergyContainer : energyContainerList) {
-            capacity += iEnergyContainer.getEnergyCapacity();
+            capacity = GTMath.saturatedAdd(capacity, iEnergyContainer.getEnergyCapacity());
             long voltage = iEnergyContainer.getInputVoltage();
             long amperage = iEnergyContainer.getInputAmperage();
             if (voltage > 0 && amperage > 0) {
                 maxRecipe = Math.max(maxRecipe, voltage);
                 minRecipe = Math.min(minRecipe, voltage);
-                input += voltage * amperage;
+                input = GTMath.saturatedAdd(input, GTMath.saturatedMul(voltage, amperage));
                 count++;
             } else {
-                output += iEnergyContainer.getOutputVoltage() * iEnergyContainer.getOutputAmperage();
+                output = GTMath.saturatedAdd(output, GTMath.saturatedMul(iEnergyContainer.getOutputVoltage(), iEnergyContainer.getOutputAmperage()));
             }
         }
         for (IEnergyContainer iEnergyContainer : energyContainerList) {
@@ -113,11 +114,11 @@ public class EnergyContainerList implements IEnergyContainer {
         }
         long recipe;
         if (dcpMode == 1) {
-            recipe = maxCount > 1 ? maxRecipe << 2 : maxRecipe;
+            recipe = maxCount > 1 ? shiftVoltage2(maxRecipe) : maxRecipe;
         } else if (dcpMode == 2) {
-            recipe = maxRecipe == minRecipe && maxCount > 1 ? maxRecipe << 2 : maxRecipe;
+            recipe = maxRecipe == minRecipe && maxCount > 1 ? shiftVoltage2(maxRecipe) : maxRecipe;
         } else {
-            recipe = count > 1 ? minRecipe << 2 : minRecipe;
+            recipe = count > 1 ? shiftVoltage2(minRecipe) : minRecipe;
         }
         this.capacity = capacity;
         this.inputVoltage = input;
@@ -161,9 +162,13 @@ public class EnergyContainerList implements IEnergyContainer {
     public long getEnergyStored() {
         long energyStored = 0L;
         for (IEnergyContainer iEnergyContainer : energyContainerList) {
-            energyStored += iEnergyContainer.getEnergyStored();
+            energyStored = GTMath.saturatedAdd(energyStored, iEnergyContainer.getEnergyStored());
         }
         return energyStored;
+    }
+
+    private static long shiftVoltage2(long voltage) {
+        return voltage > (Long.MAX_VALUE >> 2) ? Long.MAX_VALUE : voltage << 2;
     }
 
     @Override
