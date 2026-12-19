@@ -4,7 +4,6 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IWorkable;
 
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -17,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
-import snownee.jade.api.ui.BoxStyle;
 
 public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
 
@@ -62,7 +60,7 @@ public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
                             getProgress(currentProgress, maxProgress),
                             text,
                             tooltip.getElementHelper().progressStyle().color(color).textColor(-1),
-                            Util.make(new BoxStyle(), style -> style.borderColor = 0xFF555555),
+                            PROGRESS_BOX,
                             true));
         }
     }

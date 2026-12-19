@@ -5,7 +5,6 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IEnergyInfoProvider;
 import com.gregtechceu.gtceu.api.tooltip.ElectricText;
 
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -19,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
-import snownee.jade.api.ui.BoxStyle;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -59,7 +57,7 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
                         progress,
                         Component.translatable("gtceu.jade.energy_stored", ElectricText.chargeExact(energy, maxEnergy)),
                         helper.progressStyle().color(0xFFEEE600, 0xFFEEE600).textColor(-1),
-                        Util.make(new BoxStyle(), style -> style.borderColor = 0xFF555555),
+                        PROGRESS_BOX,
                         true));
     }
 
