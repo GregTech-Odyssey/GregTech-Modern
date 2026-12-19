@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.core.IFireImmuneEntity;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -45,11 +46,9 @@ public abstract class EntityMixin implements IFireImmuneEntity {
     @SuppressWarnings("UnreachableCode") // it doesn't like the cast because mixin.
     @ModifyReturnValue(method = "getMaxAirSupply", at = @At("RETURN"))
     private int gtceu$hazardModifyMaxAir(int original) {
-        if (!gtceu$isEntityInit) {
-            return original;
-        }
+        if (!gtceu$isEntityInit || !((Object) this instanceof Player player)) return original;
 
-        IMedicalConditionTracker tracker = GTCapabilityHelper.getMedicalConditionTracker((Entity) (Object) this);
+        IMedicalConditionTracker tracker = GTCapabilityHelper.getMedicalConditionTracker(player);
         if (tracker != null && tracker.getMaxAirSupply() != -1) {
             return tracker.getMaxAirSupply();
         }

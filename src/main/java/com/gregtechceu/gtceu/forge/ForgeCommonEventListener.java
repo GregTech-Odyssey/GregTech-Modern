@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
+import com.gregtechceu.gtceu.api.capability.IMedicalConditionTracker;
 import com.gregtechceu.gtceu.api.capability.forge.GTForgeCapability;
 import com.gregtechceu.gtceu.api.capability.item.IElectricItem;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OrePlacer;
@@ -112,7 +113,9 @@ public class ForgeCommonEventListener {
     @SubscribeEvent
     public static void registerEntityCapabilities(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof Player entity) {
-            final MedicalConditionTracker tracker = new MedicalConditionTracker(entity);
+            var tracker = new MedicalConditionTracker(entity);
+            LazyOptional<IMedicalConditionTracker> trackerCapability = LazyOptional.of(() -> tracker);
+            event.addListener(trackerCapability::invalidate);
             event.addCapability(GTCEu.id("medical_condition_tracker"), new ICapabilitySerializable<CompoundTag>() {
 
                 @Override
@@ -128,8 +131,7 @@ public class ForgeCommonEventListener {
                 @Override
                 public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> capability,
                                                                   @Nullable Direction arg) {
-                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability,
-                            LazyOptional.of(() -> tracker));
+                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability, trackerCapability);
                 }
             });
         }
@@ -208,6 +210,7 @@ public class ForgeCommonEventListener {
     public static void serverStopped(ServerStoppedEvent event) {
         MultiblockControllerMachine.MESSAGE_CACHE.clear();
         ServerCache.instance.clear();
+        GTRegistries.clearFrozenRegistry();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
         MachineOwner.clearCache();
