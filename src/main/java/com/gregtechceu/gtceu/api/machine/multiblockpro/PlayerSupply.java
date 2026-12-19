@@ -22,11 +22,13 @@ import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
 import net.minecraftforge.items.wrapper.PlayerOffhandInvWrapper;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.FuzzyMode;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.helpers.WirelessTerminalMenuHost;
 import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.menu.locator.MenuLocators;
@@ -142,8 +144,9 @@ public final class PlayerSupply {
     public void countNetwork(Reference2LongOpenHashMap<Item> counts, Iterable<Item> wanted) {
         if (network == null) return;
         var available = network.getCachedInventory();
+        if (available.isEmpty()) return;
         for (var item : wanted) {
-            long amount = available.get(AEItemKey.of(item));
+            long amount = item instanceof LampBlockItem ? countLampNetwork(available, item) : available.get(AEItemKey.of(item));
             if (amount > 0) counts.addTo(item, amount);
             if (item instanceof BucketItem bucket && bucket.getFluid() != Fluids.EMPTY) {
                 long buckets = available.get(AEFluidKey.of(bucket.getFluid())) / BUCKET_VOLUME;
@@ -152,9 +155,18 @@ public final class PlayerSupply {
         }
     }
 
+    private static long countLampNetwork(KeyCounter available, Item item) {
+        long amount = 0;
+        for (var it = available.findFuzzyValue(AEItemKey.of(item), FuzzyMode.IGNORE_ALL).iterator(); it.hasNext();) {
+            long count = it.nextLong();
+            if (count > 0) amount += count;
+        }
+        return amount;
+    }
+
     public void giveBack(Player player, ItemStack stack) {
         if (stack.isEmpty()) return;
-        if (network != null && !stack.hasTag()) {
+        if (network != null && usable(stack)) {
             long inserted = network.getInventory().insert(AEItemKey.of(stack), stack.getCount(), Actionable.MODULATE, source);
             stack.shrink((int) inserted);
             if (stack.isEmpty()) return;
@@ -165,7 +177,18 @@ public final class PlayerSupply {
     public ItemStack take(Item item) {
         var taken = takeCarried(item);
         if (!taken.isEmpty() || network == null) return taken;
-        return network.getInventory().extract(AEItemKey.of(item), 1, Actionable.MODULATE, source) > 0 ? new ItemStack(item) : ItemStack.EMPTY;
+        var inventory = network.getInventory();
+        if (item instanceof LampBlockItem) {
+            var available = network.getCachedInventory();
+            if (available.isEmpty()) return ItemStack.EMPTY;
+            for (var key : available.findFuzzyKey(AEItemKey.of(item), FuzzyMode.IGNORE_ALL)) {
+                if (key instanceof AEItemKey itemKey && inventory.extract(itemKey, 1, Actionable.MODULATE, source) > 0) {
+                    return itemKey.toStack(1);
+                }
+            }
+            return ItemStack.EMPTY;
+        }
+        return inventory.extract(AEItemKey.of(item), 1, Actionable.MODULATE, source) > 0 ? new ItemStack(item) : ItemStack.EMPTY;
     }
 
     public FluidTake takeFluid(Fluid fluid) {
