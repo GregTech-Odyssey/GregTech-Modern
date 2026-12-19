@@ -169,22 +169,25 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     }
 
     @Override
+    public boolean handleTickRecipe(GTRecipe recipe) {
+        long missing = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - heat;
+        if (missing > 0 && energyContainer.getEnergyStored() < missing) {
+            recipeLogic.setWaiting(startEnergyShort(missing, energyContainer.getEnergyStored()));
+            return false;
+        }
+        if (!super.handleTickRecipe(recipe)) return false;
+        if (missing > 0) {
+            heat += energyContainer.removeEnergy(missing);
+            updatePreHeatSubscription();
+        }
+        return true;
+    }
+
+    @Override
     public void onWorking() {
         super.onWorking();
         GTRecipe recipe = recipeLogic.getLastRecipe();
         assert recipe != null;
-        if (recipe.data.containsKey(GTRecipeDataKeys.EU_TO_START)) {
-            long heatDiff = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - this.heat;
-            // if the remaining energy needed is more than stored, do not run
-            if (heatDiff > 0) {
-                if (this.energyContainer.getEnergyStored() < heatDiff) {
-                    recipeLogic.setWaiting(startEnergyShort(heatDiff, this.energyContainer.getEnergyStored()));
-                    return;
-                }
-                this.heat += this.energyContainer.removeEnergy(heatDiff);
-                this.updatePreHeatSubscription();
-            }
-        }
         if (recipe != colorRecipe) {
             colorRecipe = recipe;
             if (!recipe.fluidOutputs.isEmpty() && recipe.fluidOutputs.outputKey(0) instanceof AEFluidKey fluidKey) {
@@ -208,7 +211,9 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
         // charge the internal energy storage
         var leftStorage = energyContainer.getEnergyCapacity() - energyContainer.getEnergyStored();
         if (leftStorage > 0) {
-            energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage));
+            if (energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage)) > 0 && recipeLogic.isWaiting()) {
+                recipeLogic.updateTickSubscription();
+            }
         }
         updatePreHeatSubscription();
     }
