@@ -42,7 +42,8 @@ public class CPacketCarriedStock implements IPacket {
     @Override
     public void decode(FriendlyByteBuf buf) {
         network = buf.readBoolean();
-        int size = Math.min(buf.readVarInt(), MAX_WANTED);
+        int size = buf.readVarInt();
+        if (size < 0 || size > MAX_WANTED) throw new IllegalArgumentException("Invalid carried stock size: " + size);
         wanted = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
             var item = buf.readById(BuiltInRegistries.ITEM);
