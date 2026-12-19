@@ -150,7 +150,7 @@ public abstract class IdFilter<T, S extends Filter<T, S>> implements Filter<T, S
 
     @Override
     public Widget createConfigUI() {
-        var field = TextField.of(0, this::getIdFilterExpression, this::setIds);
+        var field = TextField.of(0, this::getIdFilterExpression, this::setIds).setRightClickClear(false);
         field.layout(l -> l.flexGrow(1));
         var row = UIElement.centeredRow(UISizes.SLOT_SIZE).addChildren(field,
                 InfoIcon.of(Level.NORMAL, LangHandler.getMultiLang("cover.id_filter.info").toArray(new Component[0])));

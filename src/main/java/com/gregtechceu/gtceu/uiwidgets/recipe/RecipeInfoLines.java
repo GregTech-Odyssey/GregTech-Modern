@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.uiwidgets.recipe;
 
 import com.gregtechceu.gtceu.api.recipe.ui.RecipeInfoBuilder;
 
+import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 
 import net.minecraft.network.chat.Component;
@@ -10,12 +11,14 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import com.google.common.base.Suppliers;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -34,7 +37,11 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
     /** 一行：{@code label} 为 null 时是整句。 */
     public record Line(Kind kind, @Nullable Component label, Supplier<Component> value, @Nullable Runnable onClick) {}
 
+    public record Detail(IGuiTexture icon, Supplier<Component> text, @Nullable Runnable onClick,
+                         int slotCount, IntFunction<Widget> slots) {}
+
     private final List<Line> lines = new ArrayList<>();
+    private final ArrayList<Detail> details = new ArrayList<>(0);
     private final List<Supplier<Widget>> slots = new ArrayList<>(2);
     private final ArrayList<Supplier<Widget>> panelSlots = new ArrayList<>(2);
 
@@ -59,6 +66,13 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
     @Override
     public RecipeInfoLines link(Supplier<Component> text, Runnable onClick) {
         lines.add(new Line(Kind.LINK, null, memoize(text), onClick));
+        return this;
+    }
+
+    @Override
+    public RecipeInfoLines detail(IGuiTexture icon, Supplier<Component> text, @Nullable Runnable onClick,
+                                  int slotCount, IntFunction<Widget> slots) {
+        details.add(new Detail(icon, text, onClick, slotCount, slots));
         return this;
     }
 
@@ -108,6 +122,10 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
         return lines;
     }
 
+    public ArrayList<Detail> details() {
+        return details;
+    }
+
     public List<Supplier<Widget>> slots() {
         return slots;
     }
@@ -120,6 +138,7 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
     public static final class Counter implements RecipeInfoBuilder {
 
         private final List<Line> lines = new ArrayList<>();
+        private final IntArrayList detailSlotCounts = new IntArrayList(0);
         private int slots;
         private int panelSlots;
 
@@ -148,6 +167,13 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
         }
 
         @Override
+        public Counter detail(IGuiTexture icon, Supplier<Component> text, @Nullable Runnable onClick,
+                              int slotCount, IntFunction<Widget> slots) {
+            detailSlotCounts.add(slotCount);
+            return this;
+        }
+
+        @Override
         public Counter slot(Supplier<Widget> slot) {
             slots++;
             return this;
@@ -161,6 +187,10 @@ public final class RecipeInfoLines implements RecipeInfoBuilder {
 
         public List<Line> lines() {
             return lines;
+        }
+
+        public IntArrayList detailSlotCounts() {
+            return detailSlotCounts;
         }
 
         public int slots() {

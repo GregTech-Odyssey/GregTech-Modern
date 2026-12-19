@@ -37,7 +37,28 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
     private BlockEntity set(Level level, BlockPos pos, Direction direction) {
         var blockEntity = level.getBlockEntity(pos.relative(direction));
         setCache(direction, blockEntity == null ? NULL : blockEntity);
+        if (blockEntity == null) {
+            var t = targets[direction.ordinal()];
+            if (t != null) t.clear();
+        }
         return blockEntity;
+    }
+
+    @Override
+    public void remove(@Nullable Direction direction) {
+        super.remove(direction);
+        if (direction != null) {
+            var t = targets[direction.ordinal()];
+            if (t != null) t.clear();
+        }
+    }
+
+    @Override
+    public void clearCache() {
+        super.clearCache();
+        for (var t : targets) {
+            if (t != null) t.clear();
+        }
     }
 
     public final boolean hasAdjacentTarget(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {

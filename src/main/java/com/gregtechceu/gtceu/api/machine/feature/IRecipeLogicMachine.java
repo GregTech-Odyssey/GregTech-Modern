@@ -171,7 +171,7 @@ public interface IRecipeLogicMachine extends IRecipeHandlerHolder, IWorkable, IC
     }
 
     default boolean nextTickSearch() {
-        return true;
+        return false;
     }
 
     /**

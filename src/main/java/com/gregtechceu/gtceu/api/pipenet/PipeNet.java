@@ -53,6 +53,10 @@ public abstract class PipeNet<NodeDataType> {
 
     public void onNeighbourUpdate(BlockPos fromPos) {}
 
+    public void onChunkUnloaded() {
+        onPipeConnectionsUpdate();
+    }
+
     public Long2ObjectOpenHashMap<Node<NodeDataType>> getAllNodes() {
         return nodeByBlockPos;
     }

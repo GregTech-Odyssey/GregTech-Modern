@@ -127,6 +127,13 @@ public final class LaserPipeBlockEntity extends PipeBlockEntity<LaserPipeType, L
     }
 
     @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        this.handlers.clear();
+        this.defaultHandler = null;
+    }
+
+    @Override
     public void setConnection(Direction side, boolean connected, boolean fromNeighbor) {
         if (!getLevel().isClientSide && connected) {
             int connections = getConnections();

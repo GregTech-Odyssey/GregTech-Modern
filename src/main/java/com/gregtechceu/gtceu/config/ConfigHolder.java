@@ -244,7 +244,7 @@ public class ConfigHolder {
             @Configurable
             @Configurable.Comment({ "The color to draw a box around the ore icon with.",
                     "Accepts either an ARGB hex color prefixed with # or the string 'material' to use the ore's material color" })
-            public String borderColor = "#00000000";
+            public String borderColor = "material";
 
             @Configurable
             @Configurable.Comment({ "Which part of the screen to anchor buttons to", "Default: \"BOTTOM_LEFT\"" })
@@ -468,7 +468,7 @@ public class ConfigHolder {
                 "This does nothing if enableCleanroom is false.", "Default: false" })
         public boolean cleanMultiblocks = false;
         @Configurable
-        @Configurable.Comment({ "Whether to enable Assembly Line research for recipes.", "Default: true" })
+        @Configurable.Comment({ "Whether Assembly Lines can accept Data Access and Optical Data Reception Hatches.", "Default: true" })
         public boolean enableResearch = true;
         @Configurable
         @Configurable.Comment({ "Whether to enable the Maintenance Hatch, required for Multiblocks.", "Default: true" })
@@ -477,19 +477,6 @@ public class ConfigHolder {
         @Configurable
         @Configurable.Comment({ "Dual chamber pressurization mode. Simple:1 Normal:2 Expert:3", "Default: 2" })
         public int dualChamberPressurizationMode = 2;
-
-        @Configurable
-        @Configurable.Comment({
-                "Whether to enable World Accelerators, which accelerate ticks for surrounding Tile Entities, Crops, etc.",
-                "Default: true" })
-        public boolean enableWorldAccelerators = true;
-
-        @Configurable
-        @Configurable.Comment({ "List of TileEntities that the World Accelerator should not accelerate.",
-                "GregTech TileEntities are always blocked.",
-                "Entries must be in a fully qualified format. For example: appeng.tile.networking.TileController",
-                "Default: none" })
-        public String[] worldAcceleratorBlacklist = new String[0];
 
         @Configurable
         @Configurable.Comment({

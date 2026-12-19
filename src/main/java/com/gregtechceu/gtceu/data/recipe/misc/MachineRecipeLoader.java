@@ -505,6 +505,14 @@ public class MachineRecipeLoader {
                 .addMaterialInfo(true, true)
                 .save();
 
+        ASSEMBLER_RECIPES.recipeBuilder("advanced_machine_controller_cover")
+                .inputItems(COVER_MACHINE_CONTROLLER)
+                .inputItems(CustomTags.LV_CIRCUITS, 2)
+                .inputItems(plate, Steel, 2)
+                .circuitMeta(19)
+                .outputItems(COVER_ADVANCED_MACHINE_CONTROLLER)
+                .duration(200).EUt(30).save();
+
         ASSEMBLER_RECIPES.recipeBuilder("cover_recipe_handler_control")
                 .inputItems(new ItemStack(Blocks.LEVER))
                 .inputItems(plate, Iron)

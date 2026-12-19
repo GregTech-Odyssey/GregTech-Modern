@@ -1,22 +1,17 @@
 package com.gregtechceu.gtceu.integration.map.xaeros.worldmap.ore;
 
-import com.gregtechceu.gtceu.api.data.chemical.material.Material;
-import com.gregtechceu.gtceu.api.data.chemical.material.info.MaterialIconType;
-import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
-import com.gregtechceu.gtceu.client.util.DrawUtil;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
-import com.gregtechceu.gtceu.utils.GTUtil;
+import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinIconRenderer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.Blocks;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import xaero.map.element.MapElementReader;
 import xaero.map.element.MapElementRenderProvider;
 import xaero.map.element.MapElementRenderer;
@@ -24,8 +19,6 @@ import xaero.map.graphics.renderer.multitexture.MultiTextureRenderTypeRendererPr
 
 public class OreVeinElementRenderer extends
                                     MapElementRenderer<OreVeinElement, OreVeinElementContext, OreVeinElementRenderer> {
-
-    protected static final ResourceLocation STONE = GTUtil.getResourceLocation("block/stone");
 
     protected OreVeinElementRenderer(OreVeinElementContext context,
                                      MapElementRenderProvider<OreVeinElement, OreVeinElementContext> provider,
@@ -45,7 +38,11 @@ public class OreVeinElementRenderer extends
                              Font fontRenderer,
                              MultiBufferSource.BufferSource renderTypeBuffers,
                              MultiTextureRenderTypeRendererProvider rendererProvider,
-                             boolean pre) {}
+                             boolean pre) {
+        var context = this.getContext();
+        context.blockAtlas = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        context.stoneSprite = mc.getBlockRenderer().getBlockModel(Blocks.STONE.defaultBlockState()).getParticleIcon();
+    }
 
     @Override
     public void afterRender(int location, Minecraft mc, GuiGraphics guiGraphics,
@@ -80,46 +77,9 @@ public class OreVeinElementRenderer extends
                                  int elementIndex, double optionalDepth, float optionalScale,
                                  double partialX, double partialY,
                                  boolean cave, float partialTicks) {
-        GeneratedVeinMetadata vein = element.getVein();
-        int iconSize = ConfigHolder.INSTANCE.compat.minimap.oreIconSize;
-
-        var icon = element.getIcon();
-        Material firstMaterial = icon.material();
-        int materialARGB = icon.color();
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-
-        if (firstMaterial == null) {
-            var oreSprite = mc.getBlockRenderer().getBlockModel(icon.block()).getParticleIcon();
-            graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                    oreSprite, 1, 1, 1, 1);
-        } else {
-            float[] colors = DrawUtil.floats(materialARGB);
-            ResourceLocation oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(),
-                    true);
-            if (oreTexture != null) {
-                var oreSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(oreTexture);
-                graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                        oreSprite, colors[0], colors[1], colors[2], 1);
-            }
-            oreTexture = MaterialIconType.rawOre.getItemTexturePath(firstMaterial.getMaterialIconSet(), "secondary", true);
-            if (oreTexture != null) {
-                int materialSecondaryARGB = firstMaterial.getMaterialSecondaryARGB();
-                colors = DrawUtil.floats(materialSecondaryARGB);
-                var oreSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(oreTexture);
-                graphics.blit(-iconSize / 2, -iconSize / 2, 200, iconSize, iconSize,
-                        oreSprite, colors[0], colors[1], colors[2], 1);
-            }
-        }
-
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        int borderColor = ConfigHolder.INSTANCE.compat.minimap.getBorderColor(materialARGB | 0xFF000000);
-        if ((borderColor & 0xFF000000) != 0) {
-            int thickness = iconSize / 16;
-            graphics.fill(-iconSize / 2, -iconSize / 2, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2 - thickness, iconSize, thickness, borderColor);
-            graphics.fill(-iconSize / 2, -iconSize / 2, thickness, iconSize, borderColor);
-            graphics.fill(-iconSize / 2 - thickness, -iconSize / 2, thickness, iconSize, borderColor);
-        }
+        var context = this.getContext();
+        OreVeinIconRenderer.render(graphics, mc, context.blockAtlas, context.stoneSprite,
+                element.getIcon(), ConfigHolder.INSTANCE.compat.minimap.oreIconSize, false);
         return true;
     }
 

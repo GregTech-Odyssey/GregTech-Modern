@@ -71,7 +71,6 @@ public class IntegrationLang {
         provider.add("gtceu.top.tick_time.transfer", "Transfer");
         provider.add("gtceu.top.tick_time.auto_io", "Auto I/O");
         provider.add("gtceu.top.tick_time.auto_output", "Auto Output");
-        provider.add("gtceu.top.tick_time.accelerator", "Accelerator");
         provider.add("gtceu.top.tick_time.collection", "Collection");
         provider.add("gtceu.top.tick_time.computation", "Computation");
         provider.add("gtceu.top.tick_time.pump", "Pumping");
@@ -136,6 +135,8 @@ public class IntegrationLang {
 
     private static void initMinimapLang(RegistrateLangProvider provider) {
         provider.add("gtceu.minimap.ore_vein.depleted", "Depleted");
+        provider.add("gtceu.gui.xaeros.ore_search", "Search ore veins");
+        provider.add("gtceu.gui.xaeros.mark_depleted_hint", "Mark depleted DELETE");
 
         provider.add("message.gtceu.new_veins.amount", "Prospected %d new veins!");
         provider.add("message.gtceu.new_veins.name", "Prospected %s!");

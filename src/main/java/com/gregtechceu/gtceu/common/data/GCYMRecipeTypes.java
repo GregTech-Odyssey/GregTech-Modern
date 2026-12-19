@@ -1,6 +1,5 @@
 package com.gregtechceu.gtceu.common.data;
 
-import com.gregtechceu.gtceu.api.block.ICoilType;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
@@ -30,11 +29,6 @@ public class GCYMRecipeTypes {
             .setSlotOverlay(true, true, true, GuiTextures.FURNACE_OVERLAY_2)
             .addDataRequirement(Component.translatable("gtceu.recipe.info.temperature"),
                     recipe -> Component.translatable("gtceu.recipe.info.kelvin", FormattingUtil.formatNumbers(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP))))
-            .addDataRequirement(Component.translatable("gtceu.recipe.info.coil"), recipe -> {
-                ICoilType requiredCoil = ICoilType.getMinRequiredType(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP));
-                if (requiredCoil == null || requiredCoil.getMaterial() == null) return null;
-                return requiredCoil.getMaterial().getLocalizedName();
-            })
             .setUiBuilder(RecipeDisplaySlots::coilInfo)
             .setSound(GTSoundEntries.ARC);
 

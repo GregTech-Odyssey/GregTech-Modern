@@ -136,7 +136,7 @@ public class TextField extends UIElement {
     private static final class Input extends TextFieldWidget implements ILayoutItem {
 
         private final LayoutStyle layoutStyle = LayoutStyle.fixed(LayoutStyle.AUTO, LayoutStyle.AUTO, () -> UIElement.markLayoutDirty(this)).flexGrow(1);
-        private boolean rightClickClear;
+        private boolean rightClickClear = true;
         @Nullable
         private Supplier<Component> placeholder;
         /// 确认后提交（见 {@link TextField#commitOnSubmit}），两端都设

@@ -160,6 +160,13 @@ public final class CableBlockEntity extends PipeBlockEntity<Insulation, WireProp
     }
 
     @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        this.handlers.clear();
+        this.defaultHandler = null;
+    }
+
+    @Override
     public void setRemoved() {
         super.setRemoved();
         unsubscribeHeat();

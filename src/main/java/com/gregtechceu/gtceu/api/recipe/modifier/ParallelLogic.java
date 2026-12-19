@@ -10,9 +10,11 @@ import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.recipe.info.EURecipeInfo;
 import com.gregtechceu.gtceu.api.recipe.info.FluidRecipeInfo;
 import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
+import com.gregtechceu.gtceu.api.tooltip.ElectricText;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -68,12 +70,16 @@ public final class ParallelLogic {
             long eu = recipe.eut;
             if (eu != 0) {
                 if (holder instanceof IOverclockMachine overclockMachine) {
-                    if (eu < 0) {
-                        eu = -eu;
-                    }
-                    maxParallel = Math.min(maxParallel, overclockMachine.getOverclockVoltage() / eu);
+                    boolean generating = eu < 0;
+                    long absEu = generating ? (eu == Long.MIN_VALUE ? Long.MAX_VALUE : -eu) : eu;
+                    long overclockVoltage = overclockMachine.getOverclockVoltage();
+                    maxParallel = Math.min(maxParallel, overclockVoltage / absEu);
                     if (maxParallel == 0) {
-                        holder.setIdleReason(() -> ActionResult.failInsufficientIn(EURecipeInfo.INSTANCE.getName()).reason());
+                        if (generating) {
+                            holder.setIdleReason(() -> Component.translatable("gtceu.issue.output_power_low", ElectricText.power(absEu), ElectricText.power(overclockVoltage)));
+                        } else {
+                            holder.setIdleReason(() -> ActionResult.failInsufficientIn(EURecipeInfo.INSTANCE.getName()).reason());
+                        }
                     }
                 }
             }

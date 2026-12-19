@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -157,6 +158,8 @@ public final class StructureBuild {
                     if (!replace) continue;
                     var from = swapFrom(level, pos, item);
                     if (from == null || kept.contains(new Swap(from, item))) continue;
+                    if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                            !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine())) continue;
                     var target = ((BlockItem) item).getBlock().defaultBlockState();
                     if (!target.canSurvive(level, pos) || !level.isUnobstructed(target, pos, CollisionContext.of(player))) continue;
                 }

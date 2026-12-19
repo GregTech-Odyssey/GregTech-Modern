@@ -32,6 +32,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
 import com.gto.fastcollection.fastutil.OpenCacheHashSet;
+import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 
@@ -87,7 +88,18 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
     @OnlyIn(Dist.CLIENT)
     public void readInitialData(FriendlyByteBuf buffer) {
         super.readInitialData(buffer);
+        if (texture != null) {
+            var old = texture;
+            RenderSystem.recordRenderCall(old::releaseId);
+        }
         texture = new ProspectingTexture(buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), gui.entityPlayer.getVisualRotationYInDegrees(), mode, chunkRadius, darkMode);
+        gui.registerCloseListener(() -> {
+            if (texture != null) {
+                var old = texture;
+                texture = null;
+                RenderSystem.recordRenderCall(old::releaseId);
+            }
+        });
     }
 
     public void setDarkMode(boolean mode) {

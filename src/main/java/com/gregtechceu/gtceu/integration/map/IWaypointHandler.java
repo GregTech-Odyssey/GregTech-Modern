@@ -8,4 +8,6 @@ public interface IWaypointHandler {
     void setWaypoint(String key, String name, int color, ResourceKey<Level> dim, int x, int y, int z);
 
     void removeWaypoint(String key);
+
+    default void clear() {}
 }

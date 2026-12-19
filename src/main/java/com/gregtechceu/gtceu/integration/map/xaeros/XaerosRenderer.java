@@ -68,5 +68,6 @@ public class XaerosRenderer extends GenericMapRenderer {
         oreElements.clear();
         fluidElements.clear();
         bedrockOreElements.clear();
+        OreVeinSearch.clear();
     }
 }

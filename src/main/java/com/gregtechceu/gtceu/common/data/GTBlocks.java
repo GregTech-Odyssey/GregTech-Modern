@@ -1137,15 +1137,22 @@ public class GTBlocks {
             .lang("Brittle Charcoal")
             .tag(BlockTags.MINEABLE_WITH_SHOVEL)
             .blockstate(GTModels.cubeAllModel("brittle_charcoal", GTCEu.id("block/misc/brittle_charcoal")))
-            .item((b, p) -> new BlockItem(b, p) {
+            .item((registeredBlock, itemProperties) -> {
+                class BrittleCharcoalItem extends BlockItem {
 
-                @Override
-                public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltipComponents,
-                                            TooltipFlag isAdvanced) {
-                    super.appendHoverText(stack, level, tooltipComponents, isAdvanced);
-                    tooltipComponents.add(1, Tips.feature(Component.translatable("tile.gtceu.brittle_charcoal.tooltip.0")));
-                    tooltipComponents.add(2, Tips.feature(Component.translatable("tile.gtceu.brittle_charcoal.tooltip.1")));
+                    BrittleCharcoalItem(Block block, Item.Properties properties) {
+                        super(block, properties);
+                    }
+
+                    @Override
+                    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltipComponents,
+                                                TooltipFlag isAdvanced) {
+                        super.appendHoverText(stack, level, tooltipComponents, isAdvanced);
+                        tooltipComponents.add(1, Tips.feature(Component.translatable("tile.gtceu.brittle_charcoal.tooltip.0")));
+                        tooltipComponents.add(2, Tips.feature(Component.translatable("tile.gtceu.brittle_charcoal.tooltip.1")));
+                    }
                 }
+                return new BrittleCharcoalItem(registeredBlock, itemProperties);
             })
             .build()
             .register();

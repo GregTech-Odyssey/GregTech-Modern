@@ -18,8 +18,6 @@ import com.gregtechceu.gtceu.api.recipe.content.KeyIngredient;
 import com.gregtechceu.gtceu.api.recipe.extension.CWUTRecipeExtension;
 import com.gregtechceu.gtceu.api.recipe.extension.RecipeExtension;
 import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
-import com.gregtechceu.gtceu.api.recipe.research.ScannerBuilder;
-import com.gregtechceu.gtceu.api.recipe.research.StationBuilder;
 import com.gregtechceu.gtceu.common.data.GTRecipeDataKeys;
 import com.gregtechceu.gtceu.common.item.IntCircuitBehaviour;
 import com.gregtechceu.gtceu.common.recipe.condition.*;
@@ -58,7 +56,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -837,10 +834,6 @@ public class GTRecipeBuilder {
         return addData(GTRecipeDataKeys.EU_TO_START, eu);
     }
 
-    public GTRecipeBuilder researchScan(boolean isScan) {
-        return addData(GTRecipeDataKeys.SCAN_FOR_RESEARCH, isScan);
-    }
-
     public GTRecipeBuilder durationIsTotalCWU(boolean durationIsTotalCWU) {
         return addData(GTRecipeDataKeys.DURATION_IS_TOTAL_CWU, durationIsTotalCWU);
     }
@@ -958,22 +951,6 @@ public class GTRecipeBuilder {
         return ftbQuest(questId, false);
     }
 
-    public GTRecipeBuilder researchStation(UnaryOperator<StationBuilder> research) {
-        return addCondition(research.apply(new StationBuilder()).build(recipeType));
-    }
-
-    public GTRecipeBuilder scanner(UnaryOperator<ScannerBuilder> research) {
-        return addCondition(research.apply(new ScannerBuilder()).build(recipeType));
-    }
-
-    public GTRecipeBuilder scanner(ItemStack researchStack) {
-        return scanner(b -> b.researchStack(researchStack));
-    }
-
-    public GTRecipeBuilder scanner(ItemLike researchStack) {
-        return scanner(b -> b.researchStack(researchStack));
-    }
-
     public GTRecipeBuilder category(GTRecipeCategory category) {
         this.recipeCategory = category;
         return this;
@@ -1012,7 +989,6 @@ public class GTRecipeBuilder {
         var recipe = build(true);
         if (GTRecipeDefinition.RECIPES.put(recipe.id, recipe) != null) GTCEu.LOGGER.error("Recipe {} already exists", recipe.id);
         recipeType.recipes.put(recipe.id, recipe);
-        this.getConditions().stream().filter(ResearchCondition.class::isInstance).findAny().map(ResearchCondition.class::cast).ifPresent(condition -> this.recipeType.addDataStickEntry(condition.researchId, recipe));
         if (recipeType != null) {
             if (recipeCategory == null) {
                 GTCEu.LOGGER.error("Recipes must have a category", new IllegalArgumentException());

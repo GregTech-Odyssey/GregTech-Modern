@@ -390,16 +390,6 @@ public class MachineLang {
         provider.add("gtceu.machine.fisher.speed", "Catches something every %d ticks");
         provider.add("gtceu.machine.fisher.requirement",
                 "Requires a %dx%d centered square of water directly below.");
-        // World Accelerator
-        provider.add("gtceu.machine.world_accelerator.description",
-                "Tick accelerates nearby blocks in one of 2 modes: §fTile Entity§7 or §fRandom Tick§7. Use Screwdriver to change mode.");
-        provider.add("gtceu.machine.world_accelerator.working_area", "§bWorking Area:");
-        provider.add("gtceu.machine.world_accelerator.working_area_tile",
-                "  Block Entity Mode:§f Adjacent Blocks");
-        provider.add("gtceu.machine.world_accelerator.working_area_random", "  Random Tick Mode:§f %dx%d");
-        provider.add("gtceu.machine.world_accelerator.mode_tile", "Block Entity Mode");
-        provider.add("gtceu.machine.world_accelerator.mode_entity", "Random Tick Mode");
-
         // Forming Press
         provider.add("gtceu.forming_press.naming.press", "§oNamed Press");
         provider.add("gtceu.forming_press.naming.to_name", "§oItem to Name");
@@ -674,15 +664,6 @@ public class MachineLang {
         provider.add("gtceu.machine.laser_hatch.target.tooltip", "§7Receiving power from distance");
         provider.add("gtceu.machine.laser_hatch.both.tooltip", "§cLaser Cables must be in a straight line!§7");
 
-        multiLang(provider, "gtceu.machine.research_station.tooltip",
-                "More than just a Multiblock Scanner",
-                "Used to scan onto §fData Orbs§7 and §fData Modules§7.",
-                "Requires §fComputation§7 to work.",
-                "Providing more Computation allows the recipe to run faster.");
-        provider.add("gtceu.multiblock.research_station.description",
-                "The Research Station is a multiblock structure used for researching much more complex Assembly Line Research Data. Any Research requiring a Data Orb or Data Module must be scanned in the Research Station. Requires Compute Work Units (CWU/t) to research recipes, which is supplied by High Performance Computing Arrays (HPCAs).");
-        provider.add("gtceu.machine.research_station.researching", "Researching.");
-
         multiLang(provider, "gtceu.machine.network_switch.tooltip",
                 "Ethernet Hub",
                 "Used to route and distribute §fComputation§7.",
@@ -878,7 +859,6 @@ public class MachineLang {
                 "Computation Data Output for Multiblocks");
         provider.add("gtceu.machine.computation_receiver_hatch.tooltip",
                 "Computation Data Input for Multiblocks");
-        provider.add("gtceu.machine.object_holder.tooltip", "Advanced Holding Mechanism for Research Station");
 
         // Multiblock tooltips
         provider.add("gtceu.multiblock.blast_furnace.max_temperature", "Heat Capacity: %s");

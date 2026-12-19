@@ -1,9 +1,13 @@
 package com.gregtechceu.gtceu.api.recipe.ui;
 
+import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 
 import net.minecraft.network.chat.Component;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -37,6 +41,26 @@ public interface RecipeInfoBuilder {
 
     default RecipeInfoBuilder link(Supplier<Component> text, Runnable onClick) {
         return sentence(text);
+    }
+
+    default RecipeInfoBuilder detail(IGuiTexture icon, Supplier<Component> text, Supplier<Widget> slot) {
+        return detail(icon, text, null, 1, i -> slot.get());
+    }
+
+    default RecipeInfoBuilder detailLink(IGuiTexture icon, Supplier<Component> text, Runnable onClick, Supplier<Widget> slot) {
+        return detail(icon, text, onClick, 1, i -> slot.get());
+    }
+
+    /** 参数表下方的一行：左侧是图标和说明，右侧是与说明对应的展示槽。 */
+    default RecipeInfoBuilder detail(IGuiTexture icon, Supplier<Component> text, @Nullable Runnable onClick,
+                                     int slotCount, IntFunction<Widget> slots) {
+        if (onClick == null) sentence(text);
+        else link(text, onClick);
+        for (int i = 0; i < slotCount; i++) {
+            int index = i;
+            slot(() -> slots.apply(index));
+        }
+        return this;
     }
 
     /**

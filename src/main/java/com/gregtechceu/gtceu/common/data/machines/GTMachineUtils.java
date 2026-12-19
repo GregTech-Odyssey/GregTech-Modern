@@ -122,6 +122,14 @@ public class GTMachineUtils {
     }
 
     public static MachineDefinition[] registerSimpleMachines(String name, GTRecipeType recipeType,
+                                                             RecipeModifier... additionalRecipeModifiers) {
+        RecipeModifier[] modifiers = new RecipeModifier[additionalRecipeModifiers.length + 1];
+        modifiers[0] = RecipeModifier.OVERCLOCKING;
+        System.arraycopy(additionalRecipeModifiers, 0, modifiers, 1, additionalRecipeModifiers.length);
+        return registerSimpleMachines(name, recipeType, defaultTankSizeFunction, false, ELECTRIC_TIERS, modifiers);
+    }
+
+    public static MachineDefinition[] registerSimpleMachines(String name, GTRecipeType recipeType,
                                                              Int2IntFunction tankScalingFunction) {
         return registerSimpleMachines(name, recipeType, tankScalingFunction, false);
     }
@@ -135,9 +143,19 @@ public class GTMachineUtils {
                                                              Int2IntFunction tankScalingFunction,
                                                              boolean hasPollutionDebuff,
                                                              int... tiers) {
+        return registerSimpleMachines(name, recipeType, tankScalingFunction, hasPollutionDebuff, tiers,
+                new RecipeModifier[] { RecipeModifier.OVERCLOCKING });
+    }
+
+    private static MachineDefinition[] registerSimpleMachines(String name,
+                                                              GTRecipeType recipeType,
+                                                              Int2IntFunction tankScalingFunction,
+                                                              boolean hasPollutionDebuff,
+                                                              int[] tiers,
+                                                              RecipeModifier[] recipeModifiers) {
         return registerTieredMachines(name,
                 (holder, tier) -> new SimpleTieredMachine(holder, tier, tankScalingFunction), (tier, builder) -> {
-                    builder.recipeModifier(RecipeModifier.OVERCLOCKING);
+                    builder.recipeModifiers(recipeModifiers);
                     return builder
                             .langValue("%s %s%s".formatted(VLVH[tier], toEnglishName(name), VLVT[tier]))
                             .editableUI(SimpleTieredMachine.EDITABLE_UI_CREATOR.apply(GTCEu.id(name), recipeType))

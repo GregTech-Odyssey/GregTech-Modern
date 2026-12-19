@@ -58,7 +58,7 @@ public class DirectionCache<T> {
         }
     }
 
-    public final void remove(@Nullable Direction direction) {
+    public void remove(@Nullable Direction direction) {
         setCache(direction, null);
     }
 
@@ -69,7 +69,7 @@ public class DirectionCache<T> {
         if (old != null && old != NULL) onRemove.accept((T) old);
     }
 
-    public final void clearCache() {
+    public void clearCache() {
         any = null;
         Arrays.fill(array, null);
     }

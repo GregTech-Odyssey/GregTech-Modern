@@ -1463,9 +1463,6 @@ public class CircuitRecipes {
                 .inputItems(ADVANCED_SMD_DIODE, 8)
                 .inputFluids(SolderingAlloy.getFluid(L * 10))
                 .outputItems(CRYSTAL_MAINFRAME_UV)
-                .researchStation(b -> b
-                        .researchStack(CRYSTAL_COMPUTER_ZPM.asStack())
-                        .CWUt(16))
                 .save();
 
         // T7: Wetware =================================================================================================
@@ -1530,9 +1527,6 @@ public class CircuitRecipes {
                 .inputItems(plate, Europium, 4)
                 .inputFluids(SolderingAlloy.getFluid(1152))
                 .outputItems(WETWARE_SUPER_COMPUTER_UV)
-                .researchStation(b -> b
-                        .researchStack(WETWARE_PROCESSOR_ASSEMBLY_ZPM.asStack())
-                        .CWUt(16))
                 .save();
 
         // UHV
@@ -1551,10 +1545,6 @@ public class CircuitRecipes {
                 .inputFluids(SolderingAlloy.getFluid(L * 20))
                 .inputFluids(Polybenzimidazole.getFluid(L * 8))
                 .outputItems(WETWARE_MAINFRAME_UHV)
-                .researchStation(b -> b
-                        .researchStack(WETWARE_SUPER_COMPUTER_UV.asStack())
-                        .CWUt(96)
-                        .EUt(VA[UV]))
                 .EUt(300000).duration(2000).save();
 
         // Misc ========================================================================================================

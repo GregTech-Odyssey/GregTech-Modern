@@ -22,6 +22,7 @@ import com.gregtechceu.gtceu.uipro.elements.ScrollerView;
 import com.gregtechceu.gtceu.uipro.elements.SlotGrid;
 import com.gregtechceu.gtceu.uipro.styletemplate.UISizes;
 import com.gregtechceu.gtceu.uipro.styletemplate.UITheme;
+import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeDetailRows;
 import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeInfoLines;
 import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeSpecGrid;
 import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeTierChip;
@@ -179,10 +180,11 @@ public class GTRecipeWidget extends UIElement implements ILocalUI {
         int panelWidth = frame.besideNotch(size.width);
         var plan = gridPlan(stats(recipe, preview, this), preview != null, info.lines(), panelWidth, metrics.gridRows());
         if (plan.rows() > 0) left.addChild(new RecipeSpecGrid(plan, panelWidth, createTierChip()));
+        if (!info.details().isEmpty()) left.addChild(new RecipeDetailRows(info.details(), panelWidth));
         if (!info.panelSlots().isEmpty()) {
             left.addChild(SlotGrid.of(panelSlotsPerRow(panelWidth), info.panelSlots().size(), i -> info.panelSlots().get(i).get()));
         }
-        boolean panel = plan.rows() > 0 || !info.panelSlots().isEmpty();
+        boolean panel = plan.rows() > 0 || !info.details().isEmpty() || !info.panelSlots().isEmpty();
         var footer = createFooter(inline ? new RecipeInfoLines() : info, size.width);
         if (footer != null) left.addChild(footer);
         if (!panel && footer == null && !frame.notch()) return;
@@ -232,14 +234,14 @@ public class GTRecipeWidget extends UIElement implements ILocalUI {
         int panelWidth = frame.besideNotch(width);
         int perRow = panelSlotsPerRow(panelWidth);
         int slots = (counter.panelSlots() + perRow - 1) / perRow * UISizes.SLOT_SIZE;
+        int details = RecipeDetailRows.height(counter.detailSlotCounts(), panelWidth);
         while (true) {
             int stage = inline ? Math.max(slotArea.height, UISizes.SLOT_SIZE) : slotArea.height;
             int footer = footerHeight(inline ? 0 : counter.slots(), panelWidth);
-            int others = slots + footer + (slots > 0 && footer > 0 ? UISizes.SECTION_GAP : 0);
+            int others = appendSection(appendSection(details, slots), footer);
             int gridRows = maxGridRows(frame, stage, others);
             int grid = gridPlan(stats, preview != null, counter.lines(), panelWidth, gridRows).height();
-            int left = grid + (grid > 0 && slots > 0 ? UISizes.SECTION_GAP : 0) + slots;
-            if (footer > 0) left += (left > 0 ? UISizes.SECTION_GAP : 0) + footer;
+            int left = appendSection(grid, others);
             if (inline && frame.notch() && left < frame.notchHeight() && !inlineSlots(slotArea.width, counter.slots(), panelWidth)) {
                 inline = false;
                 continue;
@@ -247,6 +249,10 @@ public class GTRecipeWidget extends UIElement implements ILocalUI {
             int height = stage + (left > 0 || frame.notch() ? UISizes.SECTION_GAP + left : 0);
             return new Metrics(new Size(width, Math.max(height, frame.notchHeight())), gridRows, left, inline);
         }
+    }
+
+    private static int appendSection(int height, int sectionHeight) {
+        return height + sectionHeight + (height > 0 && sectionHeight > 0 ? UISizes.SECTION_GAP : 0);
     }
 
     private static int maxGridRows(PageFrame frame, int stage, int others) {
@@ -408,6 +414,9 @@ public class GTRecipeWidget extends UIElement implements ILocalUI {
         var slots = new ArrayList<Widget>(info.slots().size() + info.panelSlots().size());
         for (var slot : info.slots()) slots.add(slot.get());
         for (var slot : info.panelSlots()) slots.add(slot.get());
+        for (var detail : info.details()) {
+            for (int i = 0; i < detail.slotCount(); i++) slots.add(detail.slots().apply(i));
+        }
         for (var slot : slots) slot.setClientSideWidget();
         return slots;
     }

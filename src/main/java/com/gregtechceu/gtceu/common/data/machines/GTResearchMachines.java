@@ -5,27 +5,21 @@ import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
-import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
-import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.api.tooltip.ElectricText;
 import com.gregtechceu.gtceu.api.tooltip.Tips;
 import com.gregtechceu.gtceu.client.renderer.machine.HPCAPartRenderer;
-import com.gregtechceu.gtceu.client.renderer.machine.OverlayTieredActiveMachineRenderer;
 import com.gregtechceu.gtceu.client.util.TooltipHelper;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.common.machine.multiblock.electric.research.DataBankMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.electric.research.HPCAMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.electric.research.NetworkSwitchMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.electric.research.ResearchStationMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.DataAccessHatchMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.ObjectHolderMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalDataHatchMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.hpca.HPCABridgePartMachine;
@@ -53,54 +47,6 @@ import static com.gregtechceu.gtceu.common.registry.GTRegistration.REGISTRATE;
 @net.minecraft.MethodsReturnNonnullByDefault
 @javax.annotation.ParametersAreNonnullByDefault
 public class GTResearchMachines {
-
-    public static final MultiblockMachineDefinition RESEARCH_STATION = REGISTRATE
-            .multiblock("research_station", ResearchStationMachine::new)
-            .nonYAxisRotation()
-            .recipeType(GTRecipeTypes.RESEARCH_STATION_RECIPES)
-            .appearanceBlock(ADVANCED_COMPUTER_CASING)
-            .recipeModifier(RecipeModifier.OVERCLOCKING)
-            .tooltipBuilder((s, l) -> {
-                l.add(Tips.lore(Component.translatable("gtceu.machine.research_station.tooltip.0")));
-                l.add(Tips.feature(Component.translatable("gtceu.machine.research_station.tooltip.1")));
-                l.add(Tips.requirement(Component.translatable("gtceu.machine.research_station.tooltip.2")));
-                l.add(Tips.bonus(Component.translatable("gtceu.machine.research_station.tooltip.3")));
-            })
-            .structure(definition -> {
-                var symbols = Symbols.create()
-                        .where('S', controller(definition))
-                        .where('X', blocks(COMPUTER_CASING.get()))
-                        .where(' ', any())
-                        .where('-', air())
-                        .where('V', blocks(COMPUTER_HEAT_VENT.get()))
-                        .where('A', blocks(ADVANCED_COMPUTER_CASING.get()))
-                        .wherePart('P', blocks(COMPUTER_CASING.get())
-                                .or(abilities(PartAbility.INPUT_ENERGY).setMinGlobalLimited(1).setMaxGlobalLimited(2, 1))
-                                .or(abilities(PartAbility.COMPUTATION_DATA_RECEPTION).setExactLimit(1))
-                                .or(autoAbilities(true, false, false)))
-                        .where('H', blockDirection(GTResearchMachines.OBJECT_HOLDER.get(), RelativeDirection.BACK));
-                var piece = Piece.start(LEFT, UP, FRONT)
-                        .aisle("XXX", "VVV", "PPP", "PPP", "PPP", "VVV", "XXX")
-                        .aisle("XXX", "VAV", "AAA", "AAA", "AAA", "VAV", "XXX")
-                        .aisle("XXX", "VAV", "XAX", "XSX", "XAX", "VAV", "XXX")
-                        .aisle("XXX", "XAX", "---", "---", "---", "XAX", "XXX")
-                        .aisle(" X ", "XAX", "---", "---", "---", "XAX", " X ")
-                        .aisle(" X ", "XAX", "-A-", "-H-", "-A-", "XAX", " X ")
-                        .aisle("   ", "XXX", "---", "---", "---", "XXX", "   ")
-                        .build();
-                return Structure.root(piece).symbols(symbols).build();
-            })
-            .sidedWorkableCasingRenderer("block/casings/hpca/advanced_computer_casing",
-                    GTCEu.id("block/multiblock/research_station"))
-            .register();
-
-    public static final MachineDefinition OBJECT_HOLDER = REGISTRATE.machine("object_holder", ObjectHolderMachine::new)
-            .langValue("Object Holder")
-            .tier(ZPM)
-            .allRotation()
-            .renderer(() -> new OverlayTieredActiveMachineRenderer(ZPM, GTCEu.id("block/machine/part/object_holder"),
-                    GTCEu.id("block/machine/part/object_holder_active")))
-            .register();
 
     public static final MachineDefinition DATA_BANK = REGISTRATE.multiblock("data_bank", DataBankMachine::new)
             .langValue("Data Bank")

@@ -118,7 +118,7 @@ public interface RecipeModifier extends IRecipeInfo {
             int duration = recipe.duration;
             long maxContentMultiplier = 0;
             long contentMultiplier = 1;
-            if (duration > 1) {
+            if (duration > 0) {
                 final long maxVoltage = overclockMachine.getOverclockVoltage();
                 int amountPerfectOC = Math.max(0, (temperature - recipeTemp) / 1800);
                 final int limit = overclockMachine.getOverclockLimit();
@@ -134,8 +134,8 @@ public interface RecipeModifier extends IRecipeInfo {
                             maxContentMultiplier = ParallelLogic.getRemainingMaxParallelAmount(holder, unit, recipe);
                             if (maxContentMultiplier == 0) return null;
                         }
-                        final long parallel = contentMultiplier << 1;
-                        if (parallel > maxContentMultiplier) {
+                        final int shift = perfect ? 2 : 1;
+                        if (contentMultiplier > maxContentMultiplier >> shift) {
                             final long target = compensationTarget(recipeVoltage, maxVoltage, contentMultiplier, maxContentMultiplier);
                             if (target > contentMultiplier) {
                                 recipeVoltage = scaleCompensationCost(recipeVoltage, contentMultiplier, target);
@@ -143,7 +143,7 @@ public interface RecipeModifier extends IRecipeInfo {
                             }
                             break;
                         }
-                        contentMultiplier = parallel;
+                        contentMultiplier <<= shift;
                     } else {
                         duration = d;
                     }
@@ -152,7 +152,7 @@ public interface RecipeModifier extends IRecipeInfo {
                     ocLevel++;
                 }
                 recipe.ocLevel = ocLevel / 2;
-                recipe.duration = duration;
+                recipe.duration = Math.max(1, duration);
             } else {
                 recipe.duration = 1;
             }
@@ -172,7 +172,7 @@ public interface RecipeModifier extends IRecipeInfo {
             int maxParallel = 32 * coilMachine.getCoilType().getLevel();
             recipe = ParallelLogic.accurateParallel(holder, unit, recipe, maxParallel);
             if (recipe == null) return null;
-            recipe.eut = Math.max(1, 4 * (long) (recipe.parallels / (8.0 * coilMachine.getCoilType().getEnergyDiscount())));
+            recipe.eut = 2 * Math.max(1, 4 * (long) (recipe.parallels / (8.0 * coilMachine.getCoilType().getEnergyDiscount())));
             recipe.duration = (int) (128 * 2.0 * recipe.parallels / maxParallel);
             return overclocking(holder, unit, recipe);
         }
@@ -240,7 +240,7 @@ public interface RecipeModifier extends IRecipeInfo {
         double duration = recipe.duration * durationMultiplier;
         if (duration > 0) {
             durationFactor = recipe.perfect ? 0.25 : durationFactor;
-            final int parallelFactor = 2;
+            final long parallelFactor = durationFactor > 0 ? Math.max(2L, Math.round(1.0 / durationFactor)) : 2L;
             int ocLevel = 0;
             while (ocLevel < maxOverclockCount) {
                 final long overclockVoltage = recipeVoltage << 2;
@@ -251,8 +251,7 @@ public interface RecipeModifier extends IRecipeInfo {
                         maxContentMultiplier = ParallelLogic.getRemainingMaxParallelAmount(holder, unit, recipe);
                         if (maxContentMultiplier == 0) return null;
                     }
-                    final long parallel = contentMultiplier * parallelFactor;
-                    if (parallel > maxContentMultiplier) {
+                    if (contentMultiplier > maxContentMultiplier / parallelFactor) {
                         final long target = compensationTarget(recipeVoltage, maxVoltage, contentMultiplier, maxContentMultiplier);
                         if (target > contentMultiplier) {
                             recipeVoltage = scaleCompensationCost(recipeVoltage, contentMultiplier, target);
@@ -260,7 +259,7 @@ public interface RecipeModifier extends IRecipeInfo {
                         }
                         break;
                     }
-                    contentMultiplier = parallel;
+                    contentMultiplier *= parallelFactor;
                 } else {
                     duration = d;
                 }
@@ -288,7 +287,9 @@ public interface RecipeModifier extends IRecipeInfo {
      */
     static long compensationTarget(long cost, long maxCost, long current, long maxContentMultiplier) {
         if (cost <= 0) return maxContentMultiplier;
-        return Math.min(maxContentMultiplier, current * (maxCost / cost));
+        final long affordable = maxCost / cost;
+        if (affordable <= 0) return current;
+        return current > maxContentMultiplier / affordable ? maxContentMultiplier : current * affordable;
     }
 
     /**

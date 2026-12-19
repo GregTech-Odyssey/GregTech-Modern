@@ -10,14 +10,18 @@ import com.gregtechceu.gtceu.client.tooltip.TipTooltipLayout;
 import com.gregtechceu.gtceu.client.util.TooltipHelper;
 import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.item.InfiniteSprayCanBehaviour;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumChestMachine;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumTankMachine;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.CPacketSprayCanAction;
 import com.gregtechceu.gtceu.common.network.packets.CPacketToolSetting;
+import com.gregtechceu.gtceu.common.recipe.condition.FTBQuestCondition;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ClientCacheManager;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
+import com.gregtechceu.gtceu.integration.map.WaypointManager;
+import com.gregtechceu.gtceu.uipro.view.scene.SceneView;
 import com.gregtechceu.gtceu.uiwidgets.patternbuilder.CarriedStock;
 import com.gregtechceu.gtceu.uiwidgets.structure.PartCellsOverlay;
 import com.gregtechceu.gtceu.uiwidgets.structure.StructureBuildFlow;
@@ -129,6 +133,12 @@ public class ForgeClientEventListener {
         StructureIssueOverlay.clear();
         CarriedStock.clear();
         StructureBuildFlow.clear();
+        WaypointManager.clear();
+        SceneView.releaseAll();
+        MachineOwner.clearCache();
+        if (GTCEu.Mods.isFTBQuestsLoaded()) {
+            FTBQuestCondition.clearCache();
+        }
     }
 
     @SubscribeEvent

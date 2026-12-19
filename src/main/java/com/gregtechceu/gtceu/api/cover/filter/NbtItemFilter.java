@@ -168,7 +168,7 @@ public class NbtItemFilter implements ItemFilter {
     @Override
     public Widget createConfigUI() {
         var handler = new ItemStackTransfer(1);
-        var field = TextField.of(0, this::getNbtText, this::setNbtText);
+        var field = TextField.of(0, this::getNbtText, this::setNbtText).setRightClickClear(false);
         field.layout(l -> l.flexGrow(1));
         var slot = PhantomItemSlot.of(handler, 0).xeiPhantom();
         slot.setMaxStackSize(1);

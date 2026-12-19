@@ -14,10 +14,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ChunkGenerator.class)
-public class ChunkGeneratorMixin {
+public class ChunkGeneratorMixin implements OrePlacer.Holder {
 
     @Unique
     private final OrePlacer gtceu$orePlacer = new OrePlacer();
+
+    @Override
+    public void gtceu$clearOreGenCache() {
+        gtceu$orePlacer.getOreGenCache().invalidateAll();
+    }
 
     @Inject(method = "applyBiomeDecoration", at = @At("TAIL"))
     private void gtceu$applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager,

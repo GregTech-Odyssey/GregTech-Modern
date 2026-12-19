@@ -1,6 +1,5 @@
 package com.gregtechceu.gtceu.data.recipe.misc;
 
-import com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 
 import static com.gregtechceu.gtceu.api.GTValues.*;
@@ -27,10 +26,6 @@ public class AssemblyLineLoader {
                 .inputFluids(SolderingAlloy.getFluid(L * 8))
                 .inputFluids(NiobiumTitanium.getFluid(L * 8))
                 .outputItems(FUSION_REACTOR[LuV].asStack())
-                .scanner(b -> b
-                        .researchStack(ChemicalHelper.get(wireGtSingle, IndiumTinBariumTitaniumCuprate))
-                        .duration(1200)
-                        .EUt(VA[IV]))
                 .duration(800).EUt(VA[LuV]).save();
 
         ASSEMBLY_LINE_RECIPES.recipeBuilder("fusion_reactor_mk2")
@@ -45,10 +40,6 @@ public class AssemblyLineLoader {
                 .inputFluids(SolderingAlloy.getFluid(L * 8))
                 .inputFluids(VanadiumGallium.getFluid(L * 8))
                 .outputItems(FUSION_REACTOR[ZPM].asStack())
-                .researchStation(b -> b
-                        .researchStack(FUSION_REACTOR[LuV].asStack())
-                        .CWUt(16)
-                        .EUt(VA[ZPM]))
                 .duration(1000).EUt(61440).save();
 
         ASSEMBLY_LINE_RECIPES.recipeBuilder("fusion_reactor_mk3")
@@ -63,10 +54,6 @@ public class AssemblyLineLoader {
                 .inputFluids(SolderingAlloy.getFluid(L * 8))
                 .inputFluids(YttriumBariumCuprate.getFluid(L * 8))
                 .outputItems(FUSION_REACTOR[UV].asStack())
-                .researchStation(b -> b
-                        .researchStack(FUSION_REACTOR[ZPM].asStack())
-                        .CWUt(96)
-                        .EUt(VA[UV]))
                 .duration(1000).EUt(VA[ZPM]).save();
     }
 }

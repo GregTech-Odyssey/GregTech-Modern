@@ -16,6 +16,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
@@ -26,8 +27,6 @@ import org.lwjgl.opengl.GL13;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -55,7 +54,8 @@ public abstract class SceneView extends Viewport {
     private static final int SPEED_HINT_COLOR = 0xFFFFFFFF;
     private static final int SPEED_HINT_INSET = 6;
     private static final Vector3f UP = new Vector3f(0, 1, 0);
-    private static final Set<SceneView> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+    // 持有 GPU 资源期间强引用，防止在 40 tick 空闲窗口内被 GC 提前回收导致显存泄漏
+    private static final ReferenceOpenHashSet<SceneView> LIVE = new ReferenceOpenHashSet<>();
     private static int ticks;
 
     static {
@@ -91,8 +91,23 @@ public abstract class SceneView extends Viewport {
         ticks++;
         if (LIVE.isEmpty()) return;
         for (var scene : LIVE.toArray(new SceneView[0])) {
-            if (scene != null && ticks - scene.drawnTick > IDLE_TICKS) scene.idle();
+            if (ticks - scene.drawnTick > IDLE_TICKS) scene.deactivate();
         }
+    }
+
+    public static void releaseAll() {
+        if (LIVE.isEmpty()) return;
+        for (var scene : LIVE.toArray(new SceneView[0])) {
+            scene.deactivate();
+        }
+    }
+
+    private void deactivate() {
+        if (registered) {
+            registered = false;
+            LIVE.remove(this);
+        }
+        idle();
     }
 
     protected abstract void idle();
@@ -116,7 +131,7 @@ public abstract class SceneView extends Viewport {
     @Override
     protected void onUIClosed() {
         super.onUIClosed();
-        idle();
+        deactivate();
     }
 
     public SceneView setOrbit(boolean orbit) {

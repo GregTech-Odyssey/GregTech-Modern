@@ -39,6 +39,14 @@ public class WaypointManager {
         }
     }
 
+    public static void clear() {
+        currentDimension = null;
+        waypoints.clear();
+        for (IWaypointHandler handler : handlers) {
+            handler.clear();
+        }
+    }
+
     public static void setWaypoint(String key, String name, int color, ResourceKey<Level> dim, int x, int y, int z) {
         if (dim == null) dim = currentDimension;
         for (IWaypointHandler handler : handlers) {

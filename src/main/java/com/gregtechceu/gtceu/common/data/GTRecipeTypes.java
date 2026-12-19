@@ -4,7 +4,6 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.addon.AddonFinder;
 import com.gregtechceu.gtceu.api.addon.IGTAddon;
-import com.gregtechceu.gtceu.api.block.ICoilType;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.recipe.*;
 import com.gregtechceu.gtceu.api.recipe.content.KeyIngredient;
@@ -409,16 +408,6 @@ public class GTRecipeTypes {
             .setProgressBar(GuiTextures.PROGRESS_BAR_GAS_COLLECTOR, LEFT_TO_RIGHT)
             .setSound(GTSoundEntries.COOLING);
 
-    public static final GTRecipeType RESEARCH_STATION_RECIPES = register("research_station", ELECTRIC)
-            .setSlotLayout(GTRecipeLayouts.RESEARCH_STATION)
-            .setMaxIOSize(2, 1, 0, 0)
-            .setEUIO(IO.IN)
-            .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, LEFT_TO_RIGHT)
-            .setSlotOverlay(false, false, GuiTextures.SCANNER_OVERLAY)
-            .setSlotOverlay(true, false, GuiTextures.RESEARCH_STATION_OVERLAY)
-            .setScanner(true)
-            .setSound(GTValues.FOOLS.getAsBoolean() ? GTSoundEntries.SCIENCE : GTSoundEntries.COMPUTATION);
-
     public final static GTRecipeType ROCK_BREAKER_RECIPES = register("rock_breaker", ELECTRIC).setMaxIOSize(1, 4, 0, 0)
             .setEUIO(IO.IN)
             .setSlotOverlay(false, false, GuiTextures.DUST_OVERLAY)
@@ -489,11 +478,6 @@ public class GTRecipeTypes {
             .setEUIO(IO.IN)
             .addDataRequirement(Component.translatable("gtceu.recipe.info.temperature"),
                     recipe -> Component.translatable("gtceu.recipe.info.kelvin", FormattingUtil.formatNumbers(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP))))
-            .addDataRequirement(Component.translatable("gtceu.recipe.info.coil"), recipe -> {
-                ICoilType requiredCoil = ICoilType.getMinRequiredType(recipe.data.getInt(GTRecipeDataKeys.EBF_TEMP));
-                if (requiredCoil == null || requiredCoil.getMaterial() == null) return null;
-                return requiredCoil.getMaterial().getLocalizedName();
-            })
             .setUiBuilder(RecipeDisplaySlots::coilInfo)
             .setSound(GTSoundEntries.FURNACE);
 
