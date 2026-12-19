@@ -73,8 +73,8 @@ public class QuantumTankRenderer extends StorageMachineRenderer {
             model.getTransforms().getTransform(transformType).apply(leftHand, poseStack);
             poseStack.translate(-0.5D, -0.5D, -0.5D);
 
-            FluidStack stored = FluidStack.loadFluidStackFromNBT(stack.getOrCreateTagElement("stored"));
-            long storedAmount = stack.getOrCreateTag().getLong("storedAmount");
+            FluidStack stored = FluidStack.loadFluidStackFromNBT(stack.getTag().getCompound("stored"));
+            long storedAmount = stack.getTag().getLong("storedAmount");
             if (storedAmount == 0 && !stored.isEmpty()) storedAmount = stored.getAmount();
             long maxAmount = 0;
             if (stack.getItem() instanceof QuantumTankMachineItem tankItem) {
