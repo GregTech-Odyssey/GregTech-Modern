@@ -39,6 +39,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -85,9 +86,9 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
         // ItemModelGenerator extrudes each sprite between 7.5/16 and 8.5/16.
         var random = RandomSource.create(42);
         for (var side : Direction.values()) {
-            if (!model.getQuads(null, side, random).isEmpty()) return List.of();
+            if (!model.getQuads(null, side, random).isEmpty()) return Collections.emptyList();
         }
-        var faces = new ArrayList<BakedQuad>(2);
+        ArrayList<BakedQuad> faces = null;
         int backs = 0;
         for (var quad : model.getQuads(null, null, random)) {
             var direction = quad.getDirection();
@@ -95,12 +96,14 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
             var vertices = quad.getVertices();
             float depth = direction == Direction.SOUTH ? 8.5f / 16 : 7.5f / 16;
             for (int i = 2; i < vertices.length; i += vertices.length / 4) {
-                if (Float.intBitsToFloat(vertices[i]) != depth) return List.of();
+                if (Float.intBitsToFloat(vertices[i]) != depth) return Collections.emptyList();
             }
-            if (direction == Direction.SOUTH) faces.add(quad);
-            else backs++;
+            if (direction == Direction.SOUTH) {
+                if (faces == null) faces = new ArrayList<>(2);
+                faces.add(quad);
+            } else backs++;
         }
-        return faces.size() == backs ? faces : List.of();
+        return faces != null && faces.size() == backs ? faces : Collections.emptyList();
     }
 
     @OnlyIn(Dist.CLIENT)
