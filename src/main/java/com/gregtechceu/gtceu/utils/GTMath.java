@@ -49,6 +49,14 @@ public class GTMath {
         return hi == 0 && lo >= 0 ? lo : Long.MAX_VALUE;
     }
 
+    public static long saturatedAdd(long a, long b) {
+        long naiveSum = a + b;
+        if ((a ^ b) < 0 | (a ^ naiveSum) >= 0) {
+            return naiveSum;
+        }
+        return Long.MAX_VALUE + ((naiveSum >>> (Long.SIZE - 1)) ^ 1);
+    }
+
     public static long mulDivFloor(long a, long b, long c) {
         long hi = Math.multiplyHigh(a, b);
         long lo = a * b;

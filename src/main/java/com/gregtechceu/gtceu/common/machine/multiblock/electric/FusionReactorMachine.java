@@ -156,8 +156,7 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     public void beforeWorking(RecipeHandlerUnit unit, GTRecipe recipe) {
         long startup = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START);
         if (startup > heat) {
-            energyContainer.removeEnergy(startup - heat);
-            heat = startup;
+            heat += energyContainer.removeEnergy(startup - heat);
             updatePreHeatSubscription();
         }
         super.beforeWorking(unit, recipe);
@@ -182,10 +181,7 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
                     recipeLogic.setWaiting(startEnergyShort(heatDiff, this.energyContainer.getEnergyStored()));
                     return;
                 }
-                // remove the energy needed
-                this.energyContainer.removeEnergy(heatDiff);
-                // increase the stored heat
-                this.heat += heatDiff;
+                this.heat += this.energyContainer.removeEnergy(heatDiff);
                 this.updatePreHeatSubscription();
             }
         }

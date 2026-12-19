@@ -63,7 +63,7 @@ public class RotorHolderPartMachine extends WorkableTieredPartMachine implements
     public final int maxRotorHolderSpeed;
     @Getter
     @SaveToDisk
-    @SyncToClient
+    @SyncToClient(listener = "onRotorSpeedChanged")
     public int rotorSpeed;
     @Setter
     @SaveToDisk
@@ -177,12 +177,20 @@ public class RotorHolderPartMachine extends WorkableTieredPartMachine implements
         updateRotorSubscription();
     }
 
+    @Override
     public void setRotorSpeed(int rotorSpeed) {
-        rotorSpeed = Math.max(0, Math.min(rotorSpeed, maxRotorHolderSpeed));
-        if ((this.rotorSpeed > 0 && rotorSpeed <= 0) || (this.rotorSpeed <= 0 && rotorSpeed > 0)) {
+        int oldSpeed = this.rotorSpeed;
+        this.rotorSpeed = Math.max(0, Math.min(rotorSpeed, maxRotorHolderSpeed));
+        if ((oldSpeed > 0) != (this.rotorSpeed > 0)) {
+            requestSync();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private void onRotorSpeedChanged(int newSpeed, int oldSpeed) {
+        if ((oldSpeed > 0) != (newSpeed > 0)) {
             scheduleRenderUpdate();
         }
-        this.rotorSpeed = rotorSpeed;
     }
 
     @Override
