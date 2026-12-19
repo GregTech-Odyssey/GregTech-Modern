@@ -159,7 +159,8 @@ public final class StructureBuild {
                     var from = swapFrom(level, pos, item);
                     if (from == null || kept.contains(new Swap(from, item))) continue;
                     if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
-                            !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine())) continue;
+                            !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine()))
+                        continue;
                     var target = ((BlockItem) item).getBlock().defaultBlockState();
                     if (!target.canSurvive(level, pos) || !level.isUnobstructed(target, pos, CollisionContext.of(player))) continue;
                 }
