@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.common.recipe.condition;
 
+import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeDefinition;
 import com.gregtechceu.gtceu.api.recipe.RecipeCondition;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
@@ -34,8 +35,13 @@ public class FTBQuestCondition extends RecipeCondition {
         QUEST_CACHE.clear();
     }
 
-    private QuestObject getQuest() {
-        BaseQuestFile questFile = FTBQuestsAPI.api().getQuestFile(false);
+    private Component questTitle() {
+        var file = FTBQuestsAPI.api().getQuestFile(GTCEu.isClientThread());
+        var quest = file == null ? null : file.get(parsedQuestId);
+        return quest == null ? Component.literal(Long.toHexString(parsedQuestId)) : quest.getTitle();
+    }
+
+    private QuestObject getQuest(BaseQuestFile questFile) {
         if (cachedQuestFile != questFile) {
             cachedQuestFile = questFile;
             QUEST_CACHE.clear();
@@ -45,7 +51,7 @@ public class FTBQuestCondition extends RecipeCondition {
 
     @Override
     public Component getTooltips() {
-        Component questTitle = getQuest().getTitle();
+        Component questTitle = questTitle();
         if (isReverse) {
             return Component.translatable("recipe.condition.quest.not_completed.tooltip", questTitle);
         } else {
@@ -55,7 +61,7 @@ public class FTBQuestCondition extends RecipeCondition {
 
     @Override
     public void appendInfo(GTRecipeDefinition recipe, RecipeInfoBuilder info) {
-        info.requirement(isReverse ? NOT_COMPLETED : COMPLETED, () -> getQuest().getTitle());
+        info.requirement(isReverse ? NOT_COMPLETED : COMPLETED, this::questTitle);
     }
 
     @Override
@@ -64,6 +70,6 @@ public class FTBQuestCondition extends RecipeCondition {
         if (!(owner instanceof FTBOwner ftbOwner)) return false;
         if (ftbOwner.getTeam() == null) return false;
         BaseQuestFile questFile = FTBQuestsAPI.api().getQuestFile(false);
-        return questFile.getOrCreateTeamData(ftbOwner.getTeam()).isCompleted(getQuest());
+        return questFile.getOrCreateTeamData(ftbOwner.getTeam()).isCompleted(getQuest(questFile));
     }
 }

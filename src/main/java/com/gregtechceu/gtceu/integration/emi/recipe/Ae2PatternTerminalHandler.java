@@ -13,7 +13,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
 
 import appeng.api.stacks.AEFluidKey;
@@ -121,15 +120,17 @@ public class Ae2PatternTerminalHandler<T extends PatternEncodingTermMenu> implem
         if (ingredient.isEmpty()) {
             return new ArrayList<>();
         }
-        return ingredient.getEmiStacks().stream().map(stack -> fromEmiStack(stack, ingredient.getAmount())).toList();
+        return ingredient.getEmiStacks().stream().map(stack -> fromEmiStack(stack, ingredient.getAmount())).filter(java.util.Objects::nonNull).toList();
     }
 
+    @Nullable
     private static GenericStack fromEmiStack(EmiStack stack, long amount) {
-        if (stack.getKey() instanceof Item item) {
-            return new GenericStack(AEItemKey.of(item.getDefaultInstance()), amount);
-        } else if (stack.getKey() instanceof Fluid fluid) {
-            return new GenericStack(AEFluidKey.of(fluid), amount);
-        }
-        return new GenericStack(AEItemKey.of(ItemStack.EMPTY), 0);
+        if (stack.isEmpty()) return null;
+        var key = switch (stack.getKey()) {
+            case Item item -> AEItemKey.of(stack.getItemStack());
+            case Fluid fluid -> AEFluidKey.of(fluid, stack.getNbt());
+            default -> null;
+        };
+        return key == null ? null : new GenericStack(key, amount);
     }
 }
