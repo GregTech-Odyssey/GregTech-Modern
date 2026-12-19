@@ -78,9 +78,6 @@ public final class CableBlockEntity extends PipeBlockEntity<Insulation, WireProp
     @Override
     public void observe() {
         super.observe();
-        EnergyNet net = getEnergyNet();
-        if (net == null) return;
-        net.observedTick = GTValues.SERVER_TIME;
         checkNetwork();
     }
 

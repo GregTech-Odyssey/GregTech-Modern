@@ -16,14 +16,16 @@ import java.util.Comparator;
 
 public final class ItemPipeNet extends PipeNet<ItemPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<LoopIterator<ItemRoutePath>> netData = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<LoopIterator<ItemRoutePath>[]> netData = new Long2ObjectOpenHashMap<>();
 
     public ItemPipeNet(LevelPipeNet<ItemPipeProperties, ? extends PipeNet<ItemPipeProperties>> world) {
         super(world);
     }
 
     public LoopIterator<ItemRoutePath> getNetData(long pipePos, BlockPos pos, Direction facing) {
-        var data = netData.get(pipePos);
+        int side = facing == null ? 6 : facing.ordinal();
+        var routes = netData.get(pipePos);
+        var data = routes == null ? null : routes[side];
         if (data == null) {
             var datas = ItemNetWalker.createNetData(this, pos, facing);
             if (datas == null) {
@@ -32,7 +34,11 @@ public final class ItemPipeNet extends PipeNet<ItemPipeProperties> {
             }
             datas.sort(Comparator.comparingInt(inv -> inv.getTargetPipe().isBlocked(inv.getTargetFacing()) ? 0 : inv.getProperties().getPriority()));
             data = new LoopIterator<>(datas.toArray(new ItemRoutePath[0]));
-            netData.put(pipePos, data);
+            if (routes == null) {
+                routes = new LoopIterator[7];
+                netData.put(pipePos, routes);
+            }
+            routes[side] = data;
         }
         return data;
     }

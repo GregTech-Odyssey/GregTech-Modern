@@ -188,8 +188,8 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
             currentPipe = (T) thisPipe;
         }
         T pipeTile = currentPipe;
+        if (!root.walked.add(pipeTile)) return true;
         checkPipe(pipeTile, currentPos);
-        root.walked.add(pipeTile);
         // check for surrounding pipes and item handlers
         for (Direction accessSide : getSurroundingPipeSides()) {
             // skip sides reported as blocked by pipe network

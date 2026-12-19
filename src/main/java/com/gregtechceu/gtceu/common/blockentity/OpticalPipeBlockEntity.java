@@ -15,7 +15,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Schedulers;
 import lombok.Getter;
@@ -33,7 +32,6 @@ public final class OpticalPipeBlockEntity extends PipeBlockEntity<OpticalPipeTyp
     private WeakReference<OpticalPipeNet> currentPipeNet = new WeakReference<>(null);
     private OpticalNetHandler defaultHandler;
     @Getter
-    @SaveToDisk(defaultValue = "false")
     @SyncToClient(scheduleUpdate = true)
     private boolean isActive;
 
@@ -123,7 +121,9 @@ public final class OpticalPipeBlockEntity extends PipeBlockEntity<OpticalPipeTyp
         } else if (!this.isActive && active) {
             this.isActive = true;
             stateChanged = true;
-            Schedulers.of(getLevel()).schedule(duration, () -> setActive(false, 0));
+            Schedulers.of(getLevel()).schedule(duration, () -> {
+                if (!isRemoved()) setActive(false, 0);
+            });
         }
         if (stateChanged) {
             setChanged();
