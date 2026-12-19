@@ -35,6 +35,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,7 +48,8 @@ import java.util.function.Consumer;
 /** Retextures casing quads with the selected storage appearance. */
 public class StorageMachineRenderer extends TieredHullMachineRenderer {
 
-    private static final int LABEL_CACHE_SIZE = 1024;
+    private static final int LABEL_CACHE_BITS = 10;
+    private static final int LABEL_CACHE_SIZE = 1 << LABEL_CACHE_BITS;
     private static final AmountLabelCache ITEM_LABELS = new AmountLabelCache();
     private static final AmountLabelCache FLUID_LABELS = new AmountLabelCache();
     private static final Reference2ObjectOpenHashMap<BakedModel, List<BakedQuad>> ITEM_FACES = new Reference2ObjectOpenHashMap<>();
@@ -127,7 +129,9 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
         private final String[] labels = new String[LABEL_CACHE_SIZE];
 
         private String get(long amount, boolean tank) {
-            int index = (int) (amount ^ (amount >>> 32)) & (LABEL_CACHE_SIZE - 1);
+            // Keep consecutive amounts adjacent and spread full containers aligned to 1024.
+            long block = amount >>> LABEL_CACHE_BITS;
+            int index = (int) (amount + block + HashCommon.mix(block >>> LABEL_CACHE_BITS)) & (LABEL_CACHE_SIZE - 1);
             var label = labels[index];
             if (label != null && amounts[index] == amount) return label;
             label = FormattingUtil.formatNumberReadable(amount, tank);
