@@ -187,7 +187,7 @@ public class RecipeLogic extends MachineTrait implements IWorkable, IFancyToolti
             if (status != IDLE && lastRecipe != null) {
                 if (progress < duration) {
                     handleRecipeWorking();
-                    if (status == SUSPEND || machine.nextTickSearch()) return;
+                    if (status == SUSPEND || status == IDLE || machine.nextTickSearch()) return;
                 }
                 if (progress < duration) return;
                 if (onRecipeFinish()) return;

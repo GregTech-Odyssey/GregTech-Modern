@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.api.machine.multiblockpro;
 
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
+import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
@@ -174,7 +175,7 @@ public final class StructureBuild {
                 }
                 List<ItemStack> drops = Collections.emptyList();
                 if (swapping) {
-                    drops = Block.getDrops(level.getBlockState(pos), level, pos, null, player, ItemStack.EMPTY);
+                    drops = Block.getDrops(level.getBlockState(pos), level, pos, level.getBlockEntity(pos), player, ItemStack.EMPTY);
                     level.removeBlock(pos, false);
                 }
                 var facing = layout.outwardWorld(i, front, up, flip);
@@ -215,11 +216,17 @@ public final class StructureBuild {
 
     @Nullable
     public static Item swapFrom(BlockGetter level, BlockPos pos, Item chosen) {
-        if (!(chosen instanceof BlockItem blockItem) || blockItem.getBlock().defaultBlockState().hasBlockEntity()) return null;
+        if (!(chosen instanceof BlockItem blockItem)) return null;
+        var targetBlock = blockItem.getBlock();
         var state = level.getBlockState(pos);
-        if (state.isAir() || state.hasBlockEntity() || state.getBlock() instanceof LiquidBlock || !state.getFluidState().isEmpty()) return null;
+        var existingBlock = state.getBlock();
+        if (state.isAir() || existingBlock instanceof LiquidBlock || !state.getFluidState().isEmpty()) return null;
+        if ((targetBlock.defaultBlockState().hasBlockEntity() || state.hasBlockEntity()) &&
+                (!PartAbility.ROTOR_HOLDER.isApplicable(existingBlock) || !PartAbility.ROTOR_HOLDER.isApplicable(targetBlock))) {
+            return null;
+        }
         if (state.getDestroySpeed(level, pos) < 0) return null;
-        var from = SimplePredicate.toItem(state.getBlock());
+        var from = SimplePredicate.toItem(existingBlock);
         return from == Items.AIR || from == chosen ? null : from;
     }
 

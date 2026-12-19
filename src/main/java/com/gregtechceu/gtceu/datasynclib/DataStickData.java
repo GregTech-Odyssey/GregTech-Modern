@@ -5,7 +5,6 @@ import com.gregtechceu.gtceu.api.item.ItemDataComponentKey;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.annotation.SaveToDataStick;
 
-import com.gto.datasynclib.datastream.codec.NbtValueOps;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -19,7 +18,7 @@ import com.gto.datasynclib.DataSyncCodec;
 import com.gto.datasynclib.FieldDataManager;
 import com.gto.datasynclib.FieldDefinitionStorage;
 import com.gto.datasynclib.FieldDefinitionStorage.AnnotatedField;
-import com.gto.datasynclib.datastream.codec.JavaValueOps;
+import com.gto.datasynclib.datastream.codec.NbtValueOps;
 import com.gto.datasynclib.datastream.codec.ValueCodec;
 import com.gto.datasynclib.util.ReflectUtil;
 import org.apache.commons.lang3.ClassUtils;
@@ -35,7 +34,7 @@ import java.util.Map;
 /** Data-stick configuration storage; field discovery and codec resolution belong to DataSyncLib. */
 public final class DataStickData {
 
-    private static final NbtValueOps OPS =  NbtValueOps.create(GTDataFixer.VERSION);
+    private static final NbtValueOps OPS = NbtValueOps.create(GTDataFixer.VERSION);
     private static final ClassValue<AnnotatedField<SaveToDataStick>[]> FIELDS = new ClassValue<>() {
 
         @Override
@@ -88,7 +87,7 @@ public final class DataStickData {
 
     static Tag writeFields(FieldDataManager manager) {
         var fields = FIELDS.get(manager.holder.getClass());
-        var values =  new HashMap<String, Object>(fields.length);
+        var values = new HashMap<String, Object>(fields.length);
         for (var field : fields) {
             var definition = field.definition();
             var metadata = (Metadata) field.metadata();
