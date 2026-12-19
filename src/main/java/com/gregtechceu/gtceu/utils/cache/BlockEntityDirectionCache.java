@@ -8,10 +8,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import com.suried.gtoutils.level.LoadedChunks;
-
 import appeng.api.stacks.AEKeyType;
 import appeng.api.storage.StorageAccess;
+import com.suried.gtoutils.level.LoadedChunks;
 import org.jetbrains.annotations.Nullable;
 
 public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
