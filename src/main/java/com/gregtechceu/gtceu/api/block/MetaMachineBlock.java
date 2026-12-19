@@ -203,12 +203,10 @@ public class MetaMachineBlock extends AppearanceBlock implements IBlockRendererP
         ItemStack itemStack = super.getCloneItemStack(level, pos, state);
         var machine = getMachine(level, pos);
         if (machine != null) {
-            if (getMachine(level, pos) instanceof IDropSaveMachine dropSaveMachine && dropSaveMachine.savePickClone()) {
-                dropSaveMachine.saveToItem(itemStack.getOrCreateTag());
-            }
-            IDropSave.saveToItem(machine, itemStack.getOrCreateTag(), true, GTDataFixer.VERSION);
+            saveMachineDropTag(machine, itemStack, true);
+        } else if (itemStack.getTag() != null && itemStack.getTag().isEmpty()) {
+            itemStack.setTag(null);
         }
-        if (!itemStack.hasTag()) itemStack.setTag(null);
         return itemStack;
     }
 
@@ -260,14 +258,24 @@ public class MetaMachineBlock extends AppearanceBlock implements IBlockRendererP
                 }
             }
             if (drop != null) {
-                if (machine instanceof IDropSaveMachine dropSaveMachine && dropSaveMachine.saveBreak()) {
-                    dropSaveMachine.saveToItem(drop.getOrCreateTag());
-                }
-                IDropSave.saveToItem(machine, drop.getOrCreateTag(), false, GTDataFixer.VERSION);
-                if (!drop.hasTag()) drop.setTag(null);
+                saveMachineDropTag(machine, drop, false);
             }
         }
         return drops;
+    }
+
+    private static void saveMachineDropTag(MetaMachine machine, ItemStack stack, boolean isClone) {
+        CompoundTag existing = stack.getTag();
+        CompoundTag tag = existing != null ? existing : new CompoundTag();
+        if (machine instanceof IDropSaveMachine dropSaveMachine && (isClone ? dropSaveMachine.savePickClone() : dropSaveMachine.saveBreak())) {
+            dropSaveMachine.saveToItem(tag);
+        }
+        IDropSave.saveToItem(machine, tag, isClone, GTDataFixer.VERSION);
+        if (tag.isEmpty()) {
+            if (existing != null) stack.setTag(null);
+        } else if (existing == null) {
+            stack.setTag(tag);
+        }
     }
 
     @Override
