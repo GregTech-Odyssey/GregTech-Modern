@@ -35,7 +35,6 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,9 +46,9 @@ import java.util.function.Consumer;
 /** Retextures casing quads with the selected storage appearance. */
 public class StorageMachineRenderer extends TieredHullMachineRenderer {
 
-    private static final int LABEL_LIMIT = 512;
-    private static final Long2ObjectLinkedOpenHashMap<String> ITEM_LABELS = new Long2ObjectLinkedOpenHashMap<>(LABEL_LIMIT);
-    private static final Long2ObjectLinkedOpenHashMap<String> FLUID_LABELS = new Long2ObjectLinkedOpenHashMap<>(LABEL_LIMIT);
+    private static final int LABEL_CACHE_SIZE = 1024;
+    private static final AmountLabelCache ITEM_LABELS = new AmountLabelCache();
+    private static final AmountLabelCache FLUID_LABELS = new AmountLabelCache();
     private static final Reference2ObjectOpenHashMap<BakedModel, List<BakedQuad>> ITEM_FACES = new Reference2ObjectOpenHashMap<>();
 
     @OnlyIn(Dist.CLIENT)
@@ -116,13 +115,23 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
         if (creative) return "∞";
         if (empty) return "*";
         var labels = tank ? FLUID_LABELS : ITEM_LABELS;
-        var label = labels.getAndMoveToFirst(amount);
-        if (label == null) {
+        return labels.get(amount, tank);
+    }
+
+    private static final class AmountLabelCache {
+
+        private final long[] amounts = new long[LABEL_CACHE_SIZE];
+        private final String[] labels = new String[LABEL_CACHE_SIZE];
+
+        private String get(long amount, boolean tank) {
+            int index = (int) (amount ^ (amount >>> 32)) & (LABEL_CACHE_SIZE - 1);
+            var label = labels[index];
+            if (label != null && amounts[index] == amount) return label;
             label = FormattingUtil.formatNumberReadable(amount, tank);
-            if (labels.size() == LABEL_LIMIT) labels.removeLast();
-            labels.putAndMoveToFirst(amount, label);
+            amounts[index] = amount;
+            labels[index] = label;
+            return label;
         }
-        return label;
     }
 
     @OnlyIn(Dist.CLIENT)
