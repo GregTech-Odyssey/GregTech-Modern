@@ -53,6 +53,7 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
     private static final AmountLabelCache ITEM_LABELS = new AmountLabelCache();
     private static final AmountLabelCache FLUID_LABELS = new AmountLabelCache();
     private static final Reference2ObjectOpenHashMap<BakedModel, List<BakedQuad>> ITEM_FACES = new Reference2ObjectOpenHashMap<>();
+    private static BakedModel cachedMissingModel;
 
     @OnlyIn(Dist.CLIENT)
     protected static boolean distantItem(BlockEntity entity) {
@@ -65,9 +66,16 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
     protected static boolean renderFlatItem(PoseStack pose, MultiBufferSource buffer, ItemStack stack,
                                             Direction front, float x, float y, float z, float size) {
         if (stack.isEmpty() || stack.getItem() instanceof BlockItem || stack.hasFoil()) return false;
-        var renderer = Minecraft.getInstance().getItemRenderer();
+        var minecraft = Minecraft.getInstance();
+        var renderer = minecraft.getItemRenderer();
         var model = renderer.getItemModelShaper().getItemModel(stack);
         if (model.getClass() != SimpleBakedModel.class || model.isGui3d() || model.getOverrides() != ItemOverrides.EMPTY) return false;
+        // 模型切换后由渲染线程清理，避免在图集准备阶段并发修改缓存。
+        var missing = minecraft.getModelManager().getMissingModel();
+        if (missing != cachedMissingModel) {
+            ITEM_FACES.clear();
+            cachedMissingModel = missing;
+        }
         var faces = ITEM_FACES.computeIfAbsent(model, StorageMachineRenderer::generatedFaces);
         if (faces.isEmpty()) return false;
         pose.pushPose();
@@ -152,7 +160,7 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
                 (front == Direction.UP ? Direction.SOUTH : Direction.NORTH) : null);
         // Keep the overlay just in front of the recessed glass.
         pose.translate(0, 0, 1f / 1024);
-        pose.scale(1f / 64, 1f / 64, 0);
+        pose.scale(1f / 64, 1f / 64, 1f / 64);
         pose.translate(-32, -32, 0);
         if (label != null) {
             // Preserve the original 64 x 28 text box and its scale pivot.
@@ -164,7 +172,7 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
             }
             var font = minecraft.font;
             font.drawInBatch(label, (64 - font.width(label)) / 2, 24 + (28 - font.lineHeight) / 2, 0xffffff, false,
-                    pose.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, 0xf000f0);
+                    pose.last().pose(), buffer, Font.DisplayMode.POLYGON_OFFSET, 0, 0xf000f0);
             if (creative) pose.popPose();
         }
         if (locked || voiding) {
@@ -258,7 +266,6 @@ public class StorageMachineRenderer extends TieredHullMachineRenderer {
     public void onPrepareTextureAtlas(ResourceLocation atlasName, Consumer<ResourceLocation> register) {
         super.onPrepareTextureAtlas(atlasName, register);
         if (atlasName.equals(TextureAtlas.LOCATION_BLOCKS)) {
-            ITEM_FACES.clear();
             if (appearanceQuads != null) appearanceQuads.clear();
         }
     }
