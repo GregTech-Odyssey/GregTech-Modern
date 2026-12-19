@@ -208,6 +208,7 @@ public interface IRecipeHandlerHolder extends IMachineFeature {
     static boolean prioritySearch(GTRecipeType type, IRecipeHandlerHolder holder, BiPredicate<RecipeHandlerUnit, GTRecipeDefinition> canHandle) {
         var recipes = new ArrayList<Pair<RecipeHandlerUnit, GTRecipeDefinition>>();
         for (var list : holder.getInputUnits()) {
+            recipes.clear();
             list.findRecipe(type, (u, r) -> {
                 recipes.add(Pair.of(u, r));
                 return false;

@@ -148,10 +148,18 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
                 machine.setIdleReason(startEnergyShort(heatDiff, fusionReactorMachine.energyContainer.getEnergyStored()));
                 return null;
             }
-            fusionReactorMachine.energyContainer.removeEnergy(heatDiff);
-            fusionReactorMachine.heat += heatDiff;
         }
         return RecipeModifier.perfectOverclocking(machine, unit, recipe);
+    }
+
+    @Override
+    public void beforeWorking(RecipeHandlerUnit unit, GTRecipe recipe) {
+        long startup = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START);
+        if (startup > heat) {
+            heat += energyContainer.removeEnergy(startup - heat);
+            updatePreHeatSubscription();
+        }
+        super.beforeWorking(unit, recipe);
     }
 
     private static Component startEnergyShort(long need, long stored) {
@@ -161,26 +169,25 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     }
 
     @Override
+    public boolean handleTickRecipe(GTRecipe recipe) {
+        long missing = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - heat;
+        if (missing > 0 && energyContainer.getEnergyStored() < missing) {
+            recipeLogic.setWaiting(startEnergyShort(missing, energyContainer.getEnergyStored()));
+            return false;
+        }
+        if (!super.handleTickRecipe(recipe)) return false;
+        if (missing > 0) {
+            heat += energyContainer.removeEnergy(missing);
+            updatePreHeatSubscription();
+        }
+        return true;
+    }
+
+    @Override
     public void onWorking() {
         super.onWorking();
         GTRecipe recipe = recipeLogic.getLastRecipe();
         assert recipe != null;
-        if (recipe.data.containsKey(GTRecipeDataKeys.EU_TO_START)) {
-            long heatDiff = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - this.heat;
-            // if the remaining energy needed is more than stored, do not run
-            if (heatDiff > 0) {
-                recipeLogic.setWaiting(startEnergyShort(heatDiff, this.energyContainer.getEnergyStored()));
-                // if the remaining energy needed is more than stored, do not run
-                if (this.energyContainer.getEnergyStored() < heatDiff) {
-                    return;
-                }
-                // remove the energy needed
-                this.energyContainer.removeEnergy(heatDiff);
-                // increase the stored heat
-                this.heat += heatDiff;
-                this.updatePreHeatSubscription();
-            }
-        }
         if (recipe != colorRecipe) {
             colorRecipe = recipe;
             if (!recipe.fluidOutputs.isEmpty() && recipe.fluidOutputs.outputKey(0) instanceof AEFluidKey fluidKey) {
@@ -204,7 +211,9 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
         // charge the internal energy storage
         var leftStorage = energyContainer.getEnergyCapacity() - energyContainer.getEnergyStored();
         if (leftStorage > 0) {
-            energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage));
+            if (energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage)) > 0 && recipeLogic.isWaiting()) {
+                recipeLogic.updateTickSubscription();
+            }
         }
         updatePreHeatSubscription();
     }
