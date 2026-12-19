@@ -4,8 +4,15 @@ import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IStorageAppearance;
+import com.gregtechceu.gtceu.core.mixins.GuiGraphicsAccessor;
+import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
+import com.gregtechceu.gtceu.utils.FormattingUtil;
+
+import com.lowdragmc.lowdraglib.client.utils.RenderUtils;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.ModelState;
@@ -19,6 +26,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -28,11 +39,70 @@ import java.util.function.Consumer;
 /** Retextures casing quads with the selected storage appearance. */
 public class StorageMachineRenderer extends TieredHullMachineRenderer {
 
+    private static final int LABEL_LIMIT = 512;
+    private static final Long2ObjectLinkedOpenHashMap<String> ITEM_LABELS = new Long2ObjectLinkedOpenHashMap<>(LABEL_LIMIT);
+    private static final Long2ObjectLinkedOpenHashMap<String> FLUID_LABELS = new Long2ObjectLinkedOpenHashMap<>(LABEL_LIMIT);
+
     @OnlyIn(Dist.CLIENT)
     private ConcurrentHashMap<Block, ConcurrentHashMap<BakedQuad, BakedQuad>> appearanceQuads;
 
     public StorageMachineRenderer(int tier, ResourceLocation modelLocation) {
         super(tier, modelLocation);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    protected static String storageLabel(long amount, boolean tank, boolean empty, boolean creative) {
+        if (creative) return "∞";
+        if (empty) return "*";
+        var labels = tank ? FLUID_LABELS : ITEM_LABELS;
+        var label = labels.getAndMoveToFirst(amount);
+        if (label == null) {
+            label = FormattingUtil.formatNumberReadable(amount, tank);
+            if (labels.size() == LABEL_LIMIT) labels.removeLast();
+            labels.putAndMoveToFirst(amount, label);
+        }
+        return label;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    protected static void renderStorageOverlay(PoseStack pose, MultiBufferSource buffer, Direction front,
+                                               @Nullable String label, boolean creative, boolean locked, boolean voiding) {
+        var minecraft = Minecraft.getInstance();
+        pose.pushPose();
+        pose.translate(-front.getStepX() / 16f, -front.getStepY() / 16f, -front.getStepZ() / 16f);
+        RenderUtils.moveToFace(pose, 0, 0, 0, front);
+        RenderUtils.rotateToFace(pose, front, front.getAxis() == Direction.Axis.Y ?
+                (front == Direction.UP ? Direction.SOUTH : Direction.NORTH) : null);
+        // Keep the overlay just in front of the recessed glass.
+        pose.translate(0, 0, 1f / 1024);
+        pose.scale(1f / 64, 1f / 64, 0);
+        pose.translate(-32, -32, 0);
+        if (label != null) {
+            // Preserve the original 64 x 28 text box and its scale pivot.
+            if (creative) {
+                pose.pushPose();
+                pose.translate(32, 38, 0);
+                pose.scale(3, 3, 1);
+                pose.translate(-32, -38, 0);
+            }
+            var font = minecraft.font;
+            font.drawInBatch(label, (64 - font.width(label)) / 2, 24 + (28 - font.lineHeight) / 2, 0xffffff, false,
+                    pose.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, 0xf000f0);
+            if (creative) pose.popPose();
+        }
+        if (locked || voiding) {
+            // Icons must write depth before the translucent fluid batch is drawn.
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            var graphics = GuiGraphicsAccessor.create(minecraft, pose,
+                    MultiBufferSource.immediate(Tesselator.getInstance().getBuilder()));
+            if (locked) WidgetIcons.ACCESS_PRIVATE.draw(graphics, 0, 0, 40, 40, 16, 16);
+            if (voiding) WidgetIcons.VOID_OVERFLOW.draw(graphics, 0, 0, 40, 24, 16, 16);
+            RenderSystem.disableBlend();
+        }
+        pose.popPose();
     }
 
     @Override
