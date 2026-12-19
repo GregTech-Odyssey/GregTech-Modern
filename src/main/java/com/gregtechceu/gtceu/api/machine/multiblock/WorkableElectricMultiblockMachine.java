@@ -63,7 +63,7 @@ public class WorkableElectricMultiblockMachine extends WorkableMultiblockMachine
     @Override
     public boolean useEnergy(long eu, boolean simulate) {
         if (eu < 0) return generateEnergy(-eu, simulate);
-        if (simulate) return energyBuffer >= eu || energyContainer.getEnergyStored() >= eu - energyBuffer;
+        if (simulate) return getEnergyAvailable() >= eu;
         if (energyBuffer < eu) {
             energyBuffer -= energyContainer.changeEnergy(-energyBufferCapacity);
             if (energyBuffer < eu) return false;

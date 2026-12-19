@@ -52,6 +52,12 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
         this.converterSubscription = new ConditionalSubscriptionHandler(this, energyConvertMonitor, 0, this::isSubscriptionActive);
     }
 
+    @Override
+    public void setWorkingEnabled(boolean isWorkingAllowed) {
+        super.setWorkingEnabled(isWorkingAllowed);
+        updateConverterSubscription();
+    }
+
     public void convertEnergyTick() {
         if (isWorkingEnabled()) {
             long canDrain = powerInput.getEnergyStored();
