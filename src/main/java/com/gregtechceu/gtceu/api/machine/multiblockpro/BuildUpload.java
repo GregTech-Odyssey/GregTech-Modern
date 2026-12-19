@@ -2,7 +2,6 @@ package com.gregtechceu.gtceu.api.machine.multiblockpro;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
-import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.CPacketBuildUpload;
 
@@ -108,8 +107,6 @@ public final class BuildUpload {
         var key = player.getUUID();
         UPLOADS.remove(key);
         if (player.isSpectator() || !player.isAlive()) return;
-        var terminal = GTItems.TERMINAL.get();
-        if (!player.getMainHandItem().is(terminal) && !player.getOffhandItem().is(terminal)) return;
         if (cells < 0 || cells > MAX_CELLS || palette.length == 0 || palette.length > MAX_PALETTE + 1 || values.length > MAX_VALUES) return;
         if (!(GTRegistries.MACHINES.get(definitionId) instanceof MultiblockMachineDefinition definition)) return;
         UPLOADS.put(key, new Upload(id, definition, values, palette, cells, player.server.getTickCount()));
