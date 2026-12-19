@@ -83,8 +83,17 @@ public class QuantumChestRenderer extends StorageMachineRenderer {
                     upwardFacingAngle(upwardFacing) + (upwardFacing.getAxis() == Direction.Axis.X ? Mth.PI : 0),
                     frontFacing.getStepX(), frontFacing.getStepY(), frontFacing.getStepZ());
             poseStack.translate(-.5, -.5, -.5);
-            renderChest(poseStack, buffer, frontFacing, machine.getStored(), machine.getStoredAmount(),
-                    tick, machine.getLockedItem(), machine instanceof CreativeChestMachine, machine.isVoiding());
+            var stored = machine.getStored();
+            var locked = machine.getLockedItem();
+            boolean creative = machine instanceof CreativeChestMachine;
+            // Subclasses such as wooden drawers position their contents on an opaque front.
+            if (getClass() == QuantumChestRenderer.class && distantItem(blockEntity) &&
+                    renderFlatItem(poseStack, buffer, stored.isEmpty() ? locked : stored, frontFacing, .5f, .5f, .5f, .6f)) {
+                renderStorageOverlay(poseStack, buffer, frontFacing, storageLabel(machine.getStoredAmount(), false,
+                        stored.isEmpty(), creative), creative, !locked.isEmpty(), machine.isVoiding());
+            } else {
+                renderChest(poseStack, buffer, frontFacing, stored, machine.getStoredAmount(), tick, locked, creative, machine.isVoiding());
+            }
             poseStack.popPose();
         }
         super.render(blockEntity, partialTicks, poseStack, buffer, combinedLight, combinedOverlay);
