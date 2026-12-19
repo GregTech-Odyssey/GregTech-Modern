@@ -3,8 +3,6 @@ package com.gregtechceu.gtceu.integration.jade.provider;
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IWorkable;
-import com.gregtechceu.gtceu.common.machine.multiblock.electric.research.ResearchStationMachine;
-import com.gregtechceu.gtceu.utils.FormattingUtil;
 
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -39,10 +37,6 @@ public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
         data.putInt("Progress", capability.getProgress());
         data.putInt("MaxProgress", capability.getMaxProgress());
         data.putBoolean("WorkingEnabled", capability.isWorkingEnabled());
-        // Check if IWorkable is a research station and add flag to data
-        if (capability instanceof ResearchStationMachine rsm) {
-            data.putBoolean("Research", true);
-        }
     }
 
     @Override
@@ -53,22 +47,6 @@ public class WorkableBlockProvider extends CapabilityBlockProvider<IWorkable> {
         int currentProgress = capData.getInt("Progress");
         int maxProgress = capData.getInt("MaxProgress");
         Component text;
-
-        // show as total computation instead
-        if (capData.getBoolean("Research")) {
-            String current = FormattingUtil.formatNumberReadable(currentProgress);
-            String max = FormattingUtil.formatNumberReadable(maxProgress);
-            text = Component.translatable("gtceu.jade.progress_computation", current, max);
-
-            tooltip.add(
-                    tooltip.getElementHelper().progress(
-                            getProgress(currentProgress, maxProgress),
-                            text,
-                            tooltip.getElementHelper().progressStyle().color(0xFF006D6A).textColor(-1),
-                            Util.make(BoxStyle.DEFAULT, style -> style.borderColor = 0xFF555555),
-                            true));
-            return;
-        }
 
         if (maxProgress < 20) {
             text = Component.translatable("gtceu.jade.progress_tick", currentProgress, maxProgress);

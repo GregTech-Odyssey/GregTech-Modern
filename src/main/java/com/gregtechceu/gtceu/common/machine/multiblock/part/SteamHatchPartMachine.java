@@ -19,7 +19,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @MethodsReturnNonnullByDefault
 public class SteamHatchPartMachine extends FluidHatchPartMachine {
 
-    public static final int INITIAL_TANK_CAPACITY = 64 * FluidType.BUCKET_VOLUME;
+    public static final int INITIAL_TANK_CAPACITY = 128 * FluidType.BUCKET_VOLUME;
     public static final boolean IS_STEEL = ConfigHolder.INSTANCE.machines.steelSteamMultiblocks;
 
     public SteamHatchPartMachine(MetaMachineBlockEntity holder) {
