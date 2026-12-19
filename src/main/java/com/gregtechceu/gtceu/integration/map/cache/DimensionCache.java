@@ -20,11 +20,11 @@ public class DimensionCache {
 
     @Getter
     private final ConcurrentMap<GridPos, GridCache> cache = new ConcurrentHashMap<>();
-    public boolean dirty;
+    public volatile boolean dirty;
 
     public boolean addVein(int gridX, int gridZ, GeneratedVeinMetadata vein) {
         boolean added = cache.computeIfAbsent(new GridPos(gridX, gridZ), k -> new GridCache()).addVein(vein);
-        dirty = added || dirty;
+        if (added) dirty = true;
         return added;
     }
 

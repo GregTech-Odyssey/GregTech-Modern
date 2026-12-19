@@ -9,14 +9,15 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
 import com.gto.fastcollection.map.NestedMap;
+
+import java.util.concurrent.ConcurrentHashMap;
 
 public class XaerosRenderer extends GenericMapRenderer {
 
-    public static final NestedMap<ResourceKey<Level>, String, OreVeinElement> oreElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
-    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.FluidInfo> fluidElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
-    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.OreInfo[]> bedrockOreElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
+    public static final NestedMap<ResourceKey<Level>, String, OreVeinElement> oreElements = NestedMap.create(new ConcurrentHashMap<>(), ConcurrentHashMap::new);
+    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.FluidInfo> fluidElements = NestedMap.create(new ConcurrentHashMap<>(), ConcurrentHashMap::new);
+    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.OreInfo[]> bedrockOreElements = NestedMap.create(new ConcurrentHashMap<>(), ConcurrentHashMap::new);
 
     public XaerosRenderer() {
         super();
