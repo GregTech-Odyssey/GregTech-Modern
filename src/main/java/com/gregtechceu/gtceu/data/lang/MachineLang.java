@@ -664,9 +664,6 @@ public class MachineLang {
         provider.add("gtceu.machine.laser_hatch.target.tooltip", "§7Receiving power from distance");
         provider.add("gtceu.machine.laser_hatch.both.tooltip", "§cLaser Cables must be in a straight line!§7");
 
-        provider.add("gtceu.machine.retired_research.tooltip", "This machine has been retired.");
-        provider.add("gtceu.multiblock.research_station.description", "This machine has been retired.");
-
         multiLang(provider, "gtceu.machine.network_switch.tooltip",
                 "Ethernet Hub",
                 "Used to route and distribute §fComputation§7.",
