@@ -479,7 +479,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
                     highlightCells = new LongArrayList();
                     var source = preview.layout();
                     boolean flip = isFlip();
-                    var targets = ReplaceScan.scan(modes.getController(), source, preview.items(), flip, kept).cells();
+                    var targets = ReplaceScan.scanAligned(modes.getController(), source, preview.items(), flip, kept).cells();
                     for (int n = 0; n < targets.size(); n++) highlightCells.add(source.previewPos(targets.getInt(n), flip).asLong());
                 }
                 scene.setHighlight(highlightCells, REPLACE_COLOR);
@@ -660,8 +660,12 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             var listed = config.listLayout();
             var model = listed == null ? null : StructureBuildFlow.chosen(page.definition, page.values, page.excluded);
             var preview = pipeline.build(page.definition, layout, listed, model);
-            this.preview = preview;
             boolean flip = isFlip();
+            if (isReplacing()) {
+                var aligned = ReplaceScan.align(modes.getController(), layout, preview.items(), flip);
+                if (aligned != preview.items()) preview = new StructurePlans.Preview(layout, aligned, preview.controller(), preview.parts());
+            }
+            this.preview = preview;
             if (cellsLayout != layout || cellsFlip != flip) {
                 cellsLayout = layout;
                 cellsFlip = flip;
