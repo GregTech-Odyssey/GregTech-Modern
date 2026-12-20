@@ -69,11 +69,8 @@ public class OreGenerator {
             if (entry == null) continue;
 
             ResourceLocation id = GTRegistries.ORE_VEINS.getKey(entry);
-            BlockPos origin = computeVeinOrigin(level, chunkGenerator, chunkPos, random, veinCenter, entry).orElse(null);
-            if (origin == null) {
-                logUnknownVeinOrigin(id, veinCenter);
-                origin = veinCenter;
-            }
+            BlockPos origin = computeVeinOrigin(level, chunkGenerator, chunkPos, random, veinCenter, entry)
+                    .orElseThrow(() -> new IllegalStateException("Cannot determine y coordinate for vein " + id + " at " + veinCenter));
 
             GeneratedVeinMetadata data = new GeneratedVeinMetadata(id, chunkPos, origin, entry);
             logVeinGeneration(data);
@@ -179,12 +176,6 @@ public class OreGenerator {
     private static void logEmptyVein(VeinConfiguration config) {
         if (ConfigHolder.INSTANCE.dev.debugWorldgen) {
             GTCEu.LOGGER.debug("No blocks generated for vein {} at {}", config.data.id(), config.data.center());
-        }
-    }
-
-    private static void logUnknownVeinOrigin(ResourceLocation id, BlockPos veinCenter) {
-        if (ConfigHolder.INSTANCE.dev.debugWorldgen) {
-            GTCEu.LOGGER.debug("Cannot determine y coordinate for {} vein at {}", id, veinCenter);
         }
     }
 }

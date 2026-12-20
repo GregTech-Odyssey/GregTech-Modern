@@ -11,7 +11,7 @@ import com.lowdragmc.lowdraglib.networking.forge.LDLNetworkingImpl;
 
 public class GTNetwork {
 
-    public static final INetworking NETWORK = LDLNetworkingImpl.createNetworking(GTCEu.id("network"), "0.0.2");
+    public static final INetworking NETWORK = LDLNetworkingImpl.createNetworking(GTCEu.id("network"), "0.0.1");
 
     public static void init() {
         NETWORK.registerC2S(CPacketKeysPressed.class);

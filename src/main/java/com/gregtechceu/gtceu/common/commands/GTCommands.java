@@ -111,7 +111,7 @@ public class GTCommands {
         ServerLevel level = context.getSource().getLevel();
 
         GeneratedVeinMetadata metadata = new GeneratedVeinMetadata(id, chunkPos, sourcePos, vein);
-        RandomSource random = new XoroshiroRandomSource(level.getSeed() ^ chunkPos.toLong());
+        RandomSource random = new XoroshiroRandomSource(level.random.nextLong());
 
         OrePlacer placer = new OrePlacer();
         OreGenerator generator = placer.getOreGenCache().getOreGenerator();
