@@ -72,7 +72,7 @@ public final class TeamProspectingService {
         clear();
         if (!resolver.isEnabled()) return;
         activeServer = server;
-        startSharing(server);
+        if (server.isPublished()) startSharing(server);
     }
 
     private static void startSharing(MinecraftServer server) {
@@ -87,6 +87,7 @@ public final class TeamProspectingService {
     public static void onServerTick(MinecraftServer server) {
         if (activeServer != server) return;
         if (coordinator == null) {
+            if (!server.isPublished()) return;
             startSharing(server);
             // 开放局域网时房主已经登录，客户端不会再次发送缓存就绪信号。
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
