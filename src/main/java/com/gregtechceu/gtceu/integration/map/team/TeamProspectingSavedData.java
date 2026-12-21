@@ -304,7 +304,8 @@ public final class TeamProspectingSavedData extends SavedData {
             CompoundTag tag = list.getCompound(i);
             String defStr = tag.getString(KEY_DEF);
             ResourceLocation defId = defStr.isEmpty() ? null : ResourceLocation.tryParse(defStr);
-            if (defId == null || !tag.contains(KEY_CHUNK, Tag.TAG_LONG)) {
+            if (defId == null || !tag.contains(KEY_CHUNK, Tag.TAG_LONG) ||
+                    !tag.contains(KEY_YIELD, Tag.TAG_INT) || !tag.contains(KEY_LEFT, Tag.TAG_INT)) {
                 GTCEu.LOGGER.warn("Skipping malformed team {} record for team {} in {} (def='{}')",
                         kind, teamId, dimId, defStr);
                 continue;

@@ -440,8 +440,15 @@ public final class TeamProspectingCoordinator {
         }
         var batch = new ObjectArrayList<TeamProspectingBatchCodec.BedrockWireEntry>(
                 Math.min(chunks.length - session.entryIndex, maxEntriesPerPacket));
+        PendingDimension pending = session.pendingUpdates == null ? null : session.pendingUpdates.dimensions.get(dimId);
+        var updates = pending == null ? null :
+                (type == TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID ? pending.fluids : pending.bedrockOres);
         int batchBytes = headerBytes;
         while (session.entryIndex < chunks.length && batch.size() < maxEntriesPerPacket) {
+            if (updates != null && updates.containsKey(chunks[session.entryIndex])) {
+                session.entryIndex++;
+                continue;
+            }
             var wire = toBedrockWireEntry(type, chunks[session.entryIndex], records[session.entryIndex]);
             if (wire == null) {
                 session.entryIndex++;
@@ -719,16 +726,13 @@ public final class TeamProspectingCoordinator {
                     ensurePending().getOrCreateDim(dimId).ores.add(oe.getKey());
                 }
 
+                // 旧快照可能晚于本人扫描包到达，基岩数值也要给发现者补发最新值。
                 for (var fe : Long2ObjectMaps.fastIterable(dim.fluids)) {
-                    BedrockUpdate u = fe.getValue();
-                    if (recipientId.equals(u.discoverer)) continue;
-                    ensurePending().getOrCreateDim(dimId).fluids.put(fe.getLongKey(), u.record);
+                    ensurePending().getOrCreateDim(dimId).fluids.put(fe.getLongKey(), fe.getValue().record);
                 }
 
                 for (var be : Long2ObjectMaps.fastIterable(dim.bedrockOres)) {
-                    BedrockUpdate u = be.getValue();
-                    if (recipientId.equals(u.discoverer)) continue;
-                    ensurePending().getOrCreateDim(dimId).bedrockOres.put(be.getLongKey(), u.record);
+                    ensurePending().getOrCreateDim(dimId).bedrockOres.put(be.getLongKey(), be.getValue().record);
                 }
             }
         }

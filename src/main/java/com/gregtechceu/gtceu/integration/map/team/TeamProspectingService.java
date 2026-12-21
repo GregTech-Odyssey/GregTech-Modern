@@ -33,6 +33,8 @@ public final class TeamProspectingService {
     @Nullable
     private static MinecraftServer activeServer;
     @Nullable
+    private static UUID readyHost;
+    @Nullable
     private static TeamProspectingCoordinator coordinator;
 
     private static final TeamProspectingCoordinator.DefinitionIdLookup REGISTRY_IDS = new TeamProspectingCoordinator.DefinitionIdLookup() {
@@ -70,6 +72,10 @@ public final class TeamProspectingService {
         clear();
         if (!resolver.isEnabled()) return;
         activeServer = server;
+        if (server.isPublished()) startSharing(server);
+    }
+
+    private static void startSharing(MinecraftServer server) {
         TeamProspectingSavedData savedData = TeamProspectingSavedData.get(server);
         coordinator = new TeamProspectingCoordinator(
                 savedData,
@@ -79,21 +85,35 @@ public final class TeamProspectingService {
     }
 
     public static void onServerTick(MinecraftServer server) {
-        TeamProspectingCoordinator active = coordinator;
-        if (active == null || activeServer != server) return;
-        active.tick();
+        if (activeServer != server) return;
+        if (coordinator == null) {
+            if (!server.isPublished()) return;
+            startSharing(server);
+            // 开放局域网时房主已经登录，客户端不会再次发送缓存就绪信号。
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                UUID id = player.getUUID();
+                coordinator.onTeamLogin(id, resolver.getPartyTeamId(server, id));
+                if (id.equals(readyHost)) coordinator.onClientCacheReady(id);
+            }
+            readyHost = null;
+        }
+        coordinator.tick();
     }
 
     public static void onPlayerLoggedOut(ServerPlayer player) {
+        if (player.getUUID().equals(readyHost)) readyHost = null;
         TeamProspectingCoordinator active = coordinator;
         if (active == null) return;
         active.onPlayerLoggedOut(player.getUUID());
     }
 
     public static void onClientCacheReady(ServerPlayer player) {
-        TeamProspectingCoordinator active = coordinator;
-        if (active == null || player instanceof FakePlayer) return;
-        active.onClientCacheReady(player.getUUID());
+        if (activeServer == null || player instanceof FakePlayer) return;
+        if (coordinator == null) {
+            readyHost = player.getUUID();
+            return;
+        }
+        coordinator.onClientCacheReady(player.getUUID());
     }
 
     static void onTeamLogin(ServerPlayer player, @Nullable UUID partyTeamId) {
@@ -152,6 +172,7 @@ public final class TeamProspectingService {
             coordinator = null;
         }
         activeServer = null;
+        readyHost = null;
     }
 
     private static void sendToPlayer(MinecraftServer server, UUID recipientId, SPacketTeamProspectBatch packet) {
