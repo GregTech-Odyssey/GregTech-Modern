@@ -9,6 +9,7 @@ import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
 import com.gto.fastcollection.fastutil.OpenCacheHashSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.Nullable;
 
@@ -72,6 +73,7 @@ public final class TeamProspectingCoordinator {
     private final OpenCacheHashSet<ResourceLocation> loggedUnknownBedrockOres = new OpenCacheHashSet<>();
 
     private int replayCursor;
+    private int remainingChecks;
 
     public TeamProspectingCoordinator(TeamProspectingSavedData savedData, TeamQuery teamQuery,
                                       DefinitionIdLookup idLookup, PacketSink packetSink) {
@@ -82,6 +84,9 @@ public final class TeamProspectingCoordinator {
     public TeamProspectingCoordinator(TeamProspectingSavedData savedData, TeamQuery teamQuery,
                                       DefinitionIdLookup idLookup, PacketSink packetSink,
                                       int maxBytesPerPacket, int maxTotalBytesPerTick, int maxEntriesPerPacket) {
+        if (maxBytesPerPacket <= 0 || maxTotalBytesPerTick <= 0 || maxEntriesPerPacket <= 0) {
+            throw new IllegalArgumentException("Team prospecting budgets must be positive");
+        }
         this.savedData = savedData;
         this.teamQuery = teamQuery;
         this.idLookup = idLookup;
@@ -268,6 +273,7 @@ public final class TeamProspectingCoordinator {
                     var wire = toOreWireEntry(oreEntry.getKey());
                     if (wire == null) continue;
                     int entryBytes = TeamProspectingBatchCodec.oreEntrySize(wire);
+                    if (oversized(headerBytes, entryBytes, maxBytesPerPacket)) continue;
                     if (!batch.isEmpty() && (batch.size() >= maxEntriesPerPacket || batchBytes + entryBytes > maxBytesPerPacket)) {
                         packets.add(SPacketTeamProspectBatch.ofOreVeins(dimId, batch));
                         batch = new ObjectArrayList<>(initialCap);
@@ -305,6 +311,7 @@ public final class TeamProspectingCoordinator {
             var wire = toBedrockWireEntry(type, entry.getLongKey(), update.record);
             if (wire == null) continue;
             int entryBytes = TeamProspectingBatchCodec.bedrockEntrySize(wire);
+            if (oversized(headerBytes, entryBytes, maxBytesPerPacket)) continue;
             if (!batch.isEmpty() && (batch.size() >= maxEntriesPerPacket || batchBytes + entryBytes > maxBytesPerPacket)) {
                 packets.add(createBedrockPacket(type, dimId, batch));
                 batch = new ObjectArrayList<>(initialCap);
@@ -318,14 +325,21 @@ public final class TeamProspectingCoordinator {
         }
     }
 
+    private static boolean oversized(int header, int entry, int limit) {
+        if (header + entry <= limit) return false;
+        GTCEu.LOGGER.warn("Skipping team prospecting entry: {} bytes including header exceeds {} byte limit", header + entry, limit);
+        return true;
+    }
+
     private void stepReplaySessions() {
+        remainingChecks = DEFAULT_MAX_ENTRIES_PER_PACKET;
         int remainingBytes = maxTotalBytesPerTick;
         int count = sessionOrder.size();
         if (count == 0) return;
         if (replayCursor >= count) replayCursor = 0;
 
         int visited = 0;
-        while (visited < sessionOrder.size() && remainingBytes > 0) {
+        while (visited < sessionOrder.size() && remainingBytes > 0 && remainingChecks > 0) {
             if (visited > 0 && remainingBytes < MIN_REMAINING_TICK_BYTES) break;
             if (replayCursor >= sessionOrder.size()) replayCursor = 0;
             UUID playerId = sessionOrder.get(replayCursor);
@@ -348,6 +362,10 @@ public final class TeamProspectingCoordinator {
 
             int packetBudget = Math.min(maxBytesPerPacket, remainingBytes);
             int sentBytes = stepSingleSession(session, packetBudget);
+            if (session.deferred) {
+                session.deferred = false;
+                break;
+            }
             if (sentBytes > 0) {
                 remainingBytes -= sentBytes;
             }
@@ -369,10 +387,11 @@ public final class TeamProspectingCoordinator {
     }
 
     private int stepSingleSession(ReplaySession session, int byteBudget) {
-        while (true) {
+        while (remainingChecks > 0) {
             if (session.dimIndex >= session.snapshots.size()) {
-                if (session.pendingUpdates != null && !session.pendingUpdates.isEmpty()) {
-                    session.snapshots = session.pendingUpdates.drainToSnapshots();
+                if (session.pendingUpdates != null) {
+                    session.snapshots = session.pendingUpdates.snapshot();
+                    session.pendingUpdates = null;
                     session.dimIndex = 0;
                     session.phase = TeamProspectingBatchCodec.TYPE_ORE_VEIN;
                     session.entryIndex = 0;
@@ -386,28 +405,39 @@ public final class TeamProspectingCoordinator {
             int headerBytes = TeamProspectingBatchCodec.headerSize(dim.dimId());
 
             if (session.phase == TeamProspectingBatchCodec.TYPE_ORE_VEIN) {
-                OreVeinRecord[] ores = dim.oreVeins();
-                if (session.entryIndex >= ores.length) {
+                var ores = dim.records().oreOrder;
+                if (session.entryIndex >= dim.oreCount()) {
                     session.phase = TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID;
                     session.entryIndex = 0;
                     continue;
                 }
                 var batch = new ObjectArrayList<TeamProspectingBatchCodec.OreWireEntry>(
-                        Math.min(ores.length - session.entryIndex, maxEntriesPerPacket));
+                        Math.min(dim.oreCount() - session.entryIndex, maxEntriesPerPacket));
                 int batchBytes = headerBytes;
-                while (session.entryIndex < ores.length && batch.size() < maxEntriesPerPacket) {
-                    var wire = toOreWireEntry(ores[session.entryIndex]);
+                while (session.entryIndex < dim.oreCount() && batch.size() < maxEntriesPerPacket && remainingChecks > 0) {
+                    remainingChecks--;
+                    var wire = toOreWireEntry(ores.get(session.entryIndex));
                     if (wire == null) {
                         session.entryIndex++;
                         continue;
                     }
                     int entryBytes = TeamProspectingBatchCodec.oreEntrySize(wire);
-                    if (!batch.isEmpty() && batchBytes + entryBytes > byteBudget) break;
+                    if (oversized(headerBytes, entryBytes, Math.min(maxBytesPerPacket, maxTotalBytesPerTick))) {
+                        session.entryIndex++;
+                        continue;
+                    }
+                    if (batchBytes + entryBytes > byteBudget) {
+                        if (batch.isEmpty()) {
+                            session.deferred = true;
+                            return 0;
+                        }
+                        break;
+                    }
                     batch.add(wire);
                     batchBytes += entryBytes;
                     session.entryIndex++;
                 }
-                if (session.entryIndex >= ores.length) {
+                if (session.entryIndex >= dim.oreCount()) {
                     session.phase = TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID;
                     session.entryIndex = 0;
                 }
@@ -420,54 +450,67 @@ public final class TeamProspectingCoordinator {
 
             if (session.phase == TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID) {
                 int sent = stepBedrockPhase(session, dim.dimId(), TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID,
-                        dim.fluidChunks(), dim.fluidRecords(), TeamProspectingBatchCodec.TYPE_BEDROCK_ORE, headerBytes, byteBudget);
-                if (sent > 0) return sent;
+                        dim.records().fluidChunks, dim.fluidCount(), dim.records().bedrockFluids, TeamProspectingBatchCodec.TYPE_BEDROCK_ORE, headerBytes, byteBudget);
+                if (sent >= 0) return sent;
                 continue;
             }
 
             int sent = stepBedrockPhase(session, dim.dimId(), TeamProspectingBatchCodec.TYPE_BEDROCK_ORE,
-                    dim.bedrockOreChunks(), dim.bedrockOreRecords(), (byte) -1, headerBytes, byteBudget);
-            if (sent > 0) return sent;
+                    dim.records().oreChunks, dim.bedrockOreCount(), dim.records().bedrockOres, (byte) -1, headerBytes, byteBudget);
+            if (sent >= 0) return sent;
         }
+        return 0;
     }
 
     private int stepBedrockPhase(ReplaySession session, ResourceLocation dimId, byte type,
-                                 long[] chunks, BedrockRecord[] records, byte nextPhase,
+                                 LongArrayList chunks, int count, Long2ObjectOpenHashMap<BedrockRecord> records, byte nextPhase,
                                  int headerBytes, int byteBudget) {
-        if (session.entryIndex >= chunks.length) {
+        if (session.entryIndex >= count) {
             advanceAfterPhase(session, nextPhase);
-            return 0;
+            return -1;
         }
         var batch = new ObjectArrayList<TeamProspectingBatchCodec.BedrockWireEntry>(
-                Math.min(chunks.length - session.entryIndex, maxEntriesPerPacket));
-        PendingDimension pending = session.pendingUpdates == null ? null : session.pendingUpdates.dimensions.get(dimId);
+                Math.min(count - session.entryIndex, maxEntriesPerPacket));
+        var pending = session.pendingUpdates == null ? null : session.pendingUpdates.dimensions.get(dimId);
         var updates = pending == null ? null :
-                (type == TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID ? pending.fluids : pending.bedrockOres);
+                (type == TeamProspectingBatchCodec.TYPE_BEDROCK_FLUID ? pending.bedrockFluids : pending.bedrockOres);
         int batchBytes = headerBytes;
-        while (session.entryIndex < chunks.length && batch.size() < maxEntriesPerPacket) {
-            if (updates != null && updates.containsKey(chunks[session.entryIndex])) {
+        while (session.entryIndex < count && batch.size() < maxEntriesPerPacket && remainingChecks > 0) {
+            remainingChecks--;
+            long chunk = chunks.getLong(session.entryIndex);
+            if (updates != null && updates.containsKey(chunk)) {
                 session.entryIndex++;
                 continue;
             }
-            var wire = toBedrockWireEntry(type, chunks[session.entryIndex], records[session.entryIndex]);
+            var wire = toBedrockWireEntry(type, chunk, records.get(chunk));
             if (wire == null) {
                 session.entryIndex++;
                 continue;
             }
             int entryBytes = TeamProspectingBatchCodec.bedrockEntrySize(wire);
-            if (!batch.isEmpty() && batchBytes + entryBytes > byteBudget) break;
+            if (oversized(headerBytes, entryBytes, Math.min(maxBytesPerPacket, maxTotalBytesPerTick))) {
+                session.entryIndex++;
+                continue;
+            }
+            if (batchBytes + entryBytes > byteBudget) {
+                if (batch.isEmpty()) {
+                    session.deferred = true;
+                    return 0;
+                }
+                break;
+            }
             batch.add(wire);
             batchBytes += entryBytes;
             session.entryIndex++;
         }
-        if (session.entryIndex >= chunks.length) {
+        if (session.entryIndex >= count) {
             advanceAfterPhase(session, nextPhase);
         }
         if (!batch.isEmpty()) {
             emitReplayPacket(session, createBedrockPacket(type, dimId, batch), batchBytes, batch.size());
             return batchBytes;
         }
-        return 0;
+        return -1;
     }
 
     private static void advanceAfterPhase(ReplaySession session, byte nextPhase) {
@@ -491,7 +534,7 @@ public final class TeamProspectingCoordinator {
     private void startOrRestartReplay(UUID playerId, @Nullable UUID partyTeamId) {
         cancelSession(playerId);
         if (partyTeamId == null || !savedData.hasTeamRecords(partyTeamId)) return;
-        var snapshots = savedData.snapshotTeam(partyTeamId);
+        var snapshots = savedData.getTeamRecords(partyTeamId).snapshot();
         if (snapshots.isEmpty()) return;
         activeSessions.put(playerId, new ReplaySession(playerId, partyTeamId, snapshots));
         sessionOrder.add(playerId);
@@ -554,7 +597,7 @@ public final class TeamProspectingCoordinator {
                 return null;
             }
         }
-        return new TeamProspectingBatchCodec.BedrockWireEntry(chunkPos, defId, record.yield(), record.left());
+        return new TeamProspectingBatchCodec.BedrockWireEntry(chunkPos, defId, record.yield(), record.left(), record.observedAt());
     }
 
     private static SPacketTeamProspectBatch createBedrockPacket(byte type, ResourceLocation dimId,
@@ -615,80 +658,6 @@ public final class TeamProspectingCoordinator {
         final Long2ObjectOpenHashMap<BedrockUpdate> bedrockOres = new Long2ObjectOpenHashMap<>();
     }
 
-    private static final class PendingUpdates {
-
-        final O2OOpenCacheHashMap<ResourceLocation, PendingDimension> dimensions = new O2OOpenCacheHashMap<>();
-
-        boolean isEmpty() {
-            return dimensions.isEmpty();
-        }
-
-        PendingDimension getOrCreateDim(ResourceLocation dimId) {
-            PendingDimension dim = dimensions.get(dimId);
-            if (dim == null) {
-                dim = new PendingDimension();
-                dimensions.put(dimId, dim);
-            }
-            return dim;
-        }
-
-        ObjectArrayList<TeamProspectingSavedData.DimensionSnapshot> drainToSnapshots() {
-            var result = new ObjectArrayList<TeamProspectingSavedData.DimensionSnapshot>(dimensions.size());
-            var it = dimensions.object2ObjectEntrySet().fastIterator();
-            while (it.hasNext()) {
-                var entry = it.next();
-                PendingDimension dim = entry.getValue();
-                OreVeinRecord[] ores = dim.ores.isEmpty() ? EMPTY_ORES : dim.ores.toArray(new OreVeinRecord[0]);
-
-                long[] fluidChunks;
-                BedrockRecord[] fluidRecords;
-                int fluidCount = dim.fluids.size();
-                if (fluidCount == 0) {
-                    fluidChunks = EMPTY_LONGS;
-                    fluidRecords = EMPTY_BEDROCK;
-                } else {
-                    fluidChunks = new long[fluidCount];
-                    fluidRecords = new BedrockRecord[fluidCount];
-                    int i = 0;
-                    for (var fe : Long2ObjectMaps.fastIterable(dim.fluids)) {
-                        fluidChunks[i] = fe.getLongKey();
-                        fluidRecords[i] = fe.getValue();
-                        i++;
-                    }
-                }
-
-                long[] bedrockOreChunks;
-                BedrockRecord[] bedrockOreRecords;
-                int bedrockOreCount = dim.bedrockOres.size();
-                if (bedrockOreCount == 0) {
-                    bedrockOreChunks = EMPTY_LONGS;
-                    bedrockOreRecords = EMPTY_BEDROCK;
-                } else {
-                    bedrockOreChunks = new long[bedrockOreCount];
-                    bedrockOreRecords = new BedrockRecord[bedrockOreCount];
-                    int i = 0;
-                    for (var be : Long2ObjectMaps.fastIterable(dim.bedrockOres)) {
-                        bedrockOreChunks[i] = be.getLongKey();
-                        bedrockOreRecords[i] = be.getValue();
-                        i++;
-                    }
-                }
-
-                result.add(new TeamProspectingSavedData.DimensionSnapshot(
-                        entry.getKey(), ores, fluidChunks, fluidRecords, bedrockOreChunks, bedrockOreRecords));
-            }
-            dimensions.clear();
-            return result;
-        }
-    }
-
-    private static final class PendingDimension {
-
-        final OpenCacheHashSet<OreVeinRecord> ores = new OpenCacheHashSet<>();
-        final Long2ObjectOpenHashMap<BedrockRecord> fluids = new Long2ObjectOpenHashMap<>();
-        final Long2ObjectOpenHashMap<BedrockRecord> bedrockOres = new Long2ObjectOpenHashMap<>();
-    }
-
     private static final class ReplaySession {
 
         final UUID playerId;
@@ -699,7 +668,8 @@ public final class TeamProspectingCoordinator {
         byte phase = TeamProspectingBatchCodec.TYPE_ORE_VEIN;
         int entryIndex;
         @Nullable
-        PendingUpdates pendingUpdates;
+        TeamProspectingSavedData.TeamRecords pendingUpdates;
+        boolean deferred;
         boolean finished;
         int packetsSent;
         long totalBytes;
@@ -723,29 +693,25 @@ public final class TeamProspectingCoordinator {
                 while (oreIt.hasNext()) {
                     var oe = oreIt.next();
                     if (recipientId.equals(oe.getValue())) continue;
-                    ensurePending().getOrCreateDim(dimId).ores.add(oe.getKey());
+                    pendingDimension(dimId).oreOrder.add(oe.getKey());
                 }
 
                 // 旧快照可能晚于本人扫描包到达，基岩数值也要给发现者补发最新值。
                 for (var fe : Long2ObjectMaps.fastIterable(dim.fluids)) {
-                    ensurePending().getOrCreateDim(dimId).fluids.put(fe.getLongKey(), fe.getValue().record);
+                    var target = pendingDimension(dimId);
+                    if (target.bedrockFluids.put(fe.getLongKey(), fe.getValue().record) == null) target.fluidChunks.add(fe.getLongKey());
                 }
 
                 for (var be : Long2ObjectMaps.fastIterable(dim.bedrockOres)) {
-                    ensurePending().getOrCreateDim(dimId).bedrockOres.put(be.getLongKey(), be.getValue().record);
+                    var target = pendingDimension(dimId);
+                    if (target.bedrockOres.put(be.getLongKey(), be.getValue().record) == null) target.oreChunks.add(be.getLongKey());
                 }
             }
         }
 
-        private PendingUpdates ensurePending() {
-            if (pendingUpdates == null) {
-                pendingUpdates = new PendingUpdates();
-            }
-            return pendingUpdates;
+        private TeamProspectingSavedData.DimensionRecords pendingDimension(ResourceLocation dimId) {
+            if (pendingUpdates == null) pendingUpdates = new TeamProspectingSavedData.TeamRecords();
+            return pendingUpdates.dimensions.computeIfAbsent(dimId, id -> new TeamProspectingSavedData.DimensionRecords());
         }
     }
-
-    private static final OreVeinRecord[] EMPTY_ORES = new OreVeinRecord[0];
-    private static final long[] EMPTY_LONGS = new long[0];
-    private static final BedrockRecord[] EMPTY_BEDROCK = new BedrockRecord[0];
 }

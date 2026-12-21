@@ -23,7 +23,7 @@ public final class TeamProspectingBatchCodec {
 
     public record OreWireEntry(int defId, long originChunk, long center, @Nullable ResourceLocation customId) {}
 
-    public record BedrockWireEntry(long chunkPos, int defId, int yield, int left) {}
+    public record BedrockWireEntry(long chunkPos, int defId, int yield, int left, long observedAt) {}
 
     public static void writeZigZagVarInt(FriendlyByteBuf buf, int value) {
         buf.writeVarInt((value << 1) ^ (value >> 31));
@@ -76,7 +76,7 @@ public final class TeamProspectingBatchCodec {
     }
 
     public static int bedrockEntrySize(BedrockWireEntry entry) {
-        return zigZagVarIntSize(ChunkPos.getX(entry.chunkPos())) + zigZagVarIntSize(ChunkPos.getZ(entry.chunkPos())) + varIntSize(entry.defId()) + varIntSize(entry.yield()) + varIntSize(entry.left());
+        return zigZagVarIntSize(ChunkPos.getX(entry.chunkPos())) + zigZagVarIntSize(ChunkPos.getZ(entry.chunkPos())) + varIntSize(entry.defId()) + varIntSize(entry.yield()) + varIntSize(entry.left()) + Long.BYTES;
     }
 
     public static void writeOreEntry(FriendlyByteBuf buf, OreWireEntry entry) {
@@ -114,6 +114,7 @@ public final class TeamProspectingBatchCodec {
         buf.writeVarInt(entry.defId());
         buf.writeVarInt(entry.yield());
         buf.writeVarInt(entry.left());
+        buf.writeLong(entry.observedAt());
     }
 
     public static BedrockWireEntry readBedrockEntry(FriendlyByteBuf buf) {
@@ -122,6 +123,6 @@ public final class TeamProspectingBatchCodec {
         int defId = buf.readVarInt();
         int yield = buf.readVarInt();
         int left = buf.readVarInt();
-        return new BedrockWireEntry(ChunkPos.asLong(chunkX, chunkZ), defId, yield, left);
+        return new BedrockWireEntry(ChunkPos.asLong(chunkX, chunkZ), defId, yield, left, buf.readLong());
     }
 }

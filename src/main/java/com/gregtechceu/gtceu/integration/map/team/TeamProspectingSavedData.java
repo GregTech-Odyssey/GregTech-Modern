@@ -13,6 +13,7 @@ import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
 import com.gto.fastcollection.fastutil.OpenCacheHashSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -42,6 +43,7 @@ public final class TeamProspectingSavedData extends SavedData {
     private static final String KEY_DEF = "def";
     private static final String KEY_YIELD = "yield";
     private static final String KEY_LEFT = "left";
+    private static final String KEY_OBSERVED_AT = "observedAt";
 
     private final O2OOpenCacheHashMap<UUID, TeamRecords> teams = new O2OOpenCacheHashMap<>();
 
@@ -57,6 +59,7 @@ public final class TeamProspectingSavedData extends SavedData {
     public boolean recordOreVein(UUID teamId, ResourceLocation dimId, OreVeinRecord record) {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
         if (!dim.oreVeins.add(record)) return false;
+        dim.oreOrder.add(record);
         setDirty();
         return true;
     }
@@ -65,6 +68,7 @@ public final class TeamProspectingSavedData extends SavedData {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
         BedrockRecord prev = dim.bedrockFluids.get(chunkPos);
         if (record.equals(prev)) return false;
+        if (prev == null) dim.fluidChunks.add(chunkPos);
         dim.bedrockFluids.put(chunkPos, record);
         setDirty();
         return true;
@@ -74,6 +78,7 @@ public final class TeamProspectingSavedData extends SavedData {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
         BedrockRecord prev = dim.bedrockOres.get(chunkPos);
         if (record.equals(prev)) return false;
+        if (prev == null) dim.oreChunks.add(chunkPos);
         dim.bedrockOres.put(chunkPos, record);
         setDirty();
         return true;
@@ -93,62 +98,6 @@ public final class TeamProspectingSavedData extends SavedData {
     public boolean hasTeamRecords(UUID teamId) {
         TeamRecords records = teams.get(teamId);
         return records != null && !records.isEmpty();
-    }
-
-    /**
-     * 为补发会话生成不可变维度快照，避免补发跨多 tick 时与实时写入冲突。
-     */
-    public ObjectArrayList<DimensionSnapshot> snapshotTeam(UUID teamId) {
-        TeamRecords teamRecords = teams.get(teamId);
-        if (teamRecords == null || teamRecords.dimensions.isEmpty()) {
-            return new ObjectArrayList<>(0);
-        }
-        var result = new ObjectArrayList<DimensionSnapshot>(teamRecords.dimensions.size());
-        var it = teamRecords.dimensions.object2ObjectEntrySet().fastIterator();
-        while (it.hasNext()) {
-            var entry = it.next();
-            ResourceLocation dimId = entry.getKey();
-            DimensionRecords dim = entry.getValue();
-            if (dim.isEmpty()) continue;
-
-            OreVeinRecord[] ores = dim.oreVeins.isEmpty() ? EMPTY_ORES : dim.oreVeins.toArray(new OreVeinRecord[0]);
-            long[] fluidChunks;
-            BedrockRecord[] fluidRecords;
-            int fluidCount = dim.bedrockFluids.size();
-            if (fluidCount == 0) {
-                fluidChunks = EMPTY_LONGS;
-                fluidRecords = EMPTY_BEDROCK;
-            } else {
-                fluidChunks = new long[fluidCount];
-                fluidRecords = new BedrockRecord[fluidCount];
-                int i = 0;
-                for (var fe : Long2ObjectMaps.fastIterable(dim.bedrockFluids)) {
-                    fluidChunks[i] = fe.getLongKey();
-                    fluidRecords[i] = fe.getValue();
-                    i++;
-                }
-            }
-
-            long[] bedrockOreChunks;
-            BedrockRecord[] bedrockOreRecords;
-            int bedrockOreCount = dim.bedrockOres.size();
-            if (bedrockOreCount == 0) {
-                bedrockOreChunks = EMPTY_LONGS;
-                bedrockOreRecords = EMPTY_BEDROCK;
-            } else {
-                bedrockOreChunks = new long[bedrockOreCount];
-                bedrockOreRecords = new BedrockRecord[bedrockOreCount];
-                int i = 0;
-                for (var be : Long2ObjectMaps.fastIterable(dim.bedrockOres)) {
-                    bedrockOreChunks[i] = be.getLongKey();
-                    bedrockOreRecords[i] = be.getValue();
-                    i++;
-                }
-            }
-
-            result.add(new DimensionSnapshot(dimId, ores, fluidChunks, fluidRecords, bedrockOreChunks, bedrockOreRecords));
-        }
-        return result;
     }
 
     private DimensionRecords getOrCreateDimension(UUID teamId, ResourceLocation dimId) {
@@ -230,6 +179,7 @@ public final class TeamProspectingSavedData extends SavedData {
             tag.putString(KEY_DEF, record.definitionId().toString());
             tag.putInt(KEY_YIELD, record.yield());
             tag.putInt(KEY_LEFT, record.left());
+            tag.putLong(KEY_OBSERVED_AT, record.observedAt());
             list.add(tag);
         }
         return list;
@@ -271,6 +221,9 @@ public final class TeamProspectingSavedData extends SavedData {
                 loadBedrock(teamId, dimId, KEY_BEDROCK_ORES, dimTag.getList(KEY_BEDROCK_ORES, Tag.TAG_COMPOUND), dim.bedrockOres);
 
                 if (!dim.isEmpty()) {
+                    dim.oreOrder.addAll(dim.oreVeins);
+                    dim.fluidChunks.addAll(dim.bedrockFluids.keySet());
+                    dim.oreChunks.addAll(dim.bedrockOres.keySet());
                     teamRecords.dimensions.put(dimId, dim);
                 }
             }
@@ -310,7 +263,7 @@ public final class TeamProspectingSavedData extends SavedData {
                         kind, teamId, dimId, defStr);
                 continue;
             }
-            out.put(tag.getLong(KEY_CHUNK), new BedrockRecord(defId, tag.getInt(KEY_YIELD), tag.getInt(KEY_LEFT)));
+            out.put(tag.getLong(KEY_CHUNK), new BedrockRecord(defId, tag.getInt(KEY_YIELD), tag.getInt(KEY_LEFT), tag.getLong(KEY_OBSERVED_AT)));
         }
     }
 
@@ -324,13 +277,16 @@ public final class TeamProspectingSavedData extends SavedData {
         }
     }
 
-    private static final OreVeinRecord[] EMPTY_ORES = new OreVeinRecord[0];
-    private static final long[] EMPTY_LONGS = new long[0];
-    private static final BedrockRecord[] EMPTY_BEDROCK = new BedrockRecord[0];
-
     public static final class TeamRecords {
 
         public final O2OOpenCacheHashMap<ResourceLocation, DimensionRecords> dimensions = new O2OOpenCacheHashMap<>();
+
+        ObjectArrayList<DimensionSnapshot> snapshot() {
+            var result = new ObjectArrayList<DimensionSnapshot>(dimensions.size());
+            dimensions.forEach((id, dim) -> result.add(new DimensionSnapshot(id, dim, dim.oreOrder.size(),
+                    dim.fluidChunks.size(), dim.oreChunks.size())));
+            return result;
+        }
 
         public boolean isEmpty() {
             return dimensions.isEmpty();
@@ -339,6 +295,10 @@ public final class TeamProspectingSavedData extends SavedData {
 
     public static final class DimensionRecords {
 
+        // 键只追加，快照只需固定各索引的长度；基岩数值按键读取最新记录。
+        final ObjectArrayList<OreVeinRecord> oreOrder = new ObjectArrayList<>();
+        final LongArrayList fluidChunks = new LongArrayList();
+        final LongArrayList oreChunks = new LongArrayList();
         public final OpenCacheHashSet<OreVeinRecord> oreVeins = new OpenCacheHashSet<>();
         public final Long2ObjectOpenHashMap<BedrockRecord> bedrockFluids = new Long2ObjectOpenHashMap<>();
         public final Long2ObjectOpenHashMap<BedrockRecord> bedrockOres = new Long2ObjectOpenHashMap<>();
@@ -348,7 +308,6 @@ public final class TeamProspectingSavedData extends SavedData {
         }
     }
 
-    public record DimensionSnapshot(ResourceLocation dimId, OreVeinRecord[] oreVeins,
-                                    long[] fluidChunks, BedrockRecord[] fluidRecords,
-                                    long[] bedrockOreChunks, BedrockRecord[] bedrockOreRecords) {}
+    record DimensionSnapshot(ResourceLocation dimId, DimensionRecords records, int oreCount, int fluidCount,
+                             int bedrockOreCount) {}
 }

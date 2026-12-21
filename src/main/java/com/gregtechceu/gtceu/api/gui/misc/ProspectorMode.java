@@ -164,9 +164,16 @@ public abstract class ProspectorMode<T> {
                 ByteBufCodecs.VAR_INT, FluidInfo::yield,
                 ByteBufCodecs.VAR_INT, FluidInfo::left,
                 ByteBufCodecExtends.RESOURCE_LOCATION_CODEC, FluidInfo::vein,
+                ByteBufCodecs.VAR_LONG, FluidInfo::observedAt,
                 FluidInfo::new);
 
         private final Fluid fluid;
+        private final long observedAt;
+
+        public long observedAt() {
+            return observedAt;
+        }
+
         private final int yield;
         private int left;
         /**
@@ -186,27 +193,37 @@ public abstract class ProspectorMode<T> {
             var vein = GTUtil.getResourceLocation(tag.getString(VEIN));
             var definition = GTRegistries.BEDROCK_FLUID_DEFINITIONS.get(vein);
             if (definition == null) return null;
-            return new FluidInfo(definition.fluid(), tag.getInt("yield"), tag.getInt("left"), vein);
+            return new FluidInfo(definition.fluid(), tag.getInt("yield"), tag.getInt("left"), vein, tag.getLong("observedAt"));
         }
 
         public CompoundTag toNbt() {
             CompoundTag tag = new CompoundTag();
             tag.putInt("left", left);
+            tag.putLong("observedAt", observedAt);
             tag.putInt("yield", yield);
             tag.putString(VEIN, vein.toString());
             return tag;
         }
 
         public static FluidInfo fromVeinWorldEntry(@NotNull BedrockVeinEntry<BedrockFluidDefinition> entry) {
+            return fromVeinWorldEntry(entry, 0);
+        }
+
+        public static FluidInfo fromVeinWorldEntry(@NotNull BedrockVeinEntry<BedrockFluidDefinition> entry, long observedAt) {
             var definition = entry.definition();
             if (definition == null) {
                 return null;
             }
             return new FluidInfo(definition.fluid(), entry.yield(), entry.remainingPercent(),
-                    GTRegistries.BEDROCK_FLUID_DEFINITIONS.getKey(definition));
+                    GTRegistries.BEDROCK_FLUID_DEFINITIONS.getKey(definition), observedAt);
         }
 
         public FluidInfo(final Fluid fluid, final int yield, final int left, final ResourceLocation vein) {
+            this(fluid, yield, left, vein, 0);
+        }
+
+        public FluidInfo(Fluid fluid, int yield, int left, ResourceLocation vein, long observedAt) {
+            this.observedAt = observedAt;
             this.fluid = fluid;
             this.yield = yield;
             this.left = left;
@@ -245,7 +262,7 @@ public abstract class ProspectorMode<T> {
             if (chunk.getLevel() instanceof ServerLevel serverLevel) {
                 var fluidVein = BedrockVeinKind.FLUID.data(serverLevel).entry(chunk.getPos().x, chunk.getPos().z);
                 if (fluidVein.definition() != null) {
-                    storage[0][0] = new FluidInfo[] { FluidInfo.fromVeinWorldEntry(fluidVein) };
+                    storage[0][0] = new FluidInfo[] { FluidInfo.fromVeinWorldEntry(fluidVein, serverLevel.getGameTime()) };
                 }
             }
         }
@@ -313,7 +330,11 @@ public abstract class ProspectorMode<T> {
         }
     };
 
-    public record OreInfo(Material material, int weight, int left, int yield, ResourceLocation vein) {
+    public record OreInfo(Material material, int weight, int left, int yield, ResourceLocation vein, long observedAt) {
+
+        public OreInfo(Material material, int weight, int left, int yield, ResourceLocation vein) {
+            this(material, weight, left, yield, vein, 0);
+        }
 
         public static final StreamCodec<FriendlyByteBuf, OreInfo> STREAM_CODEC = StreamCodec.composite(
                 Material.STREAM_CODEC, OreInfo::material,
@@ -321,6 +342,7 @@ public abstract class ProspectorMode<T> {
                 ByteBufCodecs.VAR_INT, OreInfo::left,
                 ByteBufCodecs.VAR_INT, OreInfo::yield,
                 ByteBufCodecExtends.RESOURCE_LOCATION_CODEC, OreInfo::vein,
+                ByteBufCodecs.VAR_LONG, OreInfo::observedAt,
                 OreInfo::new);
 
         /**
@@ -328,11 +350,15 @@ public abstract class ProspectorMode<T> {
          * definition lets the map resolve the materials again after an update, like the drill does on every operation.
          */
         public static OreInfo[] entriesOf(BedrockOreDefinition definition, ResourceLocation vein, int yield, int left) {
+            return entriesOf(definition, vein, yield, left, 0);
+        }
+
+        public static OreInfo[] entriesOf(BedrockOreDefinition definition, ResourceLocation vein, int yield, int left, long observedAt) {
             var materials = definition.materials();
             var ores = new OreInfo[materials.size()];
             for (int i = 0; i < ores.length; i++) {
                 var material = materials.get(i);
-                ores[i] = new OreInfo(material.material(), material.weight(), left, yield, vein);
+                ores[i] = new OreInfo(material.material(), material.weight(), left, yield, vein, observedAt);
             }
             return ores;
         }
@@ -348,7 +374,7 @@ public abstract class ProspectorMode<T> {
                 if (definition != null) {
                     storage[0][0] = OreInfo.entriesOf(definition,
                             GTRegistries.BEDROCK_ORE_DEFINITIONS.getKey(definition),
-                            oreVein.yield(), oreVein.remainingPercent());
+                            oreVein.yield(), oreVein.remainingPercent(), serverLevel.getGameTime());
                 }
             }
         }

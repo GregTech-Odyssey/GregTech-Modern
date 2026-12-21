@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.integration.map.ClientCacheManager;
+import com.gregtechceu.gtceu.integration.map.cache.GridPos;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 import com.gregtechceu.gtceu.integration.map.team.TeamProspectingBatchCodec;
 
@@ -165,7 +166,7 @@ public final class SPacketTeamProspectBatch implements IPacket {
             ResourceLocation veinId = entry.customId() != null ? entry.customId() : defKey;
             BlockPos center = BlockPos.of(entry.center());
             var metadata = new GeneratedVeinMetadata(veinId, new ChunkPos(entry.originChunk()), center, definition, false);
-            GTClientCache.instance.addVeinSilent(dimKey, center.getX() >> 4, center.getZ() >> 4, metadata);
+            GTClientCache.instance.addVeinSilent(dimKey, GridPos.blockToGridCoords(center.getX()), GridPos.blockToGridCoords(center.getZ()), metadata);
         }
     }
 
@@ -182,7 +183,7 @@ public final class SPacketTeamProspectBatch implements IPacket {
             BedrockFluidDefinition definition = GTRegistries.BEDROCK_FLUID_DEFINITIONS.get(defId);
             if (definition == null) continue;
             ResourceLocation defKey = GTRegistries.BEDROCK_FLUID_DEFINITIONS.getKey(definition);
-            var info = new ProspectorMode.FluidInfo(definition.fluid(), entry.yield(), entry.left(), defKey);
+            var info = new ProspectorMode.FluidInfo(definition.fluid(), entry.yield(), entry.left(), defKey, entry.observedAt());
             GTClientCache.instance.addFluid(dimKey, ChunkPos.getX(entry.chunkPos()), ChunkPos.getZ(entry.chunkPos()), info);
         }
     }
@@ -200,7 +201,7 @@ public final class SPacketTeamProspectBatch implements IPacket {
             BedrockOreDefinition definition = GTRegistries.BEDROCK_ORE_DEFINITIONS.get(defId);
             if (definition == null) continue;
             ResourceLocation defKey = GTRegistries.BEDROCK_ORE_DEFINITIONS.getKey(definition);
-            var ores = ProspectorMode.OreInfo.entriesOf(definition, defKey, entry.yield(), entry.left());
+            var ores = ProspectorMode.OreInfo.entriesOf(definition, defKey, entry.yield(), entry.left(), entry.observedAt());
             if (ores.length > 0) {
                 GTClientCache.instance.addBedrockOre(dimKey, ChunkPos.getX(entry.chunkPos()), ChunkPos.getZ(entry.chunkPos()), ores);
             }

@@ -7,14 +7,14 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 队伍共享基岩资源记录（基岩流体或基岩矿脉），仅保存定义标识与已公开的产量/剩余百分比。
+ * 队伍共享基岩资源记录（基岩流体或基岩矿脉），保存定义标识、产量、剩余百分比与服务端观测时间。
  */
-public record BedrockRecord(ResourceLocation definitionId, int yield, int left) {
+public record BedrockRecord(ResourceLocation definitionId, int yield, int left, long observedAt) {
 
     @Nullable
     public static BedrockRecord fromFluidInfo(@Nullable ProspectorMode.FluidInfo info) {
         if (info == null || info.vein() == null) return null;
-        return new BedrockRecord(info.vein(), info.yield(), info.left());
+        return new BedrockRecord(info.vein(), info.yield(), info.left(), info.observedAt());
     }
 
     @Nullable
@@ -22,6 +22,6 @@ public record BedrockRecord(ResourceLocation definitionId, int yield, int left) 
         if (infos == null || infos.length == 0) return null;
         ProspectorMode.OreInfo first = infos[0];
         if (first == null || first.vein() == null) return null;
-        return new BedrockRecord(first.vein(), first.yield(), first.left());
+        return new BedrockRecord(first.vein(), first.yield(), first.left(), first.observedAt());
     }
 }

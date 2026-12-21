@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
+import com.lowdragmc.lowdraglib.gui.factory.HeldItemUIFactory;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
@@ -147,8 +148,18 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
     public void detectAndSendChanges() {
         var player = gui.entityPlayer;
         var world = player.level();
-        var held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        var held = player.getItemInHand(gui.holder instanceof HeldItemUIFactory.HeldItemHolder holder ? holder.hand : InteractionHand.MAIN_HAND);
         while (chunkIndex < ((chunkRadius << 1) - 1) * ((chunkRadius << 1) - 1)) {
+            if (held.getItem() instanceof IComponentItem componentItem) {
+                for (var component : componentItem.getComponents()) {
+                    if (component instanceof ProspectorScannerBehavior prospector) {
+                        if (!player.isCreative() && !prospector.drainEnergy(held, false)) {
+                            player.closeContainer();
+                            return;
+                        }
+                    }
+                }
+            }
 
             int row = chunkIndex / ((chunkRadius << 1) - 1);
             int column = chunkIndex % ((chunkRadius << 1) - 1);
@@ -173,15 +184,6 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
                 }
             }
             chunkIndex++;
-            if (held.getItem() instanceof IComponentItem componentItem) {
-                for (var component : componentItem.getComponents()) {
-                    if (component instanceof ProspectorScannerBehavior prospector) {
-                        if (!player.isCreative() && !prospector.drainEnergy(held, false)) {
-                            player.closeContainer();
-                        }
-                    }
-                }
-            }
         }
     }
 

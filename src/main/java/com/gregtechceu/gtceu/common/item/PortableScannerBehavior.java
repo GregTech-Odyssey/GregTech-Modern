@@ -43,13 +43,12 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fluids.FluidStack;
 
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
 import javax.annotation.Nonnull;
 
@@ -109,19 +108,17 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
         var pos = context.getClickedPos();
         var stack = context.getItemInHand();
         if (!level.isClientSide() && !level.isEmptyBlock(pos) && player != null) {
-            List<Component> list = new ArrayList<>();
-            ProspectorMode.FluidInfo[] discoveredFluid = new ProspectorMode.FluidInfo[1];
-            int energyCost = collectScannerInfo(player, level, pos, getMode(stack), list, info -> discoveredFluid[0] = info);
+            var list = new ScanResult();
+            int energyCost = addScannerInfo(player, level, pos, getMode(stack), list);
             if (player.isCreative()) {
                 energyCost = 0;
             }
-            if (energyCost > 0 && !drainEnergy(stack, energyCost, true)) {
+            if (energyCost > 0 && (!drainEnergy(stack, energyCost, true) || !drainEnergy(stack, energyCost, false))) {
                 player.sendSystemMessage(NOT_ENOUGH_ENERGY);
                 return InteractionResult.CONSUME;
             }
-            drainEnergy(stack, energyCost, false);
-            if (discoveredFluid[0] != null) {
-                dispatchBedrockFluid(player, level, pos, discoveredFluid[0]);
+            if (list.fluid != null) {
+                dispatchBedrockFluid(player, level, pos, list.fluid);
             }
             for (var line : list) {
                 player.sendSystemMessage(line);
@@ -169,8 +166,9 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
         return DisplayMode.values()[tag.getInt("Mode") % DisplayMode.values().length];
     }
 
-    public int addScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list) {
-        return collectScannerInfo(player, level, pos, mode, list, info -> dispatchBedrockFluid(player, level, pos, info));
+    private static final class ScanResult extends ObjectArrayList<Component> {
+
+        ProspectorMode.FluidInfo fluid;
     }
 
     private static void dispatchBedrockFluid(Player player, Level level, BlockPos pos, ProspectorMode.FluidInfo fluidInfo) {
@@ -180,8 +178,7 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
                 pos.getX() >> 4, pos.getZ() >> 4, fluidInfo);
     }
 
-    private int collectScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list,
-                                   Consumer<ProspectorMode.FluidInfo> onBedrockFluid) {
+    public int addScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list) {
         BlockEntity tileEntity = level.getBlockEntity(pos);
         int energyCost = 0;
         BlockState state = level.getBlockState(pos);
@@ -308,9 +305,10 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
                 if (definition != null) {
                     FluidStack stack = new FluidStack(definition.fluid(), entry.operationsRemaining());
                     double fluidPercent = stack.getAmount() * 100.0 / BedrockVeinEntry.MAX_OPERATIONS;
-                    var fluidInfo = ProspectorMode.FluidInfo.fromVeinWorldEntry(entry);
+                    var fluidInfo = ProspectorMode.FluidInfo.fromVeinWorldEntry(entry, serverLevel.getGameTime());
                     if (fluidInfo != null) {
-                        onBedrockFluid.accept(fluidInfo);
+                        if (list instanceof ScanResult result) result.fluid = fluidInfo;
+                        else dispatchBedrockFluid(player, level, pos, fluidInfo);
                     }
                     if (player.isCreative()) {
                         list.add(Tips.stat(Component.translatable(BEDROCK_FLUID_AMOUNT_KEY, Component.translatable(stack.getTranslationKey()).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(entry.yield())).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(fluidPercent)).withStyle(ChatFormatting.YELLOW))));

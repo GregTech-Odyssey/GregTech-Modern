@@ -28,7 +28,9 @@ public class BedrockOreCache {
      */
     public void addBedrockOre(ResourceKey<Level> dim, int chunkX, int chunkZ, ProspectorMode.OreInfo[] ores) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-        ProspectorMode.OreInfo[] previous = bedrockOreCache.put(dim, pos, ores);
+        var previous = bedrockOreCache.get(dim, pos);
+        if (previous != null && previous.length > 0 && previous[0].observedAt() > ores[0].observedAt()) return;
+        bedrockOreCache.put(dim, pos, ores);
         addMarker(pos, ores, dim);
         // 首次写入或矿物/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
         if (previous == null || !sameEntry(previous, ores)) {
@@ -68,7 +70,7 @@ public class BedrockOreCache {
             ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION,
                     GTUtil.getResourceLocation(tag.getString("dim")));
             ChunkPos pos = new ChunkPos(tag.getLong("pos"));
-            var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"));
+            var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"), tag.getLong("observedAt"));
             bedrockOreCache.put(dim, pos, ores);
             addMarker(pos, ores, dim);
         }
@@ -87,6 +89,7 @@ public class BedrockOreCache {
                 tag.putString("vein", ores[0].vein().toString());
                 tag.putInt("yield", ores[0].yield());
                 tag.putInt("left", ores[0].left());
+                tag.putLong("observedAt", ores[0].observedAt());
                 bedrockOreList.add(tag);
             }
         }

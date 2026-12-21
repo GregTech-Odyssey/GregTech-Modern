@@ -32,6 +32,7 @@ import com.gregtechceu.gtceu.uipro.view.ZoomBar;
 import com.gregtechceu.gtceu.uipro.window.MachineWindow;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
+import com.lowdragmc.lowdraglib.gui.factory.HeldItemUIFactory;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 
@@ -322,8 +323,16 @@ public class ProspectorMapView extends UIElement {
     private void scan() {
         var player = gui.entityPlayer;
         var level = player.level();
-        var held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        var held = player.getItemInHand(gui.holder instanceof HeldItemUIFactory.HeldItemHolder holder ? holder.hand : InteractionHand.MAIN_HAND);
         while (chunkIndex < scanSide * scanSide) {
+            if (options.drainHeld() && !player.isCreative() && held.getItem() instanceof IComponentItem componentItem) {
+                for (var component : componentItem.getComponents()) {
+                    if (component instanceof ProspectorScannerBehavior prospector && !prospector.drainEnergy(held, false)) {
+                        player.closeContainer();
+                        return;
+                    }
+                }
+            }
             int ox = chunkIndex % scanSide - chunkRadius + 1;
             int oz = chunkIndex / scanSide - chunkRadius + 1;
             var chunk = level.getChunk(centerChunkX + ox, centerChunkZ + oz);
@@ -343,14 +352,6 @@ public class ProspectorMapView extends UIElement {
                 }
             }
             chunkIndex++;
-            if (options.drainHeld() && !player.isCreative() && held.getItem() instanceof IComponentItem componentItem) {
-                for (var component : componentItem.getComponents()) {
-                    if (component instanceof ProspectorScannerBehavior prospector && !prospector.drainEnergy(held, false)) {
-                        player.closeContainer();
-                        return;
-                    }
-                }
-            }
         }
     }
 

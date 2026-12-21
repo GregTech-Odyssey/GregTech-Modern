@@ -26,7 +26,9 @@ public class FluidCache {
      */
     public void addFluid(ResourceKey<Level> dim, int chunkX, int chunkZ, ProspectorMode.FluidInfo fluid) {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-        ProspectorMode.FluidInfo previous = fluidCache.put(dim, pos, fluid);
+        var previous = fluidCache.get(dim, pos);
+        if (previous != null && previous.observedAt() > fluid.observedAt()) return;
+        fluidCache.put(dim, pos, fluid);
         addMarker(pos, fluid, dim);
         // 首次写入或流体/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
         if (previous == null || previous.fluid() != fluid.fluid() || previous.yield() != fluid.yield() ||

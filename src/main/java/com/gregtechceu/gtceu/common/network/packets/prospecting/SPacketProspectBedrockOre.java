@@ -29,7 +29,7 @@ public class SPacketProspectBedrockOre extends SPacketProspect<ProspectorMode.Or
         data.rowMap().forEach((level, ores) -> ores.forEach((blockPos, ore) -> {
             if (ore == null) return;
             var definition = ore.vein() == null ? null : GTRegistries.BEDROCK_ORE_DEFINITIONS.get(ore.vein());
-            ProspectorMode.OreInfo[] entries = definition != null ? ProspectorMode.OreInfo.entriesOf(definition, ore.vein(), ore.yield(), ore.left()) : new ProspectorMode.OreInfo[] { ore };
+            ProspectorMode.OreInfo[] entries = definition != null ? ProspectorMode.OreInfo.entriesOf(definition, ore.vein(), ore.yield(), ore.left(), ore.observedAt()) : new ProspectorMode.OreInfo[] { ore };
             GTClientCache.instance.addBedrockOre(level, blockPos.getX() >> 4, blockPos.getZ() >> 4, entries);
         }));
     }
