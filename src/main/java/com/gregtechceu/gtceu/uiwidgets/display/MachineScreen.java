@@ -1,13 +1,11 @@
 package com.gregtechceu.gtceu.uiwidgets.display;
 
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
-import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.elements.ProgressBar;
 import com.gregtechceu.gtceu.uipro.elements.StatusLine;
 import com.gregtechceu.gtceu.uipro.elements.StatusPanel;
 import com.gregtechceu.gtceu.uipro.styletemplate.MachineEra;
 import com.gregtechceu.gtceu.uipro.styletemplate.ScreenSprite;
-import com.gregtechceu.gtceu.uipro.styletemplate.UITheme;
 
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 
@@ -22,13 +20,14 @@ import java.util.function.Supplier;
  */
 public final class MachineScreen {
 
-    private static final int SCREEN_PADDING = 9;
+    private static final int PADDING_X = 11;
+    private static final int PADDING_Y = 10;
 
     private final StatusPanel panel = new StatusPanel(LayoutStyle.AUTO);
 
     private MachineScreen() {
         panel.setBackground(MachineEra.CLASSIC.getScreen());
-        panel.layout(l -> l.paddingAll(SCREEN_PADDING).gapAll(2));
+        panel.layout(l -> l.paddingHorizontal(PADDING_X).paddingVertical(PADDING_Y).gapAll(1));
     }
 
     public static MachineScreen create() {
@@ -57,10 +56,8 @@ public final class MachineScreen {
     }
 
     public ProgressBar addGauge(ProgressBar bar) {
-        var gauge = new UIElement().layout(l -> l.width(LayoutStyle.AUTO).paddingAll(1));
-        gauge.setBackground(UITheme.SCREEN_GAUGE_FRAME);
-        gauge.addChild(bar);
-        panel.addChild(gauge);
+        bar.screenStyle().layout(l -> l.marginTop(1).marginBottom(1));
+        panel.addChild(bar);
         return bar;
     }
 

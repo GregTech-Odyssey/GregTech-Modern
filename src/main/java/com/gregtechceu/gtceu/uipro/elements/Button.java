@@ -211,21 +211,24 @@ public class Button extends ButtonWidget implements ILayoutItem, ElementState.Ho
         int states = ElementState.resolve(this, mouseX, mouseY);
         boolean hovered = UIStates.has(states, UIStates.HOVERED);
         if (hovered && isClicked) states |= UIStates.PRESSED;
-        variant.get().texture().draw(graphics, states, x, y, w, h);
+        var currentVariant = variant.get();
+        currentVariant.texture().draw(graphics, states, x, y, w, h);
         // 内容画在底部台阶以上的区域
-        int faceHeight = h - UISizes.BUTTON_LIP_HEIGHT;
+        int lip = currentVariant.lipHeight();
+        int faceHeight = h - lip;
+        int pressOffset = lip == 0 && UIStates.has(states, UIStates.PRESSED) ? 1 : 0;
         var shownIcon = clientIcon != null ? clientIcon.get() : icon;
         if (shownIcon != null) {
             int size = Math.min(w, faceHeight) - 4;
-            shownIcon.draw(graphics, mouseX, mouseY, UIPixels.center(x, w, size), UIPixels.center(y, faceHeight, size), size, size);
+            shownIcon.draw(graphics, mouseX, mouseY, UIPixels.center(x, w, size), UIPixels.center(y, faceHeight, size) + pressOffset, size, size);
         }
         var label = clientText == null ? getDisplayText() : null;
         if (clientText != null || label != null) {
             // 方形按钮只放一个字符，不留两侧空白，否则 "×" 这类宽字符会被截成省略号
-            int maxTextWidth = w <= ICON_SIZE ? w - 2 : w - 2 * UISizes.TEXT_PADDING;
+            int maxTextWidth = w <= UISizes.TITLE_BAR_HEIGHT ? w - 2 : w - 2 * UISizes.TEXT_PADDING;
             if (fittedLabel == null) fittedLabel = new FittedText();
             var shown = clientText != null ? fittedLabel.fit(clientText.get(), maxTextWidth) : fittedLabel.fit(label, maxTextWidth);
-            UIText.drawLeft(graphics, shown, x + w / 2 - fittedLabel.width() / 2, UIText.centerY(y, faceHeight), getTextColor(hovered, true));
+            UIText.drawLeft(graphics, shown, x + w / 2 - fittedLabel.width() / 2, UIText.centerY(y, faceHeight) + pressOffset, getTextColor(hovered, true));
         }
         // 斜纹只画在按钮面上（黑边以内、底部台阶以上）
         if (UIStates.has(states, UIStates.DISABLED)) UIDraw.disabledHatch(graphics, x, y, w, faceHeight);

@@ -118,17 +118,41 @@ public final class UITheme {
     public static final IGuiTexture PROGRESS_TRACK = dynamic(() -> progressTrack);
     private static IGuiTexture displayScreen = new OreSprites.Bevel(0xFF373737, 0xFFFFFFFF, 0xFF21262A);
     public static final IGuiTexture DISPLAY_SCREEN = dynamic(() -> displayScreen);
-    public static int SCREEN_TEXT = 0xFFE2E6E8;
-    public static int SCREEN_LABEL = 0xFF9DAAB0;
-    public static int SCREEN_HEADER = 0xFFFFAA00;
-    public static int SCREEN_GOOD = 0xFF55FF55;
-    public static int SCREEN_WARNING = 0xFFFFFF55;
-    public static int SCREEN_ERROR = 0xFFFF5555;
+    public static int SCREEN_TEXT = 0xFFE4E9EC;
+    public static int SCREEN_LABEL = 0xFF8C9BA3;
+    public static int SCREEN_HEADER = 0xFFE5AE54;
+    public static int SCREEN_GOOD = 0xFF72D46E;
+    public static int SCREEN_WARNING = 0xFFF0C654;
+    public static int SCREEN_ERROR = 0xFFEB6A5A;
     public static int SCREEN_TRACK = 0xFF0A0D0E;
-    public static final int SCREEN_TRACK_EDGE = 0xFF4B565C;
-    public static int SCREEN_DIVIDER = 0xFF3A4449;
+    public static int SCREEN_GAUGE_FILL = 0xFF101518;
+    public static int SCREEN_TRACK_EDGE = 0xFF333D43;
+    public static int SCREEN_DIVIDER = 0xFF2E383E;
+    public static int SCREEN_BAR_PROGRESS = 0xFF3A7344;
+    public static int SCREEN_BAR_ENERGY = 0xFF8E6424;
+    public static int SCREEN_BAR_STEAM = 0xFF2D6E7E;
+    public static int SCREEN_BAR_HEAT = 0xFF995224;
+    public static int SCREEN_BAR_ALARM = 0xFF96342B;
+    private static IGuiTexture screenProgressTrack = new OreSprites.Bevel(SCREEN_TRACK, SCREEN_TRACK_EDGE, SCREEN_GAUGE_FILL);
+    public static final IGuiTexture SCREEN_PROGRESS_TRACK = dynamic(() -> screenProgressTrack);
     public static final IGuiTexture SCREEN_GAUGE_FRAME = new OreSprites.Bevel(0xFF0C0E10, 0xFF3A4046, 0x00000000);
     public static int BAR_HEAT = 0xFFE3A45A;
+
+    public static int screenBarColor(int color) {
+        if (color == barProgress()) return SCREEN_BAR_PROGRESS;
+        if (color == barEnergy()) return SCREEN_BAR_ENERGY;
+        if (color == barSteam()) return SCREEN_BAR_STEAM;
+        if (color == barHeat()) return SCREEN_BAR_HEAT;
+        if (color == barAlarm()) return SCREEN_BAR_ALARM;
+        float lum = luminance(color & 0xFFFFFF);
+        if (lum <= 135f) return color;
+        float k = 115f / lum;
+        int r = Math.round((color >> 16 & 0xFF) * k);
+        int g = Math.round((color >> 8 & 0xFF) * k);
+        int b = Math.round((color & 0xFF) * k);
+        return (color & 0xFF000000) | r << 16 | g << 8 | b;
+    }
+
     /** 输入框、数值框的深色框。 */
     public static final StateTexture INSET = StateTexture.builder()
             .add(UIStates.FOCUSED, StateTexture.layers(OreSprites.RECT, OreSprites.WHITE_BORDER))
@@ -205,7 +229,14 @@ public final class UITheme {
         SCREEN_WARNING = color(colors, "screen_warning");
         SCREEN_ERROR = color(colors, "screen_error");
         SCREEN_TRACK = color(colors, "screen_track");
+        SCREEN_GAUGE_FILL = color(colors, "screen_gauge_fill");
+        SCREEN_TRACK_EDGE = color(colors, "screen_track_edge");
         SCREEN_DIVIDER = color(colors, "screen_divider");
+        SCREEN_BAR_PROGRESS = color(colors, "screen_bar_progress");
+        SCREEN_BAR_ENERGY = color(colors, "screen_bar_energy");
+        SCREEN_BAR_STEAM = color(colors, "screen_bar_steam");
+        SCREEN_BAR_HEAT = color(colors, "screen_bar_heat");
+        SCREEN_BAR_ALARM = color(colors, "screen_bar_alarm");
         BAR_HEAT = color(colors, "bar_heat");
         BUTTON_TEXT = color(colors, "button_text");
         BUTTON_TEXT_DISABLED = color(colors, "button_text_disabled");
@@ -329,23 +360,52 @@ public final class UITheme {
         card = new OreSprites.Plate(bevelDark, bevelLight, bevelDark, CARD_FILL, false);
         cardPressed = new OreSprites.Plate(bevelDark, slotBevelDark, bevelLight, color(colors, "card_pressed_fill"), false);
         cardStatic = new OreSprites.Plate(bevelDark, CARD_FILL, CARD_FILL, CARD_FILL, false);
+        buttonSubtleDefault = card;
+        buttonSubtleHover = new OreSprites.Plate(bevelDark, bevelLight, bevelDark, TAB_HOVER_FILL, false);
+        buttonSubtleStates = buttonStates(buttonSubtleDefault, buttonSubtleHover, cardPressed);
         tray = new OreSprites.Bevel(bevelDark, bevelLight, color(colors, "tray_fill"));
         etch = new OreSprites.Etch(bevelDark, bevelLight);
         SLOT_GHOST_VEIL = (color(colors, "slot_fill") & 0xFFFFFF) | 0x80000000;
         progressTrack = new OreSprites.Bevel(bevelDark, bevelLight, color(colors, "progress_track_fill"));
+        screenProgressTrack = new OreSprites.Bevel(SCREEN_TRACK, SCREEN_TRACK_EDGE, SCREEN_GAUGE_FILL);
         displayScreen = new OreSprites.Bevel(bevelDark, bevelLight, color(colors, "display_screen_fill"));
         scrollTrack = itemSlot;
         updateButtonSprites(color(colors, "button_tint"));
         scrollThumb = buttonDefault;
-        window = new OreSprites.Refilled(OreSprites.BORDER_7, WINDOW_FILL, 2, 2, 2, 4);
-        pageTabSelected = new OreSprites.Refilled(OreSprites.TAB_SELECTED, WINDOW_FILL, 2, 2, 2, 0);
-        pageTab = new OreSprites.Refilled(OreSprites.BORDER_7, TAB_FILL, 2, 2, 2, 4);
-        pageTabHover = new OreSprites.Refilled(OreSprites.BORDER_7, TAB_HOVER_FILL, 2, 2, 2, 4);
-        configuratorTab = new OreSprites.Shifted(window, 0, 1);
-        configuratorTabHover = new OreSprites.Shifted(pageTabHover, 0, 1);
-        configuratorTabPressed = new OreSprites.Shifted(
-                new OreSprites.Sunk(new OreSprites.Refilled(OreSprites.BORDER_7, TAB_PRESSED_FILL, 2, 2, 2, 4), UISizes.CONFIGURATOR_TAB_PRESS_DEPTH), 0, 1);
-        configuratorTabLatched = new OreSprites.Shifted(new OreSprites.Refilled(OreSprites.LATCHED, color(colors, "latched_fill"), 2, 2, 2, 2), 0, 1);
+        int latchedFill = color(colors, "latched_fill");
+        if (textures.atlas().equals(OreSprites.DEFAULT_TEXTURE)) {
+            int windowHighlight = blend(WINDOW_FILL, bevelLight, 3, 1);
+            int windowLip = blend(bevelDark, slotBevelDark, 3, 1);
+            window = new OreSprites.WindowPanel(WINDOW_OUTLINE, windowHighlight, windowLip, WINDOW_FILL);
+            pageTabSelected = new OreSprites.SelectedTab(WINDOW_OUTLINE, windowHighlight, WINDOW_FILL);
+            pageTab = new OreSprites.WindowPanel(WINDOW_OUTLINE, blend(TAB_FILL, bevelLight, 3, 1), windowLip, TAB_FILL);
+            pageTabHover = new OreSprites.WindowPanel(WINDOW_OUTLINE, blend(TAB_HOVER_FILL, bevelLight, 3, 1), windowLip, TAB_HOVER_FILL);
+            configuratorTab = new OreSprites.Shifted(
+                    new OreSprites.SideTab(WINDOW_OUTLINE, blend(TAB_FILL, bevelLight, 3, 1), blend(TAB_FILL, bevelDark, 3, 1), windowLip, TAB_FILL),
+                    0, 1);
+            configuratorTabHover = new OreSprites.Shifted(
+                    new OreSprites.SideTab(WINDOW_OUTLINE, blend(TAB_HOVER_FILL, bevelLight, 3, 1), blend(TAB_HOVER_FILL, bevelDark, 3, 1), windowLip, TAB_HOVER_FILL),
+                    0, 1);
+            configuratorTabPressed = new OreSprites.Shifted(
+                    new OreSprites.Sunk(
+                            new OreSprites.SideTab(WINDOW_OUTLINE, blend(TAB_PRESSED_FILL, bevelLight, 3, 1), blend(TAB_PRESSED_FILL, bevelDark, 3, 1), windowLip, TAB_PRESSED_FILL),
+                            UISizes.CONFIGURATOR_TAB_PRESS_DEPTH),
+                    0, 1);
+            int latchedSeam = blend(latchedFill, bevelDark, 2, 1);
+            configuratorTabLatched = new OreSprites.Shifted(
+                    new OreSprites.Latched(WINDOW_OUTLINE, windowLip, latchedSeam, latchedSeam, blend(latchedFill, WINDOW_FILL, 1, 1), latchedFill),
+                    0, 1);
+        } else {
+            window = new OreSprites.Refilled(OreSprites.BORDER_7, WINDOW_FILL, 2, 2, 2, 4);
+            pageTabSelected = new OreSprites.Refilled(OreSprites.TAB_SELECTED, WINDOW_FILL, 2, 2, 2, 0);
+            pageTab = new OreSprites.Refilled(OreSprites.BORDER_7, TAB_FILL, 2, 2, 2, 4);
+            pageTabHover = new OreSprites.Refilled(OreSprites.BORDER_7, TAB_HOVER_FILL, 2, 2, 2, 4);
+            configuratorTab = new OreSprites.Shifted(pageTab, 0, 1);
+            configuratorTabHover = new OreSprites.Shifted(pageTabHover, 0, 1);
+            configuratorTabPressed = new OreSprites.Shifted(
+                    new OreSprites.Sunk(new OreSprites.Refilled(OreSprites.BORDER_7, TAB_PRESSED_FILL, 2, 2, 2, 4), UISizes.CONFIGURATOR_TAB_PRESS_DEPTH), 0, 1);
+            configuratorTabLatched = new OreSprites.Shifted(new OreSprites.Refilled(OreSprites.LATCHED, latchedFill, 2, 2, 2, 2), 0, 1);
+        }
         canvas = new OreSprites.Bevel(bevelDark, bevelLight, CANVAS_FILL);
         pageTabStates = pageTabStates();
         configuratorTabStates = configuratorTabStates();
@@ -473,7 +533,8 @@ public final class UITheme {
         /** 确认、开启类操作。 */
         CONFIRM,
         /** 清除、删除等危险操作。 */
-        DANGER;
+        DANGER,
+        SUBTLE;
 
         public static ButtonVariant of(Level level) {
             return switch (level) {
@@ -485,7 +546,11 @@ public final class UITheme {
 
         public int textColor(boolean enabled) {
             if (!enabled) return BUTTON_TEXT_DISABLED;
-            return this == DEFAULT ? BUTTON_TEXT : OreSprites.TEXT_LIGHT;
+            return this == DEFAULT || this == SUBTLE ? BUTTON_TEXT : OreSprites.TEXT_LIGHT;
+        }
+
+        public int lipHeight() {
+            return this == SUBTLE ? 0 : UISizes.BUTTON_LIP_HEIGHT;
         }
 
         public StateTexture texture() {
@@ -493,6 +558,7 @@ public final class UITheme {
                 case DEFAULT -> BUTTON;
                 case CONFIRM -> BUTTON_CONFIRM;
                 case DANGER -> BUTTON_DANGER;
+                case SUBTLE -> BUTTON_SUBTLE;
             };
         }
     }
@@ -507,6 +573,10 @@ public final class UITheme {
     public static final StateTexture BUTTON = StateTexture.dynamic(() -> buttonStates);
     public static final StateTexture BUTTON_CONFIRM = buttonStates(OreSprites.BTN_DEFAULT_GREEN, OreSprites.BTN_PRESSED_GREEN, BUTTON_CONFIRM_PRESSED);
     public static final StateTexture BUTTON_DANGER = buttonStates(OreSprites.BTN_DEFAULT_RED, OreSprites.BTN_PRESSED_RED, BUTTON_DANGER_PRESSED);
+    private static IGuiTexture buttonSubtleDefault = card;
+    private static IGuiTexture buttonSubtleHover = new OreSprites.Plate(0xFF7A7A7A, 0xFFFFFFFF, 0xFF7A7A7A, TAB_HOVER_FILL, false);
+    private static StateTexture buttonSubtleStates = buttonStates(buttonSubtleDefault, buttonSubtleHover, cardPressed);
+    public static final StateTexture BUTTON_SUBTLE = StateTexture.dynamic(() -> buttonSubtleStates);
 
     private static StateTexture buttonStates(IGuiTexture base, IGuiTexture hover, IGuiTexture pressed) {
         return StateTexture.builder()
@@ -701,6 +771,14 @@ public final class UITheme {
 
     private static float luminance(int rgb) {
         return 0.299f * (rgb >> 16 & 0xFF) + 0.587f * (rgb >> 8 & 0xFF) + 0.114f * (rgb & 0xFF);
+    }
+
+    private static int blend(int a, int b, int wa, int wb) {
+        int total = wa + wb;
+        int r = ((a >> 16 & 0xFF) * wa + (b >> 16 & 0xFF) * wb) / total;
+        int g = ((a >> 8 & 0xFF) * wa + (b >> 8 & 0xFF) * wb) / total;
+        int bl = ((a & 0xFF) * wa + (b & 0xFF) * wb) / total;
+        return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
     /** 两个 ARGB 颜色相乘（-1 视为白色，即不乘色）。 */
