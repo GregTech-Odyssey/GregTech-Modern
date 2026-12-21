@@ -51,6 +51,7 @@ import com.gregtechceu.gtceu.datasynclib.WailaDisplaySyncData;
 import com.gregtechceu.gtceu.forge.AlloyBlastPropertyAddition;
 import com.gregtechceu.gtceu.forge.ForgeCommonEventListener;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.utils.input.KeyBind;
 
 import com.lowdragmc.lowdraglib.gui.factory.UIFactory;
@@ -143,6 +144,7 @@ public class CommonProxy {
         CustomBlockRotations.init();
         KeyBind.init();
         MachineOwner.init();
+        TeamProspectingService.init();
         GTTickTimeMonitors.init();
 
         FusionReactorMachine.registerFusionTier(GTValues.LuV, " (MKI)");

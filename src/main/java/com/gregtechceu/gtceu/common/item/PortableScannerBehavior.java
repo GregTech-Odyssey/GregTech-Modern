@@ -21,6 +21,7 @@ import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.data.GTSoundEntries;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.prospecting.SPacketProspectBedrockFluid;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
 
 import net.minecraft.ChatFormatting;
@@ -48,6 +49,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import javax.annotation.Nonnull;
 
@@ -108,7 +110,8 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
         var stack = context.getItemInHand();
         if (!level.isClientSide() && !level.isEmptyBlock(pos) && player != null) {
             List<Component> list = new ArrayList<>();
-            int energyCost = addScannerInfo(player, level, pos, getMode(stack), list);
+            ProspectorMode.FluidInfo[] discoveredFluid = new ProspectorMode.FluidInfo[1];
+            int energyCost = collectScannerInfo(player, level, pos, getMode(stack), list, info -> discoveredFluid[0] = info);
             if (player.isCreative()) {
                 energyCost = 0;
             }
@@ -117,6 +120,9 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
                 return InteractionResult.CONSUME;
             }
             drainEnergy(stack, energyCost, false);
+            if (discoveredFluid[0] != null) {
+                dispatchBedrockFluid(player, level, pos, discoveredFluid[0]);
+            }
             for (var line : list) {
                 player.sendSystemMessage(line);
             }
@@ -164,6 +170,18 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
     }
 
     public int addScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list) {
+        return collectScannerInfo(player, level, pos, mode, list, info -> dispatchBedrockFluid(player, level, pos, info));
+    }
+
+    private static void dispatchBedrockFluid(Player player, Level level, BlockPos pos, ProspectorMode.FluidInfo fluidInfo) {
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectBedrockFluid(level.dimension(), pos, fluidInfo), serverPlayer);
+        TeamProspectingService.onBedrockFluidDiscovered(serverPlayer, level.dimension(),
+                pos.getX() >> 4, pos.getZ() >> 4, fluidInfo);
+    }
+
+    private int collectScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list,
+                                   Consumer<ProspectorMode.FluidInfo> onBedrockFluid) {
         BlockEntity tileEntity = level.getBlockEntity(pos);
         int energyCost = 0;
         BlockState state = level.getBlockState(pos);
@@ -291,8 +309,9 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
                     FluidStack stack = new FluidStack(definition.fluid(), entry.operationsRemaining());
                     double fluidPercent = stack.getAmount() * 100.0 / BedrockVeinEntry.MAX_OPERATIONS;
                     var fluidInfo = ProspectorMode.FluidInfo.fromVeinWorldEntry(entry);
-                    var packet = new SPacketProspectBedrockFluid(level.dimension(), pos, fluidInfo);
-                    GTNetwork.NETWORK.sendToPlayer(packet, (ServerPlayer) player);
+                    if (fluidInfo != null) {
+                        onBedrockFluid.accept(fluidInfo);
+                    }
                     if (player.isCreative()) {
                         list.add(Tips.stat(Component.translatable(BEDROCK_FLUID_AMOUNT_KEY, Component.translatable(stack.getTranslationKey()).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(entry.yield())).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(fluidPercent)).withStyle(ChatFormatting.YELLOW))));
                     } else {

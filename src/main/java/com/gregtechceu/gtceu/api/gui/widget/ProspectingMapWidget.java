@@ -10,6 +10,7 @@ import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
@@ -162,6 +163,15 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
             PacketProspecting packet = new PacketProspecting(playerChunkX + ox, playerChunkZ + oz, this.mode);
             mode.scan(packet.data, chunk);
             writeUpdateInfo(-1, packet::writePacketData);
+            if (player instanceof ServerPlayer serverPlayer) {
+                if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
+                    TeamProspectingService.onBedrockFluidDiscovered(serverPlayer, world.dimension(),
+                            packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
+                } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
+                    TeamProspectingService.onBedrockOreDiscovered(serverPlayer, world.dimension(),
+                            packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
+                }
+            }
             chunkIndex++;
             if (held.getItem() instanceof IComponentItem componentItem) {
                 for (var component : componentItem.getComponents()) {

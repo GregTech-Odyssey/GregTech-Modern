@@ -30,16 +30,19 @@ public class BedrockOreCache {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
         ProspectorMode.OreInfo[] previous = bedrockOreCache.put(dim, pos, ores);
         addMarker(pos, ores, dim);
-        // The map caches the colour of every highlighted region; different materials need those hashes dropped.
-        if (previous != null && !sameMaterials(previous, ores)) {
+        // 首次写入或矿物/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
+        if (previous == null || !sameEntry(previous, ores)) {
             GroupingMapRenderer.markRefreshPending();
         }
     }
 
-    private static boolean sameMaterials(ProspectorMode.OreInfo[] a, ProspectorMode.OreInfo[] b) {
+    private static boolean sameEntry(ProspectorMode.OreInfo[] a, ProspectorMode.OreInfo[] b) {
         if (a.length != b.length) return false;
         for (int i = 0; i < a.length; i++) {
-            if (a[i].material() != b[i].material() || a[i].weight() != b[i].weight()) return false;
+            if (a[i].material() != b[i].material() || a[i].weight() != b[i].weight() ||
+                    a[i].yield() != b[i].yield() || a[i].left() != b[i].left()) {
+                return false;
+            }
         }
         return true;
     }

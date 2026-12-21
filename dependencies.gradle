@@ -61,6 +61,7 @@ dependencies {
     modCompileOnly(forge.embeddium)
 
     // Teams
+    modCompileOnly(forge.architectury)
     modCompileOnly(forge.ftblibrary)
     modCompileOnly(forge.ftbteams)
     modCompileOnly(forge.ftbquests)

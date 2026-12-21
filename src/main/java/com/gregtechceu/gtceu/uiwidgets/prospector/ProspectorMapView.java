@@ -9,6 +9,7 @@ import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.uipro.Level;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.canvas.CanvasItem;
@@ -332,6 +333,15 @@ public class ProspectorMapView extends UIElement {
             var packet = new PacketProspecting(centerChunkX + ox, centerChunkZ + oz, mode);
             mode.scan(packet.data, chunk);
             writeUpdateInfo(-1, packet::writePacketData);
+            if (player instanceof ServerPlayer serverPlayer) {
+                if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
+                    TeamProspectingService.onBedrockFluidDiscovered(serverPlayer, level.dimension(),
+                            packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
+                } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
+                    TeamProspectingService.onBedrockOreDiscovered(serverPlayer, level.dimension(),
+                            packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
+                }
+            }
             chunkIndex++;
             if (options.drainHeld() && !player.isCreative() && held.getItem() instanceof IComponentItem componentItem) {
                 for (var component : componentItem.getComponents()) {

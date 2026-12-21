@@ -28,8 +28,9 @@ public class FluidCache {
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
         ProspectorMode.FluidInfo previous = fluidCache.put(dim, pos, fluid);
         addMarker(pos, fluid, dim);
-        // The map caches the colour of every highlighted region; a different fluid needs those hashes dropped.
-        if (previous != null && previous.fluid() != fluid.fluid()) {
+        // 首次写入或流体/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
+        if (previous == null || previous.fluid() != fluid.fluid() || previous.yield() != fluid.yield() ||
+                previous.left() != fluid.left()) {
             GroupingMapRenderer.markRefreshPending();
         }
     }

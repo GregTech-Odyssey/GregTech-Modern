@@ -1,6 +1,8 @@
 package com.gregtechceu.gtceu.common.network.packets.prospecting;
 
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
+import com.gregtechceu.gtceu.api.registry.GTRegistries;
+import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 
 import com.lowdragmc.lowdraglib.networking.IHandlerContext;
 
@@ -24,6 +26,11 @@ public class SPacketProspectBedrockOre extends SPacketProspect<ProspectorMode.Or
 
     @Override
     public void execute(IHandlerContext handler) {
-        // todo: add cache for bedrock ore veins
+        data.rowMap().forEach((level, ores) -> ores.forEach((blockPos, ore) -> {
+            if (ore == null) return;
+            var definition = ore.vein() == null ? null : GTRegistries.BEDROCK_ORE_DEFINITIONS.get(ore.vein());
+            ProspectorMode.OreInfo[] entries = definition != null ? ProspectorMode.OreInfo.entriesOf(definition, ore.vein(), ore.yield(), ore.left()) : new ProspectorMode.OreInfo[] { ore };
+            GTClientCache.instance.addBedrockOre(level, blockPos.getX() >> 4, blockPos.getZ() >> 4, entries);
+        }));
     }
 }

@@ -1,6 +1,8 @@
 package com.gregtechceu.gtceu.integration.map;
 
 import com.gregtechceu.gtceu.GTCEu;
+import com.gregtechceu.gtceu.common.network.GTNetwork;
+import com.gregtechceu.gtceu.common.network.packets.prospecting.CPacketProspectCacheReady;
 import com.gregtechceu.gtceu.integration.map.cache.client.IClientCache;
 
 import net.minecraft.client.Minecraft;
@@ -62,7 +64,14 @@ public class ClientCacheManager {
             // the map mod may still hold highlights computed from the previous contents of these caches
             GroupingMapRenderer.getInstance().refreshMarkers();
             shouldInit = false;
+            if (Minecraft.getInstance().getConnection() != null) {
+                GTNetwork.NETWORK.sendToServer(new CPacketProspectCacheReady());
+            }
         }
+    }
+
+    public static boolean isInitialized() {
+        return !shouldInit;
     }
 
     private static void loadCaches() {
