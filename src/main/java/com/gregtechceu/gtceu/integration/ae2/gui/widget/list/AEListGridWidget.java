@@ -103,7 +103,7 @@ public abstract class AEListGridWidget extends DraggableScrollableWidgetGroup {
         }
     }
 
-    protected void writeListChange(FriendlyByteBuf buffer) {
+    private void writeListChange(FriendlyByteBuf buffer) {
         buffer.writeVarInt(this.changeMap.size());
         this.changeMap.reference2LongEntrySet().fastForEach(entry -> {
             entry.getKey().writeToPacket(buffer);

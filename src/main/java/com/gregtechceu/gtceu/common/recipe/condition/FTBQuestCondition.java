@@ -12,17 +12,14 @@ import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 import net.minecraft.network.chat.Component;
 
 import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
-import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
-import dev.ftb.mods.ftbquests.quest.QuestObject;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import dev.ftb.mods.ftbquests.client.FTBQuestsClient;
+import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
 
 public class FTBQuestCondition extends RecipeCondition {
 
     private static final Component COMPLETED = Component.translatable("gtceu.recipe.info.quest");
     private static final Component NOT_COMPLETED = Component.translatable("gtceu.recipe.info.quest_not_completed");
 
-    private static final Long2ObjectOpenHashMap<QuestObject> QUEST_CACHE = new Long2ObjectOpenHashMap<>();
-    private static BaseQuestFile cachedQuestFile;
     private final long parsedQuestId;
 
     public FTBQuestCondition(boolean isReverse, long questId) {
@@ -30,23 +27,13 @@ public class FTBQuestCondition extends RecipeCondition {
         this.parsedQuestId = questId;
     }
 
-    public static void clearCache() {
-        cachedQuestFile = null;
-        QUEST_CACHE.clear();
-    }
-
     private Component questTitle() {
-        var file = FTBQuestsAPI.api().getQuestFile(GTCEu.isClientThread());
-        var quest = file == null ? null : file.get(parsedQuestId);
-        return quest == null ? Component.literal(Long.toHexString(parsedQuestId)) : quest.getTitle();
-    }
-
-    private QuestObject getQuest(BaseQuestFile questFile) {
-        if (cachedQuestFile != questFile) {
-            cachedQuestFile = questFile;
-            QUEST_CACHE.clear();
+        if (GTCEu.isClientSide() && !GTCEu.isClientThread()) {
+            return Component.literal(QuestObjectBase.getCodeString(parsedQuestId));
         }
-        return QUEST_CACHE.computeIfAbsent(parsedQuestId, questFile::get);
+        var file = GTCEu.isClientSide() ? FTBQuestsClient.getClientQuestFile() : FTBQuestsAPI.api().getQuestFile(false);
+        var quest = file == null ? null : file.get(parsedQuestId);
+        return quest == null ? Component.literal(QuestObjectBase.getCodeString(parsedQuestId)) : quest.getTitle();
     }
 
     @Override
@@ -68,8 +55,10 @@ public class FTBQuestCondition extends RecipeCondition {
     public boolean testCondition(IRecipeHandlerHolder holder, RecipeHandlerUnit unit, GTRecipeDefinition recipe) {
         MachineOwner owner = holder.self().getOwner();
         if (!(owner instanceof FTBOwner ftbOwner)) return false;
-        if (ftbOwner.getTeam() == null) return false;
-        BaseQuestFile questFile = FTBQuestsAPI.api().getQuestFile(false);
-        return questFile.getOrCreateTeamData(ftbOwner.getTeam()).isCompleted(getQuest(questFile));
+        var team = ftbOwner.getTeam();
+        if (team == null) return false;
+        var file = FTBQuestsAPI.api().getQuestFile(false);
+        var quest = file == null ? null : file.get(parsedQuestId);
+        return quest != null && file.getOrCreateTeamData(team).isCompleted(quest);
     }
 }

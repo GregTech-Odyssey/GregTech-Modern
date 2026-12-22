@@ -43,10 +43,12 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
     @Override
     protected void addTooltip(CompoundTag capData, ITooltip tooltip, Player player, BlockAccessor block,
                               BlockEntity blockEntity, IPluginConfig config) {
-        if (!capData.contains("Energy") || !capData.contains("MaxEnergy")) return;
+        var stored = capData.getByteArray("Energy");
+        var capacity = capData.getByteArray("MaxEnergy");
+        if (stored.length == 0 || capacity.length == 0) return;
 
-        var energy = new BigInteger(capData.getByteArray("Energy"));
-        var maxEnergy = new BigInteger(capData.getByteArray("MaxEnergy"));
+        var energy = new BigInteger(stored);
+        var maxEnergy = new BigInteger(capacity);
         if (maxEnergy.compareTo(BigInteger.ZERO) <= 0) return;
         var progress = getProgress(energy, maxEnergy);
 
