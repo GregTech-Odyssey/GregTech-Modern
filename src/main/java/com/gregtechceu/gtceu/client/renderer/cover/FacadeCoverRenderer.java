@@ -20,6 +20,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -35,7 +36,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Quaternionf;
 
-import java.util.LinkedList;
 import java.util.List;
 
 /**
@@ -45,6 +45,9 @@ import java.util.List;
 public class FacadeCoverRenderer implements ICoverRenderer {
 
     public final static FacadeCoverRenderer INSTANCE = new FacadeCoverRenderer();
+    private static final AABB ITEM_BOUNDS = new AABB(0.01, 0.01, 0.01, 0.99, 0.99, 1 / 16f);
+    private static final ResourceLocation BACK_TEXTURE = GTCEu.id("block/cable/wire");
+    private static final Quaternionf FIRST_PERSON_ROTATION = new Quaternionf().rotationY((float) (Math.PI / 2));
 
     protected FacadeCoverRenderer() {}
 
@@ -74,27 +77,22 @@ public class FacadeCoverRenderer implements ICoverRenderer {
                         transformType == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) {
                     matrixStack.translate(0.5, 0.5, 0.5);
 
-                    matrixStack.mulPose(new Quaternionf().rotationY((float) (Math.PI / 2)));
+                    matrixStack.mulPose(FIRST_PERSON_ROTATION);
                     matrixStack.translate(-0.5, -0.5, -0.5);
                 }
                 var pose = matrixStack.last();
 
                 var level = new FacadeBlockAndTintGetter(mc.level, BlockPos.ZERO, blockState, null);
-                var quads = new LinkedList<>(ModelUtil.getBakedModelQuads(model, level, BlockPos.ZERO, blockState,
-                        Direction.NORTH, mc.level.random));
-
-                var cube = new AABB(0.01, 0.01, 0.01, 0.99, 0.99, 1 / 16f);
-
-                for (Direction side : GTUtil.DIRECTIONS) {
-                    if (side != Direction.NORTH) {
-                        quads.add(FaceQuad.builder(side, ModelFactory.getBlockSprite(GTCEu.id("block/cable/wire")))
-                                .cube(cube).cubeUV().tintIndex(-1).bake());
-                    }
+                var quads = ModelUtil.getBakedModelQuads(model, level, BlockPos.ZERO, blockState, Direction.NORTH, mc.level.random);
+                var consumer = buffer.getBuffer(RenderType.cutout());
+                for (BakedQuad quad : quads) {
+                    consumer.putBulkData(pose, quad, 1, 1, 1, combinedLight, combinedOverlay);
                 }
-
-                for (BakedQuad bakedQuad : quads) {
-                    buffer.getBuffer(RenderType.cutout()).putBulkData(pose, bakedQuad, 1, 1, 1, combinedLight,
-                            combinedOverlay);
+                var sprite = ModelFactory.getBlockSprite(BACK_TEXTURE);
+                for (Direction side : GTUtil.DIRECTIONS) {
+                    if (side == Direction.NORTH) continue;
+                    var quad = FaceQuad.builder(side, sprite).cube(ITEM_BOUNDS).cubeUV().tintIndex(-1).bake();
+                    consumer.putBulkData(pose, quad, 1, 1, 1, combinedLight, combinedOverlay);
                 }
 
                 matrixStack.popPose();

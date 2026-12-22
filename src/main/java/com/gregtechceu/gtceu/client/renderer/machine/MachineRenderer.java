@@ -102,12 +102,10 @@ public class MachineRenderer extends TextureOverrideRenderer
                                 return quads;
                             }
                         });
+                if (gui) ((MultiBufferSource.BufferSource) buffer).endBatch();
             } finally {
                 IItemRendererProvider.disabled.set(previous);
-            }
-            if (gui) {
-                ((MultiBufferSource.BufferSource) buffer).endBatch();
-                Lighting.setupFor3DItems();
+                if (gui) Lighting.setupFor3DItems();
             }
         }
     }

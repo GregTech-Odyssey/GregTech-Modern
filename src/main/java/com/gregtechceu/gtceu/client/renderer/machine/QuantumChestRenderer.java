@@ -58,12 +58,13 @@ public class QuantumChestRenderer extends StorageMachineRenderer {
                            MultiBufferSource buffer, int combinedLight, int combinedOverlay, BakedModel model) {
         if (CREATIVE_CHEST_ITEM == null) CREATIVE_CHEST_ITEM = GTMachines.CREATIVE_ITEM.asItem();
         model = getItemBakedModel();
-        if (model != null && stack.hasTag()) {
+        var stored = stack.getTagElement("stored");
+        if (model != null && stored != null) {
             poseStack.pushPose();
             model.getTransforms().getTransform(transformType).apply(leftHand, poseStack);
             poseStack.translate(-0.5D, -0.5D, -0.5D);
 
-            ItemStack itemStack = ItemStack.of(stack.getTag().getCompound("stored"));
+            ItemStack itemStack = ItemStack.of(stored);
             long storedAmount = stack.getTag().getLong("storedAmount");
             var minecraft = Minecraft.getInstance();
             float tick = minecraft.level == null ? 0 : minecraft.level.getGameTime() + minecraft.getFrameTime();

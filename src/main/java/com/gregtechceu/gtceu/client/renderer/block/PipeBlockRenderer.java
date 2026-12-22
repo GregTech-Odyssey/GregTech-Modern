@@ -75,7 +75,9 @@ public class PipeBlockRenderer implements ICoverableRenderer {
             var modelFacing = side == null ? null : ModelFactory.modelFacing(side, pipeNode.getCoverContainer().getFrontFacing());
             ICoverableRenderer.super.renderCovers(quads, side, rand, pipeNode.getCoverContainer(), modelFacing, pos, level, modelState);
             if (side != null && pipeNode.getFrameMaterial() != null && (pipeNode.getConnections() & 1 << (12 + side.get3DDataValue())) == 0) {
-                BlockState blockState = GTMaterialBlocks.MATERIAL_BLOCKS.get(TagPrefix.frameGt, pipeNode.getFrameMaterial()).getDefaultState();
+                var frame = GTMaterialBlocks.MATERIAL_BLOCKS.get(TagPrefix.frameGt, pipeNode.getFrameMaterial());
+                if (frame == null) return quads;
+                BlockState blockState = frame.getDefaultState();
                 var frameModel = Minecraft.getInstance().getBlockRenderer().getBlockModel(blockState);
                 for (var quad : frameModel.getQuads(blockState, side, rand)) {
                     quads.add(new BakedQuad(quad.getVertices(), quad.getTintIndex() + (quad.isTinted() ? 3 : 0), quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion()));

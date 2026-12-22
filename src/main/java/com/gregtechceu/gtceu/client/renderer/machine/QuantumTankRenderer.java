@@ -64,16 +64,18 @@ public class QuantumTankRenderer extends StorageMachineRenderer {
     }
 
     @Override
+    @OnlyIn(Dist.CLIENT)
     public void renderItem(ItemStack stack, ItemDisplayContext transformType, boolean leftHand, PoseStack poseStack,
                            MultiBufferSource buffer, int combinedLight, int combinedOverlay, BakedModel model) {
         if (CREATIVE_FLUID_ITEM == null) CREATIVE_FLUID_ITEM = GTMachines.CREATIVE_FLUID.asItem();
         model = getItemBakedModel();
-        if (model != null && stack.hasTag()) {
+        var storedTag = stack.getTagElement("stored");
+        if (model != null && storedTag != null) {
             poseStack.pushPose();
             model.getTransforms().getTransform(transformType).apply(leftHand, poseStack);
             poseStack.translate(-0.5D, -0.5D, -0.5D);
 
-            FluidStack stored = FluidStack.loadFluidStackFromNBT(stack.getTag().getCompound("stored"));
+            FluidStack stored = FluidStack.loadFluidStackFromNBT(storedTag);
             long storedAmount = stack.getTag().getLong("storedAmount");
             if (storedAmount == 0 && !stored.isEmpty()) storedAmount = stored.getAmount();
             long maxAmount = 0;
