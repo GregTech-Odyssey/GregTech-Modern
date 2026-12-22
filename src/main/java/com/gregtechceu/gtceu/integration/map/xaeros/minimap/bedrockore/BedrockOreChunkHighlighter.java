@@ -31,7 +31,7 @@ public class BedrockOreChunkHighlighter extends ChunkHighlighter {
     protected int[] getColors(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
         if (!isEnabled()) return null;
 
-        var dimensionMap = XaerosRenderer.bedrockOreElements.get(dimension);
+        var dimensionMap = XaerosRenderer.bedrockOres(dimension);
         ProspectorMode.OreInfo[] ores = dimensionMap.get(new ChunkPos(chunkX, chunkZ));
         if (ores == null || ores.length == 0) return null;
 
@@ -63,7 +63,7 @@ public class BedrockOreChunkHighlighter extends ChunkHighlighter {
 
     @Override
     public boolean chunkIsHighlit(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
-        ProspectorMode.OreInfo[] ores = XaerosRenderer.bedrockOreElements.get(dimension, new ChunkPos(chunkX, chunkZ));
+        ProspectorMode.OreInfo[] ores = XaerosRenderer.bedrockOres(dimension).get(new ChunkPos(chunkX, chunkZ));
         return isEnabled() && ores != null && ores.length > 0;
     }
 }

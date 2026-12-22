@@ -3,7 +3,6 @@ package com.gregtechceu.gtceu.api.gui.misc;
 import com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper;
 import com.gregtechceu.gtceu.api.data.chemical.material.Material;
 import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
-import com.gregtechceu.gtceu.api.data.tag.TagUtil;
 import com.gregtechceu.gtceu.api.data.worldgen.bedrock.BedrockVeinEntry;
 import com.gregtechceu.gtceu.api.data.worldgen.bedrock.BedrockVeinKind;
 import com.gregtechceu.gtceu.api.data.worldgen.bedrockfluid.BedrockFluidDefinition;
@@ -29,10 +28,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraftforge.common.Tags;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gto.datasynclib.datastream.codec.ByteBufCodecs;
@@ -55,17 +56,22 @@ public abstract class ProspectorMode<T> {
 
         @Override
         public void scan(String[][][] storage, LevelChunk chunk) {
+            var sections = new LevelChunkSection[chunk.getSectionsCount()];
+            int count = 0;
+            for (int i = sections.length - 1; i >= 0; i--) {
+                var section = chunk.getSection(i);
+                if (!section.hasOnlyAir()) sections[count++] = section;
+            }
+            if (count == 0) return;
             var column = new ArrayList<String>();
-            var oreTag = TagUtil.createBlockTag("ores");
             for (int x = 0; x < 16; x++) {
                 for (int z = 0; z < 16; z++) {
                     column.clear();
-                    for (int sectionIndex = chunk.getSectionsCount() - 1; sectionIndex >= 0; sectionIndex--) {
-                        var section = chunk.getSection(sectionIndex);
-                        if (section.hasOnlyAir()) continue;
+                    for (int i = 0; i < count; i++) {
+                        var section = sections[i];
                         for (int y = 15; y >= 0; y--) {
                             var state = section.getBlockState(x, y, z);
-                            if (state.is(oreTag)) {
+                            if (state.is(Tags.Blocks.ORES)) {
                                 var itemName = BLOCK_CACHE.computeIfAbsent(state, blockState -> {
                                     var name = RegistryEntry.get(blockState.getBlock()).toString();
                                     var entry = ChemicalHelper.getMaterialEntry(blockState.getBlock());

@@ -22,15 +22,14 @@ public abstract class WorldCache {
     }
 
     public List<GeneratedVeinMetadata> getNearbyVeins(ResourceKey<Level> dim, BlockPos pos, int blockRadius) {
-        if (cache.containsKey(dim)) {
-            return cache.get(dim).getNearbyVeins(pos, blockRadius);
-        }
-        return new ArrayList<>();
+        var dimension = cache.get(dim);
+        return dimension == null ? new ArrayList<>() : dimension.getNearbyVeins(pos, blockRadius);
     }
 
     public List<GeneratedVeinMetadata> getVeinsInArea(ResourceKey<Level> dim, int[] bounds) {
-        if (cache.containsKey(dim)) {
-            return cache.get(dim).getVeinsInBounds(
+        var dimension = cache.get(dim);
+        if (dimension != null) {
+            return dimension.getVeinsInBounds(
                     new BlockPos(bounds[0], 0, bounds[1]),
                     new BlockPos(bounds[0] + bounds[2], 0, bounds[1] + bounds[3]));
         }

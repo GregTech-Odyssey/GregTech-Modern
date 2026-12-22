@@ -29,10 +29,9 @@ public class ServerCache extends WorldCache {
 
     public void maybeInitWorld(ServerLevel world) {
         ResourceKey<Level> dim = world.dimension();
-        cache.computeIfAbsent(dim, k -> new DimensionCache());
-        if (!saveData.containsKey(dim)) {
-            saveData.put(dim, ServerCacheSavedData.init(world, cache.get(dim)));
-        }
+        var dimension = cache.computeIfAbsent(dim, k -> new DimensionCache());
+        var saved = saveData.computeIfAbsent(dim, k -> ServerCacheSavedData.init(world, dimension));
+        if (dimension.dirty) saved.setDirty();
     }
 
     public void invalidateWorld(ServerLevel world) {
@@ -83,7 +82,7 @@ public class ServerCache extends WorldCache {
             }
         }
 
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectByOreMaterial(ResourceKey<Level> dim, Material material, BlockPos origin, ServerPlayer player,
@@ -96,7 +95,7 @@ public class ServerCache extends WorldCache {
                 foundVeins.add(nearbyVein);
             }
         }
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectByDepositName(ResourceKey<Level> dim, String depositName, BlockPos origin, ServerPlayer player,
@@ -109,18 +108,21 @@ public class ServerCache extends WorldCache {
                 foundVeins.add(nearbyVein);
             }
         }
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectAllInChunk(ResourceKey<Level> dim, ChunkPos pos, ServerPlayer player) {
         var dimension = cache.get(dim);
         if (dimension == null) return;
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, dimension.getVeinsInChunk(pos)), player);
+        sendProspectedVeins(dim, dimension.getVeinsInChunk(pos), player);
+    }
+
+    private static void sendProspectedVeins(ResourceKey<Level> dim, List<GeneratedVeinMetadata> veins, ServerPlayer player) {
+        if (!veins.isEmpty()) GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, veins), player);
     }
 
     public void removeAllInChunk(ResourceKey<Level> dim, ChunkPos pos) {
-        if (cache.containsKey(dim)) {
-            cache.get(dim).removeAllInChunk(pos);
-        }
+        var dimension = cache.get(dim);
+        if (dimension != null) dimension.removeAllInChunk(pos);
     }
 }

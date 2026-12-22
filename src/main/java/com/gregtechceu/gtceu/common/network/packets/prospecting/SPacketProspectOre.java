@@ -35,8 +35,8 @@ public class SPacketProspectOre extends SPacketProspect<GeneratedVeinMetadata> {
     @Override
     public void execute(IHandlerContext handler) {
         data.rowMap().forEach((level, ores) -> ores.forEach((blockPos, vein) -> {
-            var grid = new GridPos(vein.originChunk());
-            GTClientCache.instance.addVein(level, grid.x, grid.z, vein);
+            var center = vein.center();
+            GTClientCache.instance.addVein(level, GridPos.blockToGridCoords(center.getX()), GridPos.blockToGridCoords(center.getZ()), vein);
         }));
     }
 }
