@@ -37,6 +37,7 @@ import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 import java.util.ArrayList;
@@ -83,6 +84,11 @@ public class VeinedVeinGenerator extends VeinGenerator {
 
     @Override
     public Long2ObjectMap<SectionOreBlockPlacer> generate(WorldGenLevel level, RandomSource random, GTOreDefinition entry, BlockPos origin) {
+        int originY = origin.getY();
+        int minY = originY - this.minYLevel;
+        int maxY = this.maxYLevel - originY;
+        if (minY < 0 || maxY < 0) return Long2ObjectMaps.emptyMap();
+
         Long2ObjectOpenHashMap<SectionOreBlockPlacer> generatedBlocks = new Long2ObjectOpenHashMap<>();
         Registry<? extends DensityFunction> densityFunctions = level.registryAccess().registry(Registries.DENSITY_FUNCTION).get();
         RandomState randomState = level.getLevel().getChunkSource().randomState();
@@ -95,10 +101,6 @@ public class VeinedVeinGenerator extends VeinGenerator {
         final Blender finalizedBlender = blender;
         DensityFunction veinToggle = mapToNoise(densityFunctions.get(GTFeatures.NEW_ORE_VEIN_TOGGLE), randomState);
         DensityFunction veinRidged = mapToNoise(densityFunctions.get(GTFeatures.NEW_ORE_VEIN_RIDGED), randomState);
-        int originY = origin.getY();
-        int minY = originY - this.minYLevel;
-        int maxY = this.maxYLevel - originY;
-        if (minY < 0 || maxY < 0) return generatedBlocks;
 
         int lowY = Math.min(maxY, minY);
         double edgeRoundoff = Mth.clampedMap(lowY, 0.0, edgeRoundoffBegin, -maxEdgeRoundoff, 0.0);

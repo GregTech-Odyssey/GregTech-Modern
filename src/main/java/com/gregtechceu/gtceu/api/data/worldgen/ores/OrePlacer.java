@@ -3,6 +3,7 @@ package com.gregtechceu.gtceu.api.data.worldgen.ores;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
@@ -58,10 +59,13 @@ public class OrePlacer {
     public void placeVein(long chunk, RandomSource random, BulkSectionAccess access, GeneratedVein generatedVein, @Nullable RuleTest targetOverride) {
         RuleTest layerTarget = targetOverride != null ? targetOverride : generatedVein.getLayer().getTarget();
         Long2ObjectMap<SectionOreBlockPlacer> placers = generatedVein.consumeOres(chunk);
+        if (placers.isEmpty()) return;
+        var origin = new BlockPos.MutableBlockPos();
         for (ObjectIterator<Long2ObjectMap.Entry<SectionOreBlockPlacer>> it = Long2ObjectMaps.fastIterator(placers); it.hasNext();) {
             var entry = it.next();
-            SectionPos sectionPos = SectionPos.of(entry.getLongKey());
-            LevelChunkSection section = access.getSection(sectionPos.origin());
+            long key = entry.getLongKey();
+            origin.set(SectionPos.x(key) << 4, SectionPos.y(key) << 4, SectionPos.z(key) << 4);
+            LevelChunkSection section = access.getSection(origin);
             if (section != null) entry.getValue().placeSectionBlocks(access, section, layerTarget, random);
         }
     }

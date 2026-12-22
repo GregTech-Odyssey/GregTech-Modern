@@ -57,14 +57,11 @@ public class OreGenerator {
 
         var dimension = level.getLevel().dimension();
         var dimensionId = dimension.location();
-        Holder<Biome> biome = level.getBiome(veinCenter);
-        int gridSize = ConfigHolder.INSTANCE.worldgen.oreVeins.oreVeinGridSize;
-        int gridX = Math.floorDiv(chunkPos.x, gridSize);
-        int gridZ = Math.floorDiv(chunkPos.z, gridSize);
-
+        Holder<Biome> biome = null;
         List<GeneratedVeinMetadata> metadata = new ArrayList<>();
         for (IWorldGenLayer layer : WorldGeneratorUtils.WORLD_GEN_LAYERS.values()) {
             if (!layer.isApplicableForLevel(dimensionId)) continue;
+            if (biome == null) biome = level.getBiome(veinCenter);
             GTOreDefinition entry = getEntry(level, biome, random, layer);
             if (entry == null) continue;
 
@@ -72,12 +69,17 @@ public class OreGenerator {
             BlockPos origin = computeVeinOrigin(level, chunkGenerator, chunkPos, random, veinCenter, entry)
                     .orElseThrow(() -> new IllegalStateException("Cannot determine y coordinate for vein " + id + " at " + veinCenter));
 
-            GeneratedVeinMetadata data = new GeneratedVeinMetadata(id, chunkPos, origin, entry);
+            metadata.add(new GeneratedVeinMetadata(id, chunkPos, origin, entry));
+        }
+        if (metadata.isEmpty()) return Collections.emptyList();
+        int gridSize = ConfigHolder.INSTANCE.worldgen.oreVeins.oreVeinGridSize;
+        int gridX = Math.floorDiv(chunkPos.x, gridSize);
+        int gridZ = Math.floorDiv(chunkPos.z, gridSize);
+        for (var data : metadata) {
             logVeinGeneration(data);
             ServerCache.instance.addVein(dimension, gridX, gridZ, data);
-            metadata.add(data);
         }
-        return metadata.isEmpty() ? Collections.emptyList() : metadata;
+        return metadata;
     }
 
     public List<GeneratedIndicators> generateIndicators(WorldGenLevel level, List<GeneratedVeinMetadata> metadata,

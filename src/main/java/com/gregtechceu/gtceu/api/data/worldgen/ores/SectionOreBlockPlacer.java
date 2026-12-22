@@ -17,7 +17,7 @@ import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 /**
- * Batches generated ore placements for a single 16x16x16 section.
+ * Batches generated ore placements for a single 16x16x16 section, preserving insertion order and duplicate positions.
  * Populated single-threaded during vein generation, then safely read-only during chunk placement.
  */
 @MethodsReturnNonnullByDefault
@@ -99,19 +99,6 @@ public final class SectionOreBlockPlacer {
     /** Creates an empty section batch backed by {@code blockPlacer}. */
     public static SectionOreBlockPlacer create(BlockPlacer blockPlacer) {
         return new SectionOreBlockPlacer(blockPlacer);
-    }
-
-    /** Returns the section batch containing the supplied packed block position. */
-    public static SectionOreBlockPlacer getOrCreate(Long2ObjectOpenHashMap<SectionOreBlockPlacer> sections,
-                                                    long blockPos, BlockPlacer blockPlacer) {
-        long sectionPos = SectionPos.asLong(BlockPos.getX(blockPos) >> 4, BlockPos.getY(blockPos) >> 4,
-                BlockPos.getZ(blockPos) >> 4);
-        SectionOreBlockPlacer existing = sections.get(sectionPos);
-        if (existing != null) return existing;
-
-        SectionOreBlockPlacer created = new SectionOreBlockPlacer(blockPlacer);
-        sections.put(sectionPos, created);
-        return created;
     }
 
     /** Adds a position with its placement seed. */
