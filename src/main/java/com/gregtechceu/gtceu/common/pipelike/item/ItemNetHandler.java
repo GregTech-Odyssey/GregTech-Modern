@@ -294,33 +294,28 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public long insertOverRobotArm(IKeyHandler<AEItemKey> handler, RobotArmCover arm, AEItemKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
-        int rate = arm.getFilterHandler().getFilter().testItemCount(Keys.displayStack(key));
-        long count;
         switch (arm.getTransferMode()) {
             case TRANSFER_ANY:
                 return insert(handler, key, amount, simulate, allowed, ignoreLimit);
             case KEEP_EXACT:
-                if (arm.getFilterHandler().getFilter().supportsAmounts()) {
-                    count = rate - countStack(handler, key, arm);
-                } else {
-                    count = rate;
-                }
+                long count = arm.getFilteredItemAmount(key) - countStack(handler, key, arm);
                 if (count <= 0) return 0;
-                count = Math.min(allowed, Math.min(amount, count));
-                return insert(handler, key, amount, simulate, count, ignoreLimit);
+                return insert(handler, key, amount, simulate, Math.min(allowed, count), ignoreLimit);
             case TRANSFER_EXACT:
-                long max = allowed + arm.getBuffer();
-                count = Math.min(max, Math.min(rate, amount));
-                if (count < rate) {
-                    if (!simulate) arm.buffer(Keys.saturatedInt(allowed));
-                    return 0;
-                } else if (!simulate) {
-                    arm.clearBuffer();
-                }
-                if (insert(handler, key, amount, true, count, ignoreLimit) != count) {
+                int rate = arm.getFilteredItemAmount(key);
+                if (rate <= 0 || amount < rate) return 0;
+                if (allowed < rate - arm.getBuffer()) {
+                    if (!simulate) arm.buffer((int) allowed);
                     return 0;
                 }
-                return insert(handler, key, amount, simulate, count, ignoreLimit);
+                if (handler.insert(key, rate, true) != rate) return 0;
+                if (simulate) {
+                    if (!ignoreLimit) transfer(true, rate);
+                    return rate;
+                }
+                long inserted = insert(handler, key, amount, false, rate, ignoreLimit);
+                if (inserted > 0) arm.clearBuffer();
+                return inserted;
         }
         return 0;
     }

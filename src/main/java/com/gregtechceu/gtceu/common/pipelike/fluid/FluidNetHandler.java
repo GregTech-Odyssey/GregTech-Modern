@@ -139,9 +139,13 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
                 return fill(handler, key, toFill, simulate, toFill, ignoreLimit);
             case TRANSFER_EXACT:
                 int exactAmount = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
-                if (exactAmount <= 0) return 0;
-                long exact = Math.min(allowed, Math.min(amount, exactAmount));
-                return fill(handler, key, exact, simulate, exact, ignoreLimit);
+                if (exactAmount <= 0 || allowed < exactAmount || amount < exactAmount) return 0;
+                if (handler.insert(key, exactAmount, true) != exactAmount) return 0;
+                if (simulate) {
+                    if (!ignoreLimit) transfer(true, exactAmount);
+                    return exactAmount;
+                }
+                return fill(handler, key, amount, false, exactAmount, ignoreLimit);
             default:
                 return fill(handler, key, amount, simulate, allowed, ignoreLimit);
         }

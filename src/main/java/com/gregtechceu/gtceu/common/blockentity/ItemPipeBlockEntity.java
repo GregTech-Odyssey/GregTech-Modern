@@ -198,10 +198,13 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
             ItemPipeNet currentItemPipeNet = this.currentItemPipeNet.get();
             if (currentItemPipeNet != null && currentItemPipeNet.isValid() && currentItemPipeNet.containsNode(getPipeLongPos())) return currentItemPipeNet;
             currentItemPipeNet = itemPipeBlock.getWorldPipeNet(serverLevel).getNetFromPos(getBlockPos(), getPipeLongPos());
-            this.currentItemPipeNet = new WeakReference<>(currentItemPipeNet);
-            return currentItemPipeNet;
+            if (currentItemPipeNet != null) {
+                this.currentItemPipeNet = new WeakReference<>(currentItemPipeNet);
+                return currentItemPipeNet;
+            }
         }
-        return this.currentItemPipeNet.get();
+        currentItemPipeNet.clear();
+        return null;
     }
 
     /**

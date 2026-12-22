@@ -119,7 +119,7 @@ public class RobotArmCover extends ConveyorCover {
         return moveInventoryItems(sourceInventory, targetInventory, sourceItemAmounts, maxTransferAmount);
     }
 
-    private int getFilteredItemAmount(AEItemKey key) {
+    public int getFilteredItemAmount(AEItemKey key) {
         if (!filterHandler.isFilterPresent()) return globalTransferLimit;
         ItemFilter filter = filterHandler.getFilter();
         return filter.supportsAmounts() ? filter.testItemCount(key.getReadOnlyStack()) : globalTransferLimit;

@@ -101,6 +101,8 @@ public final class CableBlockEntity extends PipeBlockEntity<Insulation, WireProp
         currentEnergyNet = worldENet.getNetFromPos(getBlockPos(), getPipeLongPos());
         if (currentEnergyNet != null) {
             this.currentEnergyNet = new WeakReference<>(currentEnergyNet);
+        } else {
+            this.currentEnergyNet.clear();
         }
         return currentEnergyNet;
     }
@@ -209,7 +211,7 @@ public final class CableBlockEntity extends PipeBlockEntity<Insulation, WireProp
     }
 
     private void applyHeat(int amount) {
-        heatQueue += amount;
+        heatQueue = (int) Math.min(meltTemp, (long) heatQueue + amount);
         if (!level.isClientSide && heatSubs == null && temperature + heatQueue > defaultTemp) {
             subscribeHeat();
         }

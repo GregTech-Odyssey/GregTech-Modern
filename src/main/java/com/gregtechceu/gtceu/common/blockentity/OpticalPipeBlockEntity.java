@@ -91,6 +91,8 @@ public final class OpticalPipeBlockEntity extends PipeBlockEntity<OpticalPipeTyp
         currentPipeNet = worldNet.getNetFromPos(getPipePos(), getPipeLongPos());
         if (currentPipeNet != null) {
             this.currentPipeNet = new WeakReference<>(currentPipeNet);
+        } else {
+            this.currentPipeNet.clear();
         }
         return currentPipeNet;
     }

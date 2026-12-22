@@ -193,10 +193,13 @@ public final class FluidPipeBlockEntity extends PipeBlockEntity<FluidPipeType, F
             FluidPipeNet currentFluidPipeNet = this.currentFluidPipeNet.get();
             if (currentFluidPipeNet != null && currentFluidPipeNet.isValid() && currentFluidPipeNet.containsNode(getPipeLongPos())) return currentFluidPipeNet;
             currentFluidPipeNet = fluidPipeBlock.getWorldPipeNet(serverLevel).getNetFromPos(getBlockPos(), getPipeLongPos());
-            this.currentFluidPipeNet = new WeakReference<>(currentFluidPipeNet);
-            return currentFluidPipeNet;
+            if (currentFluidPipeNet != null) {
+                this.currentFluidPipeNet = new WeakReference<>(currentFluidPipeNet);
+                return currentFluidPipeNet;
+            }
         }
-        return this.currentFluidPipeNet.get();
+        currentFluidPipeNet.clear();
+        return null;
     }
 
     /**
