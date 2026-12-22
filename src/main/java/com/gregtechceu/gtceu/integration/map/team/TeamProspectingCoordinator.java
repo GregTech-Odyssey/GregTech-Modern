@@ -24,6 +24,7 @@ public final class TeamProspectingCoordinator {
     public static final int DEFAULT_MAX_BYTES_PER_PACKET = 24 * 1024;
     public static final int DEFAULT_MAX_TOTAL_BYTES_PER_TICK = 64 * 1024;
     public static final int DEFAULT_MAX_ENTRIES_PER_PACKET = TeamProspectingBatchCodec.MAX_ENTRIES_PER_PACKET;
+    private static final int MAX_REPLAY_CHECKS_PER_TICK = 8192;
     private static final int MIN_REMAINING_TICK_BYTES = 512;
 
     public interface TeamQuery {
@@ -332,7 +333,7 @@ public final class TeamProspectingCoordinator {
     }
 
     private void stepReplaySessions() {
-        remainingChecks = DEFAULT_MAX_ENTRIES_PER_PACKET;
+        remainingChecks = MAX_REPLAY_CHECKS_PER_TICK;
         int remainingBytes = maxTotalBytesPerTick;
         int count = sessionOrder.size();
         if (count == 0) return;

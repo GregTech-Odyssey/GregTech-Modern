@@ -67,9 +67,10 @@ public final class TeamProspectingSavedData extends SavedData {
     public boolean recordBedrockFluid(UUID teamId, ResourceLocation dimId, long chunkPos, BedrockRecord record) {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
         BedrockRecord prev = dim.bedrockFluids.get(chunkPos);
-        if (record.equals(prev)) return false;
+        if (prev != null && record.observedAt() < prev.observedAt()) return false;
         if (prev == null) dim.fluidChunks.add(chunkPos);
         dim.bedrockFluids.put(chunkPos, record);
+        if (prev != null && record.sameValue(prev)) return false;
         setDirty();
         return true;
     }
@@ -77,9 +78,10 @@ public final class TeamProspectingSavedData extends SavedData {
     public boolean recordBedrockOre(UUID teamId, ResourceLocation dimId, long chunkPos, BedrockRecord record) {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
         BedrockRecord prev = dim.bedrockOres.get(chunkPos);
-        if (record.equals(prev)) return false;
+        if (prev != null && record.observedAt() < prev.observedAt()) return false;
         if (prev == null) dim.oreChunks.add(chunkPos);
         dim.bedrockOres.put(chunkPos, record);
+        if (prev != null && record.sameValue(prev)) return false;
         setDirty();
         return true;
     }

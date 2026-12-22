@@ -27,9 +27,10 @@ public class BedrockOreCache {
      * changed.
      */
     public void addBedrockOre(ResourceKey<Level> dim, int chunkX, int chunkZ, ProspectorMode.OreInfo[] ores) {
+        if (ores.length == 0) return;
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
         var previous = bedrockOreCache.get(dim, pos);
-        if (previous != null && previous.length > 0 && previous[0].observedAt() > ores[0].observedAt()) return;
+        if (previous != null && previous[0].observedAt() > ores[0].observedAt()) return;
         bedrockOreCache.put(dim, pos, ores);
         addMarker(pos, ores, dim);
         // 首次写入或矿物/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
@@ -71,6 +72,7 @@ public class BedrockOreCache {
                     GTUtil.getResourceLocation(tag.getString("dim")));
             ChunkPos pos = new ChunkPos(tag.getLong("pos"));
             var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"), tag.getLong("observedAt"));
+            if (ores.length == 0) continue;
             bedrockOreCache.put(dim, pos, ores);
             addMarker(pos, ores, dim);
         }

@@ -4,11 +4,15 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.item.IElectricItem;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfigurator;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfiguratorButton;
+import com.gregtechceu.gtceu.api.gui.misc.PacketProspecting;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
+import com.gregtechceu.gtceu.api.item.IComponentItem;
 import com.gregtechceu.gtceu.api.item.component.IAddInformation;
 import com.gregtechceu.gtceu.api.item.component.IItemUIFactory;
 import com.gregtechceu.gtceu.api.tooltip.Tips;
 import com.gregtechceu.gtceu.config.ConfigHolder;
+import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
 import com.gregtechceu.gtceu.uiwidgets.item.HeldItemPage;
 import com.gregtechceu.gtceu.uiwidgets.prospector.ProspectorMapView;
@@ -18,6 +22,7 @@ import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -26,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 
+import com.suried.gtoutils.level.LoadedChunks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,8 +39,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformation {
+
+    private static final int CHUNKS_PER_BATCH = 8;
 
     private static final Component DARK_MAP = Component.translatable("gtceu.prospector.ui.dark_map");
     private static final Component LIGHT_MAP = Component.translatable("gtceu.prospector.ui.light_map");
@@ -47,6 +56,54 @@ public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformatio
         this.radius = radius + 1;
         this.modes = Arrays.stream(modes).filter(Objects::nonNull).toArray(ProspectorMode[]::new);
         this.cost = cost;
+    }
+
+    public static int scanBatch(ModularUI gui, boolean drainHeld, ProspectorMode mode, int centerX, int centerZ,
+                                int side, int index, Consumer<PacketProspecting> send) {
+        if (!(gui.entityPlayer instanceof ServerPlayer player)) return index;
+        var level = player.serverLevel();
+        ItemStack stack = ItemStack.EMPTY;
+        ProspectorScannerBehavior scanner = null;
+        if (drainHeld && !player.isCreative()) {
+            if (gui.holder instanceof HeldItemUIFactory.HeldItemHolder holder && !holder.isInvalid()) {
+                stack = held(holder);
+                if (stack.getItem() instanceof IComponentItem item) {
+                    for (var component : item.getComponents()) {
+                        if (component instanceof ProspectorScannerBehavior behavior) {
+                            scanner = behavior;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (scanner == null) {
+                player.closeContainer();
+                return index;
+            }
+        }
+        int end = Math.min(index + CHUNKS_PER_BATCH, side * side);
+        for (; index < end; index++) {
+            int x = centerX + index % side - side / 2;
+            int z = centerZ + index / side - side / 2;
+            var chunk = LoadedChunks.chunk(level, x, z);
+            if (chunk == null) continue;
+            if (scanner != null && !scanner.drainEnergy(stack, false)) {
+                player.closeContainer();
+                return index;
+            }
+            if (mode == ProspectorMode.ORE) {
+                ServerCache.instance.prospectAllInChunk(level.dimension(), chunk.getPos(), player);
+            }
+            var packet = new PacketProspecting(x, z, mode);
+            mode.scan(packet.data, chunk);
+            send.accept(packet);
+            if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
+                TeamProspectingService.onBedrockFluidDiscovered(player, level.dimension(), x, z, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
+            } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
+                TeamProspectingService.onBedrockOreDiscovered(player, level.dimension(), x, z, (ProspectorMode.OreInfo[]) packet.data[0][0]);
+            }
+        }
+        return index;
     }
 
     public int getModeIndex(ItemStack stack) {

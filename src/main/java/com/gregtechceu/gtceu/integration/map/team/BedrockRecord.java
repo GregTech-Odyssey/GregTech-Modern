@@ -11,6 +11,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public record BedrockRecord(ResourceLocation definitionId, int yield, int left, long observedAt) {
 
+    public boolean sameValue(BedrockRecord other) {
+        return yield == other.yield && left == other.left && definitionId.equals(other.definitionId);
+    }
+
     @Nullable
     public static BedrockRecord fromFluidInfo(@Nullable ProspectorMode.FluidInfo info) {
         if (info == null || info.vein() == null) return null;

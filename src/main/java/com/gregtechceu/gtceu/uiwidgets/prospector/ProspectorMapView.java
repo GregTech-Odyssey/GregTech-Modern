@@ -3,13 +3,10 @@ package com.gregtechceu.gtceu.uiwidgets.prospector;
 import com.gregtechceu.gtceu.api.gui.misc.PacketProspecting;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.gui.texture.ProspectingTexture;
-import com.gregtechceu.gtceu.api.item.IComponentItem;
 import com.gregtechceu.gtceu.common.item.ProspectorScannerBehavior;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
-import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
-import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.uipro.Level;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.canvas.CanvasItem;
@@ -32,7 +29,6 @@ import com.gregtechceu.gtceu.uipro.view.ZoomBar;
 import com.gregtechceu.gtceu.uipro.window.MachineWindow;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
-import com.lowdragmc.lowdraglib.gui.factory.HeldItemUIFactory;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 
@@ -42,9 +38,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -317,41 +311,9 @@ public class ProspectorMapView extends UIElement {
             chunkIndex = 0;
         }
         super.detectAndSendChanges();
-        scan();
-    }
-
-    private void scan() {
-        var player = gui.entityPlayer;
-        var level = player.level();
-        var held = player.getItemInHand(gui.holder instanceof HeldItemUIFactory.HeldItemHolder holder ? holder.hand : InteractionHand.MAIN_HAND);
-        while (chunkIndex < scanSide * scanSide) {
-            if (options.drainHeld() && !player.isCreative() && held.getItem() instanceof IComponentItem componentItem) {
-                for (var component : componentItem.getComponents()) {
-                    if (component instanceof ProspectorScannerBehavior prospector && !prospector.drainEnergy(held, false)) {
-                        player.closeContainer();
-                        return;
-                    }
-                }
-            }
-            int ox = chunkIndex % scanSide - chunkRadius + 1;
-            int oz = chunkIndex / scanSide - chunkRadius + 1;
-            var chunk = level.getChunk(centerChunkX + ox, centerChunkZ + oz);
-            if (mode == ProspectorMode.ORE) {
-                ServerCache.instance.prospectAllInChunk(level.dimension(), chunk.getPos(), (ServerPlayer) player);
-            }
-            var packet = new PacketProspecting(centerChunkX + ox, centerChunkZ + oz, mode);
-            mode.scan(packet.data, chunk);
-            writeUpdateInfo(-1, packet::writePacketData);
-            if (player instanceof ServerPlayer serverPlayer) {
-                if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
-                    TeamProspectingService.onBedrockFluidDiscovered(serverPlayer, level.dimension(),
-                            packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
-                } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
-                    TeamProspectingService.onBedrockOreDiscovered(serverPlayer, level.dimension(),
-                            packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
-                }
-            }
-            chunkIndex++;
+        if (chunkIndex < scanSide * scanSide) {
+            chunkIndex = ProspectorScannerBehavior.scanBatch(gui, options.drainHeld(), mode, centerChunkX, centerChunkZ, scanSide, chunkIndex,
+                    packet -> writeUpdateInfo(-1, packet::writePacketData));
         }
     }
 
