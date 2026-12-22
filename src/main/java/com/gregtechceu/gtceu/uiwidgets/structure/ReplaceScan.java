@@ -1,9 +1,11 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
+import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -26,21 +28,34 @@ public final class ReplaceScan {
 
     private ReplaceScan() {}
 
-    public static Result scan(IMultiController controller, Layout layout, Item[] items, boolean flip, Set<StructureBuild.Swap> kept) {
-        var cells = new IntArrayList();
-        var swaps = new Object2IntLinkedOpenHashMap<StructureBuild.Swap>();
+    static Item[] align(IMultiController controller, Layout layout, Item[] items, boolean flip) {
         var level = Minecraft.getInstance().level;
         var machine = controller.self();
-        if (level == null || machine.getLevel() != level) return new Result(cells, swaps);
+        if (level == null || machine.getLevel() != level) return items;
+        return StructureBuild.alignSwaps(level, machine.getPos(), machine.getFrontFacing(), machine.getUpwardsFacing(), flip && machine.allowFlip(), layout, items);
+    }
+
+    public static Result scan(IMultiController controller, Layout layout, Item[] items, boolean flip, Set<StructureBuild.Swap> kept) {
+        return scanAligned(controller, layout, align(controller, layout, items, flip), flip, kept);
+    }
+
+    static Result scanAligned(IMultiController controller, Layout layout, Item[] aligned, boolean flip, Set<StructureBuild.Swap> kept) {
+        var cells = new IntArrayList();
+        var swaps = new Object2IntLinkedOpenHashMap<StructureBuild.Swap>();
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        var player = client.player;
+        var machine = controller.self();
+        if (level == null || player == null || machine.getLevel() != level) return new Result(cells, swaps);
         var origin = machine.getPos();
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
         boolean mirror = flip && machine.allowFlip();
         var layoutCells = layout.cells();
         var pos = new BlockPos.MutableBlockPos();
-        int count = Math.min(items.length, layoutCells.size());
+        int count = Math.min(aligned.length, layoutCells.size());
         for (int i = 0; i < count; i++) {
-            var item = items[i];
+            var item = aligned[i];
             if (item == null || layoutCells.get(i).predicate() instanceof ControllerPredicate) continue;
             layout.worldPos(origin, i, front, up, mirror, pos);
             if (!level.isLoaded(pos)) continue;
@@ -48,6 +63,9 @@ public final class ReplaceScan {
             if (from == null) continue;
             var swap = new StructureBuild.Swap(from, item);
             if (kept.contains(swap)) continue;
+            if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                    !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine()))
+                continue;
             cells.add(i);
             swaps.addTo(swap, 1);
         }
