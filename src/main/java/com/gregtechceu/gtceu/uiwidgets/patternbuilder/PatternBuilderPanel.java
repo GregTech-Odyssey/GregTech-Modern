@@ -21,11 +21,9 @@ import com.gregtechceu.gtceu.uipro.window.Popup;
 import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
 
-import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
-import lombok.Getter;
+
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
@@ -112,9 +110,6 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
         void rebuild();
     }
 
-    private static final Component ADD_FAVORITE = Component.literal("☆ → ★  ").append(FAVORITE);
-    private static final Component REMOVE_FAVORITE = Component.literal("★ → ☆  ").append(FAVORITE);
-
     private final PatternBuilderModel model;
     private final int inputLimit;
     private final Footer footer;
@@ -125,9 +120,7 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
     private final int maxHeight;
     private int chrome;
     private PopupSlot popups = PopupSlot.NONE;
-    @Getter
     private PatternBuilderModel.Sort sort;
-    private boolean favoritesChanged;
     private int stockVersion = CarriedStock.version();
 
     public PatternBuilderPanel(PatternBuilderModel model, ItemStack icon, Component title, int inputLimit, int maxHeight, Runnable onWrite,
@@ -214,7 +207,7 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
         if (current == stockVersion) return;
         stockVersion = current;
         if (sort == PatternBuilderModel.Sort.NONE) return;
-        model.sortStock(sort);
+        model.sort(sort);
         popups.rebuild();
     }
 
@@ -238,6 +231,10 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
         popups.rebuild();
     }
 
+    public PatternBuilderModel.Sort getSort() {
+        return sort;
+    }
+
     public void setSort(PatternBuilderModel.Sort sort) {
         if (this.sort == sort) return;
         this.sort = sort;
@@ -247,13 +244,7 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
     }
 
     private Button selectButton(String key, Supplier<Popup> factory) {
-        var button = Button.icon(UITheme.ARROW_RIGHT).setOnClientClick(() -> {
-            if (favoritesChanged && !popups.isOpen(key)) {
-                model.sort(sort);
-                favoritesChanged = false;
-            }
-            popups.toggle(key, factory);
-        });
+        var button = Button.icon(UITheme.ARROW_RIGHT).setOnClientClick(() -> popups.toggle(key, factory));
         button.setSelected(() -> popups.isOpen(key));
         button.tooltips(SELECT);
         return button;
@@ -319,47 +310,22 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
             var section = UIElement.section();
             section.layout(l -> l.minWidth(ROLE_POPUP_WIDTH));
             section.addChild(new VirtualList(1, UISizes.SLOT_SIZE, UISizes.GAP, () -> list.get().size(), index -> {
-                var candidates = list.get();
-                var candidate = candidates.get(index);
+                var candidate = list.get().get(index);
                 var field = NumberField.ofInt(COUNT_FIELD_WIDTH, candidate::getSelected, candidate::setSelected, () -> 0, candidate::getMax).setSteps(COUNT_STEPS);
                 var trailing = UIElement.centeredRow(UISizes.SLOT_SIZE).addChildren(favorite(candidate.getStack()), field);
-                var row = itemRow(null, ItemCell.constant(candidate.getStack()), candidate::getStack,
+                return itemRow(null, ItemCell.constant(candidate.getStack()), candidate::getStack,
                         () -> Math.max(candidate.getSelected(), 1), trailing);
-                return favoriteRow(row, candidate.getStack(), index > 0 && model.isPinned(candidates.get(index - 1).getStack()));
             }));
             column.addChild(section);
         });
     }
 
-    private UIElement favoriteRow(UIElement row, ItemStack stack, boolean previousPinned) {
+    private static Button favorite(ItemStack stack) {
         var item = stack.getItem();
-        boolean divider = previousPinned && !model.isPinned(stack);
-        row.setBackground(new IGuiTexture() {
-
-            @Override
-            public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
-                int left = (int) x;
-                int top = (int) y;
-                if (PatternFavorites.isFavorite(item)) graphics.fill(left, top, left + width, top + height, 0x30FFCA48);
-                if (divider) graphics.fill(left, top - 1, left + width, top, 0xA0D19B36);
-            }
-        });
-        return row;
-    }
-
-    private Button favorite(ItemStack stack) {
-        var item = stack.getItem();
-        var star = Button.icon((graphics, mouseX, mouseY, x, y, width, height) -> {
-            boolean hover = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-            if (hover) graphics.fill((int) x, (int) y, (int) x + width, (int) y + height, 0x60FFEA60);
-            var icon = PatternFavorites.isFavorite(item) ? WidgetIcons.FAVORITE_ON : WidgetIcons.FAVORITE_OFF;
-            icon.draw(graphics, mouseX, mouseY, x, y, width, height);
-        });
-        star.bindTooltip(() -> PatternFavorites.isFavorite(item) ? REMOVE_FAVORITE : ADD_FAVORITE);
-        return star.setOnClientClick(() -> {
-            PatternFavorites.toggle(item);
-            favoritesChanged = true;
-        });
+        var star = Button.icon(UITheme.switching(() -> PatternFavorites.isFavorite(item), WidgetIcons.FAVORITE_OFF, WidgetIcons.FAVORITE_ON))
+                .setOnClientClick(() -> PatternFavorites.toggle(item));
+        star.tooltips(FAVORITE);
+        return star;
     }
 
     private Popup fillPopup(PatternBuilderModel.Group group) {
@@ -388,8 +354,7 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
                 }
                 trailing.addChild(choose);
                 IntSupplier need = group.getFillStack() == stack || candidate == null ? group::getFillCount : () -> Math.max(candidate.getSelected(), 1);
-                var row = itemRow(null, ItemCell.constant(stack), () -> stack, need, trailing);
-                return favoriteRow(row, stack, index > 0 && model.isPinned(fills.get(index - 1)));
+                return itemRow(null, ItemCell.constant(stack), () -> stack, need, trailing);
             }));
             column.addChild(section);
             var extras = group.getExtras();

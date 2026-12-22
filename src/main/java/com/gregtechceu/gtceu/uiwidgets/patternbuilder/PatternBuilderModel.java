@@ -5,7 +5,7 @@ import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 
 import com.lowdragmc.lowdraglib.utils.BlockInfo;
-import lombok.Getter;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -57,11 +57,9 @@ public final class PatternBuilderModel {
 
     public static final class Fixed {
 
-        @Getter
         final ItemStack stack;
         final List<Group> merged = new ArrayList<>();
         int count;
-        @Getter
         boolean included = true;
         @Nullable
         PatternBuilderModel owner;
@@ -70,10 +68,18 @@ public final class PatternBuilderModel {
             this.stack = stack;
         }
 
+        public ItemStack getStack() {
+            return stack;
+        }
+
         public int getCount() {
             int total = count;
             for (var group : merged) total += group.getFillCount();
             return total;
+        }
+
+        public boolean isIncluded() {
+            return included;
         }
 
         public void setIncluded(boolean included) {
@@ -85,13 +91,10 @@ public final class PatternBuilderModel {
 
     public static final class Group {
 
-        @Getter
         final List<ItemStack> fills = new ArrayList<>();
-        @Getter
         final List<ItemStack> sortedFills = new ArrayList<>();
         final List<Group> linked = new ArrayList<>();
         final Reference2IntLinkedOpenHashMap<Item> extraLimits = new Reference2IntLinkedOpenHashMap<>();
-        @Getter
         final List<Candidate> extras = new ArrayList<>();
         final Reference2ObjectOpenHashMap<Item, Candidate> fillCandidates = new Reference2ObjectOpenHashMap<>();
         final Reference2IntOpenHashMap<Item> shown = new Reference2IntOpenHashMap<>();
@@ -100,18 +103,27 @@ public final class PatternBuilderModel {
         Item preferred;
         Group head = this;
         int positions;
-        @Getter
         int fill;
         int fillLimit = -1;
         int allocated;
         int layerAllocated;
-        @Getter
         int section;
         boolean airAllowed;
-        @Getter
         boolean included = true;
         @Nullable
         PatternBuilderModel owner;
+
+        public int getSection() {
+            return section;
+        }
+
+        public List<ItemStack> getFills() {
+            return fills;
+        }
+
+        public List<ItemStack> getSortedFills() {
+            return sortedFills;
+        }
 
         public void setFill(ItemStack stack) {
             setFill(fills.indexOf(stack));
@@ -138,6 +150,10 @@ public final class PatternBuilderModel {
             return -1;
         }
 
+        public int getFill() {
+            return fill;
+        }
+
         public void setFill(int fill) {
             if (fill >= 0 && fill < fills.size()) {
                 this.fill = fill;
@@ -151,6 +167,10 @@ public final class PatternBuilderModel {
         @Nullable
         public Candidate getFillCandidate(ItemStack stack) {
             return fillCandidates.get(stack.getItem());
+        }
+
+        public List<Candidate> getExtras() {
+            return extras;
         }
 
         List<Group> linkedWithSelf() {
@@ -209,6 +229,10 @@ public final class PatternBuilderModel {
             return free();
         }
 
+        public boolean isIncluded() {
+            return included;
+        }
+
         public void setIncluded(boolean included) {
             this.included = included;
             for (var group : linked) group.included = included;
@@ -219,16 +243,13 @@ public final class PatternBuilderModel {
     public static final class Candidate {
 
         private final PatternBuilderModel owner;
-        @Getter
         final ItemStack stack;
         final List<Group> groups = new ArrayList<>();
         final Reference2IntOpenHashMap<Group> taken = new Reference2IntOpenHashMap<>();
-        @Getter
         int selected;
         int limit = -1;
         int layerMax = -1;
         int kind;
-        @Getter
         final int section;
 
         Candidate(PatternBuilderModel owner, ItemStack stack, int section) {
@@ -237,10 +258,22 @@ public final class PatternBuilderModel {
             this.section = section;
         }
 
+        public int getSection() {
+            return section;
+        }
+
         int capacity() {
             int capacity = 0;
             for (var group : groups) capacity += layerMax >= 0 ? group.layerCapacity(layerMax) : group.positions;
             return limit >= 0 ? Math.min(limit, capacity) : capacity;
+        }
+
+        public ItemStack getStack() {
+            return stack;
+        }
+
+        public int getSelected() {
+            return selected;
         }
 
         public void setSelected(int selected) {
@@ -257,13 +290,10 @@ public final class PatternBuilderModel {
 
     public static final class Role {
 
-        @Getter
         private final Component name;
-        @Getter
         int min;
         final int max;
         int preview;
-        @Getter
         final List<Candidate> candidates = new ArrayList<>();
         final List<Candidate> original = new ArrayList<>();
         private final Int2ObjectLinkedOpenHashMap<List<Candidate>> bySection = new Int2ObjectLinkedOpenHashMap<>();
@@ -274,12 +304,24 @@ public final class PatternBuilderModel {
             this.max = max;
         }
 
+        public Component getName() {
+            return name;
+        }
+
+        public int getMin() {
+            return min;
+        }
+
         public int getMaxCount() {
             return max;
         }
 
         public boolean isRequired() {
             return min > 0;
+        }
+
+        public List<Candidate> getCandidates() {
+            return candidates;
         }
 
         public int getTally() {
@@ -320,14 +362,11 @@ public final class PatternBuilderModel {
         }
     }
 
-    @Getter
     final List<Fixed> fixed;
-    @Getter
     final List<Group> groups;
     final List<Group> allGroups;
     final List<Candidate> candidates;
     final List<Candidate> allocationOrder;
-    @Getter
     final List<Role> roles;
     final List<ModelAssembly.ExtraMinimum> extraMinimums;
     final List<ModelAssembly.Padding> paddings;
@@ -335,10 +374,8 @@ public final class PatternBuilderModel {
     final Reference2ObjectOpenHashMap<TraceabilityPredicate, Item> fixedOf;
     final Reference2ObjectOpenHashMap<Item, Fixed> fixedByItem;
     private final Function<ItemStack, Stock> stock;
-    private ReferenceLinkedOpenHashSet<Item> pinned;
     private final IntFunction<Component> sectionTitles;
     private int overflow;
-    @Getter
     private int version;
     @Nullable
     private List<Input> inputs;
@@ -365,6 +402,18 @@ public final class PatternBuilderModel {
 
     public static Builder builder(ItemStack controller) {
         return new Builder(controller);
+    }
+
+    public List<Fixed> getFixed() {
+        return fixed;
+    }
+
+    public List<Group> getGroups() {
+        return groups;
+    }
+
+    public List<Role> getRoles() {
+        return roles;
     }
 
     public IntList getSections() {
@@ -419,6 +468,10 @@ public final class PatternBuilderModel {
     private static void add(Reference2LongLinkedOpenHashMap<Item> merged, Reference2ObjectOpenHashMap<Item, ItemStack> stacks, ItemStack stack, long count) {
         merged.addTo(stack.getItem(), count);
         stacks.putIfAbsent(stack.getItem(), stack);
+    }
+
+    public int getVersion() {
+        return version;
     }
 
     private void invalidateInputs() {
@@ -602,27 +655,16 @@ public final class PatternBuilderModel {
     }
 
     public void sort(Sort sort) {
-        pinned = PatternFavorites.snapshot();
-        sortStock(sort);
-    }
-
-    boolean isPinned(ItemStack stack) {
-        return pinned.contains(stack.getItem());
-    }
-
-    // Stock refreshes must keep the grouping from when the user opened the list.
-    void sortStock(Sort sort) {
-        Comparator<ItemStack> order = Comparator.comparingInt(stack -> isPinned(stack) ? 0 : 1);
-        if (sort != Sort.NONE) order = order.thenComparing(StockOrder.of(sort, stock));
+        var order = sort == Sort.NONE ? null : StockOrder.of(sort, stock);
         for (var group : groups) {
             group.sortedFills.clear();
             group.sortedFills.addAll(group.fills);
-            group.sortedFills.sort(order);
+            if (order != null) group.sortedFills.sort(order);
         }
         for (var role : roles) {
             role.candidates.clear();
             role.candidates.addAll(role.original);
-            role.candidates.sort(Comparator.comparing(candidate -> candidate.stack, order));
+            if (order != null) role.candidates.sort(Comparator.comparing(candidate -> candidate.stack, order));
             role.index();
         }
     }

@@ -35,10 +35,6 @@ public final class PatternFavorites {
         return favorites;
     }
 
-    static ReferenceLinkedOpenHashSet<Item> snapshot() {
-        return favorites().clone();
-    }
-
     public static boolean isFavorite(Item item) {
         return favorites().contains(item);
     }
