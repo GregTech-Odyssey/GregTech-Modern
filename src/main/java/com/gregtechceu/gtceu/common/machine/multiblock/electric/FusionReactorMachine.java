@@ -34,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -68,11 +69,27 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     private GTRecipe colorRecipe;
     @Nullable
     protected Task preHeatSubs;
+    private final Supplier<Component> startupReason;
 
     public FusionReactorMachine(MetaMachineBlockEntity holder, int tier) {
         super(holder);
         this.tier = tier;
         this.energyContainer = createEnergyContainer();
+        this.startupReason = () -> startEnergyShort(missingStartEnergy(), energyContainer.getEnergyStored());
+    }
+
+    private long missingStartEnergy() {
+        var recipe = recipeLogic.getLastRecipe();
+        return recipe == null ? 0 : recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - heat;
+    }
+
+    @Override
+    protected Runnable recipeHandlerListener() {
+        return () -> {
+            if (!recipeLogic.isWaiting() || missingStartEnergy() <= energyContainer.getEnergyStored()) {
+                recipeLogic.updateTickSubscription();
+            }
+        };
     }
 
     public NotifiableEnergyContainer createEnergyContainer() {
@@ -172,7 +189,7 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     public boolean handleTickRecipe(GTRecipe recipe) {
         long missing = recipe.data.getLong(GTRecipeDataKeys.EU_TO_START) - heat;
         if (missing > 0 && energyContainer.getEnergyStored() < missing) {
-            recipeLogic.setWaiting(startEnergyShort(missing, energyContainer.getEnergyStored()));
+            setIdleReason(startupReason);
             return false;
         }
         if (!super.handleTickRecipe(recipe)) return false;
@@ -209,10 +226,17 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
             heat = heat <= 10000 ? 0 : (heat - 10000);
         }
         // charge the internal energy storage
-        var leftStorage = energyContainer.getEnergyCapacity() - energyContainer.getEnergyStored();
+        long stored = energyContainer.getEnergyStored();
+        long leftStorage = energyContainer.getEnergyCapacity() - stored;
         if (leftStorage > 0) {
-            if (energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage)) > 0 && recipeLogic.isWaiting()) {
-                recipeLogic.updateTickSubscription();
+            long added = energyContainer.addEnergy(super.energyContainer.removeEnergy(leftStorage));
+            if (recipeLogic.isWaiting()) {
+                long missing = missingStartEnergy();
+                if (missing > stored + added) {
+                    setIdleReason(startupReason);
+                } else if (missing > stored) {
+                    recipeLogic.updateTickSubscription();
+                }
             }
         }
         updatePreHeatSubscription();
