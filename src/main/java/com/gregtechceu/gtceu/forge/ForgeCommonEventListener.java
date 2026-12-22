@@ -210,13 +210,13 @@ public class ForgeCommonEventListener {
     public static void serverStopped(ServerStoppedEvent event) {
         MultiblockControllerMachine.MESSAGE_CACHE.clear();
         ServerCache.instance.clear();
-        GTRegistries.clearFrozenRegistry();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
         MachineOwner.clearCache();
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }
+        GTRegistries.clearFrozenRegistry();
     }
 
     @SubscribeEvent
