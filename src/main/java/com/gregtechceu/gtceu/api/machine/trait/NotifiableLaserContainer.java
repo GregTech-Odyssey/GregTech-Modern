@@ -3,6 +3,7 @@ package com.gregtechceu.gtceu.api.machine.trait;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.ILaserContainer;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.utils.GTMath;
 
 import com.suried.gtoutils.schedule.Task;
 
@@ -28,7 +29,7 @@ public class NotifiableLaserContainer extends NotifiableEnergyContainer implemen
         long stored = getEnergyStored();
         if (stored > 0 && outputSubs != null) {
             long voltage = getOutputVoltage();
-            long canOutput = Math.min(stored, getOutputAmperage() * voltage);
+            long canOutput = Math.min(stored, GTMath.saturatedMul(getOutputAmperage(), voltage));
             long energyUsed = 0;
             var side = machine.getFrontFacing();
             var oppositeSide = side.getOpposite();

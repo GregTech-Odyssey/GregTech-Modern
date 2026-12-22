@@ -125,7 +125,7 @@ public class ActiveTransformerMachine extends WorkableElectricMultiblockMachine
         this.powerInput = new EnergyContainerInfoList(this, powerInput);
         this.powerOutput.onMachineLoad();
         this.powerInput.onMachineLoad();
-        converterSubscription.updateSubscription();
+        updateConverterSubscription();
     }
 
     @NotNull

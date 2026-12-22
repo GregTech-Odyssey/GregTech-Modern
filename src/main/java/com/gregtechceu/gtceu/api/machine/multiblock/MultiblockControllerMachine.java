@@ -250,6 +250,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                             isFlipped = getMultiblockState().isNeededFlip();
                             onStructureFormed();
                             requestSync();
+                            if (!isFormed) return;
                             var mwsd = MultiblockWorldData.getOrCreate(serverLevel);
                             mwsd.addMapping(getMultiblockState());
                             mwsd.removeAsyncLogic(this);
@@ -312,7 +313,9 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     @MustBeInvokedByOverriders
     public void onStructureFormed() {
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::onStructureFormedAfter);
+            Schedulers.of(serverLevel).schedule(() -> {
+                if (isFormed && !isRemoved()) onStructureFormedAfter();
+            });
         }
         isFormed = true;
         modules.clear();
@@ -433,11 +436,13 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                     if (requiresServerCheck() && checkPatternWithLock()) {
                         isFlipped = getMultiblockState().isNeededFlip();
                         onStructureFormed();
-                        requestSync();
-                        return;
+                        if (isFormed) {
+                            requestSync();
+                            return;
+                        }
                     }
                     isFlipped = false;
-                    onStructureInvalid();
+                    if (isFormed) onStructureInvalid();
                     requestSync();
                     var mwsd = MultiblockWorldData.getOrCreate(serverLevel);
                     mwsd.removeMapping(getMultiblockState());
