@@ -117,7 +117,8 @@ public final class BuildUpload {
         var upload = UPLOADS.get(key);
         if (upload == null || upload.id != id) return;
         int now = player.server.getTickCount();
-        if (now - upload.touched > EXPIRE_TICKS || offset != upload.filled || (runs.length & 1) != 0) {
+        if (player.isSpectator() || !player.isAlive() || now - upload.touched > EXPIRE_TICKS ||
+                offset != upload.filled || runs.length == 0 || (runs.length & 1) != 0) {
             UPLOADS.remove(key);
             return;
         }
