@@ -411,7 +411,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             if (placedMinimap != minimapShown()) place();
             long now = System.currentTimeMillis();
             checkModes();
-            if (isReplacing() && !replaceKept.equals(keptSwaps())) applyHighlight();
+            if (preview != null && isReplacing() && !replaceKept.equals(keptSwaps())) applyHighlight();
             if (pipeline.modelChanged(chosenModel()) && layout != null) pipeline.scheduleRebuild();
             if (pipeline.rebuildDue(now)) {
                 scene.continueProgress();
@@ -465,13 +465,16 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
                     openCard();
                 }
             }
+            preview = null;
             highlightCells = null;
+            scene.setHighlight(null, HIGHLIGHT_COLOR);
             pipeline.scheduleRebuild();
             scene.cancelRender();
         }
 
         private void applyHighlight() {
-            if (isReplacing() && preview != null) {
+            if (preview == null) return;
+            if (isReplacing()) {
                 var kept = keptSwaps();
                 if (highlightCells == null || replaceSource != preview || !replaceKept.equals(kept)) {
                     replaceSource = preview;

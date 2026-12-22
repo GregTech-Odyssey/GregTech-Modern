@@ -1,9 +1,11 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
+import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -40,9 +42,11 @@ public final class ReplaceScan {
     static Result scanAligned(IMultiController controller, Layout layout, Item[] aligned, boolean flip, Set<StructureBuild.Swap> kept) {
         var cells = new IntArrayList();
         var swaps = new Object2IntLinkedOpenHashMap<StructureBuild.Swap>();
-        var level = Minecraft.getInstance().level;
+        var client = Minecraft.getInstance();
+        var level = client.level;
+        var player = client.player;
         var machine = controller.self();
-        if (level == null || machine.getLevel() != level) return new Result(cells, swaps);
+        if (level == null || player == null || machine.getLevel() != level) return new Result(cells, swaps);
         var origin = machine.getPos();
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
@@ -59,6 +63,9 @@ public final class ReplaceScan {
             if (from == null) continue;
             var swap = new StructureBuild.Swap(from, item);
             if (kept.contains(swap)) continue;
+            if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                    !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine()))
+                continue;
             cells.add(i);
             swaps.addTo(swap, 1);
         }
