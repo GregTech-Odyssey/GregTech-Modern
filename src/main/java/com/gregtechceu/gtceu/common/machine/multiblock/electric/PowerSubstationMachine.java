@@ -91,6 +91,7 @@ public class PowerSubstationMachine extends WorkableMultiblockMachine implements
     @Override
     public void onStructureFormed() {
         super.onStructureFormed();
+        maintenance = null;
         for (var part : getParts(IMaintenanceMachine.class)) {
             this.maintenance = part;
         }
@@ -134,6 +135,7 @@ public class PowerSubstationMachine extends WorkableMultiblockMachine implements
         netOutLastSec = 0;
         outputPerSec = 0;
         super.onStructureInvalid();
+        maintenance = null;
     }
 
     protected void transferEnergyTick() {
@@ -221,13 +223,7 @@ public class PowerSubstationMachine extends WorkableMultiblockMachine implements
     }
 
     public long getPassiveDrain() {
-        if (ConfigHolder.INSTANCE.machines.enableMaintenance) {
-            if (maintenance == null) {
-                for (var part : getParts(IMaintenanceMachine.class)) {
-                    this.maintenance = part;
-                    break;
-                }
-            }
+        if (ConfigHolder.INSTANCE.machines.enableMaintenance && maintenance != null) {
             int multiplier = 1 + maintenance.getNumMaintenanceProblems();
             double modifier = maintenance.getDurationMultiplier();
             return (long) (passiveDrain * multiplier * modifier);
