@@ -100,6 +100,16 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
     protected abstract void checkPipe(T pipeTile, BlockPos pos);
 
     /**
+     * Called when an equal-length branch merges into an already walked pipe.
+     * Subclasses carrying path state can override this to keep distinct states.
+     *
+     * @return {@code true} to keep walking neighbours and registering exits from this pipe
+     */
+    protected boolean revisitPipe(T pipeTile, BlockPos pos) {
+        return false;
+    }
+
+    /**
      * The directions that this net can traverse from this pipe
      *
      * @return the array of valid Directions
@@ -188,8 +198,11 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
             currentPipe = (T) thisPipe;
         }
         T pipeTile = currentPipe;
-        if (!root.walked.add(pipeTile)) return true;
-        checkPipe(pipeTile, currentPos);
+        if (root.walked.add(pipeTile)) {
+            checkPipe(pipeTile, currentPos);
+        } else if (!revisitPipe(pipeTile, currentPos)) {
+            return true;
+        }
         // check for surrounding pipes and item handlers
         for (Direction accessSide : getSurroundingPipeSides()) {
             // skip sides reported as blocked by pipe network

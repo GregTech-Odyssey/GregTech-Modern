@@ -61,7 +61,8 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
     private final IKeyHandler<AEItemKey>[] exposed = new IKeyHandler[6];
     private int storageEpoch;
     private int transferredItems = 0;
-    private long timer = 0;
+    private long timer = -1;
+    private long idlePeriods;
 
     public ItemPipeBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState blockState) {
         super(type, pos, blockState);
@@ -220,23 +221,87 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
      *       <p/>
      *       if it was in a ticking TileEntity
      */
+    private static final long PERIOD_TICKS = 20L;
+
     private void updateTransferredState() {
         long currentTime = getLevelTime();
-        long dif = currentTime - this.timer;
-        if (dif >= 20 || dif < 0) {
+        if (this.timer < 0 || currentTime < this.timer) {
             this.transferredItems = 0;
+            this.idlePeriods = 0;
             this.timer = currentTime;
+            return;
         }
+        long elapsed = (currentTime - this.timer) / PERIOD_TICKS;
+        if (elapsed <= 0) return;
+        this.idlePeriods = addIdlePeriods(this.idlePeriods, this.transferredItems == 0 ? elapsed : elapsed - 1);
+        this.transferredItems = 0;
+        this.timer += elapsed * PERIOD_TICKS;
+    }
+
+    public int getProjectedTransferredItems() {
+        long currentTime = getLevelTime();
+        if (this.timer < 0 || currentTime < this.timer) return 0;
+        return currentTime - this.timer >= PERIOD_TICKS ? 0 : this.transferredItems;
+    }
+
+    public long getProjectedIdlePeriods() {
+        long currentTime = getLevelTime();
+        if (this.timer < 0 || currentTime < this.timer) return 0;
+        long elapsed = (currentTime - this.timer) / PERIOD_TICKS;
+        if (elapsed <= 0) return this.idlePeriods;
+        return addIdlePeriods(this.idlePeriods, this.transferredItems == 0 ? elapsed : elapsed - 1);
     }
 
     public void addTransferredItems(int amount) {
+        if (amount <= 0) return;
         updateTransferredState();
         this.transferredItems += amount;
+        this.idlePeriods = 0;
+    }
+
+    public void addTransferredItemsExact(int amount, int maxPerPeriod) {
+        if (amount <= 0) return;
+        updateTransferredState();
+        this.transferredItems = settleExactTransferred(this.transferredItems, amount, maxPerPeriod);
+        // 整批结算后丢弃多余闲置周期，防止长期闲置后同 tick 突发多批
+        this.idlePeriods = 0;
     }
 
     public int getTransferredItems() {
         updateTransferredState();
         return this.transferredItems;
+    }
+
+    public long getIdlePeriods() {
+        updateTransferredState();
+        return this.idlePeriods;
+    }
+
+    public boolean canTransferExact(int maxPerPeriod, int exactAmount) {
+        updateTransferredState();
+        return hasExactQuota(this.transferredItems, this.idlePeriods, maxPerPeriod, exactAmount);
+    }
+
+    public static boolean hasExactQuota(int transferred, long idlePeriods, int maxPerPeriod, int exactAmount) {
+        if (maxPerPeriod <= 0) return false;
+        long neededExtra = exactAmount - ((long) maxPerPeriod - transferred);
+        if (neededExtra <= 0) return true;
+        long neededIdlePeriods = (neededExtra + maxPerPeriod - 1) / maxPerPeriod;
+        return idlePeriods >= neededIdlePeriods;
+    }
+
+    public static int settleExactTransferred(int transferred, int amount, int maxPerPeriod) {
+        if (maxPerPeriod <= 0) return transferred + amount;
+        long used = (long) transferred + amount;
+        if (used <= maxPerPeriod) return (int) used;
+        long extra = used - maxPerPeriod;
+        long periodsUsed = (extra + maxPerPeriod - 1) / maxPerPeriod;
+        return (int) (extra - (periodsUsed - 1) * maxPerPeriod);
+    }
+
+    private static long addIdlePeriods(long current, long delta) {
+        if (delta <= 0) return current;
+        return Long.MAX_VALUE - current < delta ? Long.MAX_VALUE : current + delta;
     }
 
     @Override

@@ -17,15 +17,20 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, ItemPipeProperties, ItemPipeNet> {
+
+    @SuppressWarnings("unchecked")
+    private static final Predicate<ItemStack>[] EMPTY_FILTERS = new Predicate[0];
 
     public static List<ItemRoutePath> createNetData(ItemPipeNet pipeNet, BlockPos sourcePipe, Direction sourceFacing) {
         if (!(pipeNet.getLevel().getBlockEntity(sourcePipe) instanceof ItemPipeBlockEntity)) {
@@ -35,6 +40,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             ItemNetWalker walker = new ItemNetWalker(pipeNet, sourcePipe, 1, new ArrayList<>(), null);
             walker.sourcePipe = sourcePipe;
             walker.facingToHandler = sourceFacing;
+            walker.visitedStates = new Reference2ObjectOpenHashMap<>();
             walker.traversePipeNet();
             return walker.inventories;
         } catch (Exception e) {
@@ -47,6 +53,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
     private final List<ItemRoutePath> inventories;
     private final List<Predicate<ItemStack>> filters = new ArrayList<>();
     private final EnumMap<Direction, List<Predicate<ItemStack>>> nextFilters = new EnumMap<>(Direction.class);
+    private Reference2ObjectOpenHashMap<ItemPipeBlockEntity, Object> visitedStates;
     private BlockPos sourcePipe;
     @Nullable
     private Direction facingToHandler;
@@ -70,7 +77,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         walker.filters.addAll(filters);
         List<Predicate<ItemStack>> moreFilters = nextFilters.get(facingToNextPos);
         if (moreFilters != null && !moreFilters.isEmpty()) {
-            walker.filters.addAll(moreFilters);
+            addUniqueFilters(walker.filters, moreFilters);
         }
         return walker;
     }
@@ -82,9 +89,19 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
 
     @Override
     protected void checkPipe(ItemPipeBlockEntity pipeTile, BlockPos pos) {
-        for (List<Predicate<ItemStack>> filters : nextFilters.values()) {
-            if (!filters.isEmpty()) {
-                this.filters.addAll(filters);
+        advanceAndRecordState(pipeTile);
+    }
+
+    @Override
+    protected boolean revisitPipe(ItemPipeBlockEntity pipeTile, BlockPos pos) {
+        // 等长支路汇合时仅合并路径属性与过滤条件等价的路线
+        return advanceAndRecordState(pipeTile);
+    }
+
+    private boolean advanceAndRecordState(ItemPipeBlockEntity pipeTile) {
+        for (List<Predicate<ItemStack>> pending : nextFilters.values()) {
+            if (!pending.isEmpty()) {
+                addUniqueFilters(this.filters, pending);
             }
         }
         nextFilters.clear();
@@ -95,6 +112,49 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             minProperties = new ItemPipeProperties((minProperties.getPriority() + pipeProperties.getPriority()) / 2,
                     Math.min(minProperties.getTransferRate(), pipeProperties.getTransferRate()));
         }
+        return ((ItemNetWalker) root).recordState(pipeTile, minProperties, this.filters);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean recordState(ItemPipeBlockEntity pipeTile, ItemPipeProperties properties, List<Predicate<ItemStack>> pathFilters) {
+        Object existing = visitedStates.get(pipeTile);
+        if (existing == null) {
+            visitedStates.put(pipeTile, new RouteState(properties, snapshotFilters(pathFilters)));
+            return true;
+        }
+        if (existing instanceof RouteState single) {
+            if (single.matches(properties, pathFilters)) return false;
+            var list = new ArrayList<RouteState>(2);
+            list.add(single);
+            list.add(new RouteState(properties, snapshotFilters(pathFilters)));
+            visitedStates.put(pipeTile, list);
+            return true;
+        }
+        var states = (ArrayList<RouteState>) existing;
+        for (int i = 0; i < states.size(); i++) {
+            if (states.get(i).matches(properties, pathFilters)) return false;
+        }
+        states.add(new RouteState(properties, snapshotFilters(pathFilters)));
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Predicate<ItemStack>[] snapshotFilters(List<Predicate<ItemStack>> pathFilters) {
+        return pathFilters.isEmpty() ? EMPTY_FILTERS : pathFilters.toArray(new Predicate[0]);
+    }
+
+    private static void addUniqueFilters(List<Predicate<ItemStack>> target, List<Predicate<ItemStack>> additions) {
+        for (int i = 0; i < additions.size(); i++) {
+            var filter = additions.get(i);
+            if (!containsFilter(target, filter)) target.add(filter);
+        }
+    }
+
+    private static boolean containsFilter(List<Predicate<ItemStack>> list, Predicate<ItemStack> candidate) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).equals(candidate)) return true;
+        }
+        return false;
     }
 
     @Override
@@ -107,7 +167,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             List<Predicate<ItemStack>> filters = new ArrayList<>(this.filters);
             List<Predicate<ItemStack>> moreFilters = nextFilters.get(faceToNeighbour);
             if (moreFilters != null && !moreFilters.isEmpty()) {
-                filters.addAll(moreFilters);
+                addUniqueFilters(filters, moreFilters);
             }
             inventories.add(new ItemRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, filters));
         }
@@ -120,13 +180,13 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         CoverBehavior neighbourCover = neighbourPipe.getCoverContainer().getCoverAtSide(faceToNeighbour.getOpposite());
         List<Predicate<ItemStack>> filters = new ArrayList<>();
         if (thisCover instanceof ShutterCover shutter) {
-            filters.add(stack -> !shutter.isWorkingEnabled());
+            filters.add(new ShutterFilter(shutter));
         } else if (thisCover instanceof ItemFilterCover itemFilterCover &&
                 itemFilterCover.getFilterMode() != FilterMode.FILTER_INSERT) {
                     filters.add(itemFilterCover.getItemFilter());
                 }
         if (neighbourCover instanceof ShutterCover shutter) {
-            filters.add(stack -> !shutter.isWorkingEnabled());
+            filters.add(new ShutterFilter(shutter));
         } else if (neighbourCover instanceof ItemFilterCover itemFilterCover &&
                 itemFilterCover.getFilterMode() != FilterMode.FILTER_EXTRACT) {
                     filters.add(itemFilterCover.getItemFilter());
@@ -135,5 +195,24 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             nextFilters.put(faceToNeighbour, filters);
         }
         return true;
+    }
+
+    private record ShutterFilter(ShutterCover shutter) implements Predicate<ItemStack> {
+
+        @Override
+        public boolean test(ItemStack stack) {
+            return !shutter.isWorkingEnabled();
+        }
+    }
+
+    private record RouteState(ItemPipeProperties properties, Predicate<ItemStack>[] filters) {
+
+        boolean matches(ItemPipeProperties otherProperties, List<Predicate<ItemStack>> otherFilters) {
+            if (!Objects.equals(properties, otherProperties) || filters.length != otherFilters.size()) return false;
+            for (var filter : filters) {
+                if (!containsFilter(otherFilters, filter)) return false;
+            }
+            return true;
+        }
     }
 }

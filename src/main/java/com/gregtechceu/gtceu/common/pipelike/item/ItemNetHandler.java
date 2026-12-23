@@ -45,6 +45,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     private final Direction facing;
     private final O2IOpenCacheHashMap<FacingPos> simulatedTransfersGlobalRoundRobin = new O2IOpenCacheHashMap<>();
     private int simulatedTransfers = 0;
+    private long simulatedIdlePeriods = 0;
     private final KeyInventory<AEItemKey> testHandler = KeyInventory.items(1, Long.MAX_VALUE, false);
 
     public ItemNetHandler(ItemPipeNet net, ItemPipeBlockEntity pipe, Direction facing) {
@@ -58,7 +59,8 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private void copyTransferred() {
-        simulatedTransfers = pipe.getTransferredItems();
+        simulatedTransfers = pipe.getProjectedTransferredItems();
+        simulatedIdlePeriods = pipe.getProjectedIdlePeriods();
         simulatedTransfersGlobalRoundRobin.clear();
         simulatedTransfersGlobalRoundRobin.putAll(pipe.getTransferred());
     }
@@ -249,7 +251,8 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
 
     public long insert(ItemRoutePath routePath, AEItemKey key, long amount, boolean simulate, boolean ignoreLimit) {
         if (amount <= 0) return 0;
-        long allowed = ignoreLimit ? amount : checkTransferable(routePath.getProperties().getTransferRate(), amount, simulate);
+        int maxPerPeriod = maxTransferPerPeriod(routePath.getProperties().getTransferRate());
+        long allowed = ignoreLimit ? amount : checkTransferable(maxPerPeriod, amount, simulate);
         if (allowed == 0 || !routePath.matchesFilters(key)) {
             return 0;
         }
@@ -267,10 +270,10 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         IKeyHandler<AEItemKey> neighbourHandler = routePath.getHandler(net.getLevel());
         if (neighbourHandler == null) return 0;
         if (pipeCover instanceof RobotArmCover robotArm && robotArm.getIo() == IO.OUT) {
-            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, ignoreLimit);
+            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, maxPerPeriod, ignoreLimit);
         }
         if (tileCover instanceof RobotArmCover robotArm && robotArm.getIo() == IO.IN) {
-            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, ignoreLimit);
+            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, maxPerPeriod, ignoreLimit);
         }
         return insert(neighbourHandler, key, amount, simulate, allowed, ignoreLimit);
     }
@@ -294,27 +297,32 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public long insertOverRobotArm(IKeyHandler<AEItemKey> handler, RobotArmCover arm, AEItemKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
+        return insertOverRobotArm(handler, arm, key, amount, simulate, allowed, Keys.saturatedInt(allowed), ignoreLimit);
+    }
+
+    private long insertOverRobotArm(IKeyHandler<AEItemKey> handler, RobotArmCover arm, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean ignoreLimit) {
         switch (arm.getTransferMode()) {
             case TRANSFER_ANY:
                 return insert(handler, key, amount, simulate, allowed, ignoreLimit);
             case KEEP_EXACT:
-                long count = arm.getFilteredItemAmount(key) - countStack(handler, key, arm);
+                int target = arm.getFilteredItemAmount(key);
+                if (target <= 0) return 0;
+                long count = target - countStack(handler, key, arm);
                 if (count <= 0) return 0;
                 return insert(handler, key, amount, simulate, Math.min(allowed, count), ignoreLimit);
             case TRANSFER_EXACT:
                 int rate = arm.getFilteredItemAmount(key);
                 if (rate <= 0 || amount < rate) return 0;
-                if (allowed < rate - arm.getBuffer()) {
-                    if (!simulate) arm.buffer((int) allowed);
-                    return 0;
-                }
+                if (!ignoreLimit && !canTransferExact(maxPerPeriod, rate, simulate)) return 0;
                 if (handler.insert(key, rate, true) != rate) return 0;
                 if (simulate) {
-                    if (!ignoreLimit) transfer(true, rate);
+                    if (!ignoreLimit) transferExact(true, rate, maxPerPeriod);
                     return rate;
                 }
-                long inserted = insert(handler, key, amount, false, rate, ignoreLimit);
-                if (inserted > 0) arm.clearBuffer();
+                long inserted = handler.insert(key, rate, false);
+                if (inserted > 0 && !ignoreLimit) {
+                    transferExact(false, Keys.saturatedInt(inserted), maxPerPeriod);
+                }
                 return inserted;
         }
         return 0;
@@ -338,15 +346,37 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         return count;
     }
 
-    private int checkTransferable(float rate, long amount, boolean simulate) {
-        int max = (int) ((rate * 64) + 0.5);
+    private static int maxTransferPerPeriod(float rate) {
+        return (int) ((rate * 64) + 0.5);
+    }
+
+    private int checkTransferable(int max, long amount, boolean simulate) {
         if (simulate) return (int) Math.max(0, Math.min(max - simulatedTransfers, amount));
         else return (int) Math.max(0, Math.min(max - pipe.getTransferredItems(), amount));
     }
 
+    private boolean canTransferExact(int max, int exactAmount, boolean simulate) {
+        if (simulate) return ItemPipeBlockEntity.hasExactQuota(simulatedTransfers, simulatedIdlePeriods, max, exactAmount);
+        return pipe.canTransferExact(max, exactAmount);
+    }
+
     private void transfer(boolean simulate, int amount) {
-        if (simulate) simulatedTransfers += amount;
-        else pipe.addTransferredItems(amount);
+        if (simulate) {
+            simulatedTransfers += amount;
+            if (amount > 0) simulatedIdlePeriods = 0;
+        } else {
+            pipe.addTransferredItems(amount);
+        }
+    }
+
+    private void transferExact(boolean simulate, int amount, int max) {
+        if (simulate) {
+            if (amount <= 0) return;
+            simulatedTransfers = ItemPipeBlockEntity.settleExactTransferred(simulatedTransfers, amount, max);
+            simulatedIdlePeriods = 0;
+        } else {
+            pipe.addTransferredItemsExact(amount, max);
+        }
     }
 
     @Override

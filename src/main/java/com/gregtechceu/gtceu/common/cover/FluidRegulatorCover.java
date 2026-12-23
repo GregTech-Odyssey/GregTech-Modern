@@ -131,7 +131,8 @@ public class FluidRegulatorCover extends PumpCover {
     public int getFilteredFluidAmount(FluidStack fluidStack) {
         if (!filterHandler.isFilterPresent()) return globalTransferLimit;
         FluidFilter filter = filterHandler.getFilter();
-        return (filter.supportsAmounts() ? filter.testFluidAmount(fluidStack) : globalTransferLimit);
+        if (filter.supportsAmounts()) return filter.testFluidAmount(fluidStack);
+        return filter.test(fluidStack) ? globalTransferLimit : 0;
     }
 
     ///////////////////////////
