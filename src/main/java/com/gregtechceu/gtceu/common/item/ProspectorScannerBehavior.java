@@ -86,7 +86,7 @@ public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformatio
             int z = centerZ + index / side - side / 2;
             var chunk = LoadedChunks.chunk(level, x, z);
             if (chunk == null) continue;
-            if (scanner != null && !scanner.drainEnergy(stack, false)) {
+            if (scanner != null && (!scanner.drainEnergy(stack, true) || !scanner.drainEnergy(stack, false))) {
                 player.closeContainer();
                 return index;
             }
