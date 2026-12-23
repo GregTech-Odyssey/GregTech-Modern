@@ -11,25 +11,33 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 
 import com.gto.fastcollection.fastutil.O2IOpenCacheHashMap;
+import com.suried.gtoutils.level.LevelStore;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import lombok.Getter;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
 
 public abstract class PipeNet<NodeDataType> {
 
+    private static final LevelStore<Long2ObjectOpenHashMap<ReferenceOpenHashSet<PipeNet<?>>>> CHUNK_WAITERS = LevelStore.create(Long2ObjectOpenHashMap::new, Long2ObjectOpenHashMap::clear);
+
     protected final LevelPipeNet<NodeDataType, PipeNet<NodeDataType>> worldData;
     private final Long2ObjectOpenHashMap<Node<NodeDataType>> nodeByBlockPos = new Long2ObjectOpenHashMap<>();
 
     private final Long2IntOpenHashMap ownedChunks = new Long2IntOpenHashMap();
+    @Nullable
+    private LongOpenHashSet waitingChunks;
     @Getter
     boolean isValid = false;
 
@@ -55,6 +63,51 @@ public abstract class PipeNet<NodeDataType> {
 
     public void onChunkUnloaded() {
         onPipeConnectionsUpdate();
+    }
+
+    // 遍历遇到未加载邻块时登记等待；目标区块加载后失效路线缓存，避免长期停留在不完整结果
+    public void waitForChunks(@Nullable LongOpenHashSet chunks) {
+        if (!isValid || chunks == null || chunks.isEmpty()) return;
+        var waiters = CHUNK_WAITERS.get(getLevel());
+        if (waitingChunks == null) waitingChunks = new LongOpenHashSet(chunks.size());
+        for (var it = chunks.iterator(); it.hasNext();) {
+            long chunkPos = it.nextLong();
+            if (waitingChunks.add(chunkPos)) {
+                waiters.computeIfAbsent(chunkPos, ignored -> new ReferenceOpenHashSet<>()).add(this);
+            }
+        }
+    }
+
+    protected void clearWaitingChunks() {
+        if (waitingChunks == null || waitingChunks.isEmpty()) return;
+        var waiters = CHUNK_WAITERS.getIfPresent(getLevel());
+        if (waiters != null) {
+            for (var it = waitingChunks.iterator(); it.hasNext();) {
+                long chunkPos = it.nextLong();
+                var nets = waiters.get(chunkPos);
+                if (nets != null) {
+                    nets.remove(this);
+                    if (nets.isEmpty()) waiters.remove(chunkPos);
+                }
+            }
+        }
+        waitingChunks.clear();
+    }
+
+    protected void onWaitingChunkLoaded() {
+        clearWaitingChunks();
+        onPipeConnectionsUpdate();
+    }
+
+    public static void onChunkLoaded(ServerLevel level, long chunkPos) {
+        var waiters = CHUNK_WAITERS.getIfPresent(level);
+        if (waiters == null || waiters.isEmpty()) return;
+        var nets = waiters.remove(chunkPos);
+        if (nets == null) return;
+        for (var net : nets) {
+            if (net.waitingChunks != null) net.waitingChunks.remove(chunkPos);
+            if (net.isValid()) net.onWaitingChunkLoaded();
+        }
     }
 
     public Long2ObjectOpenHashMap<Node<NodeDataType>> getAllNodes() {
