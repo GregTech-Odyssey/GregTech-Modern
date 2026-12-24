@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.integration.emi.multipage;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
 import com.gregtechceu.gtceu.integration.emi.recipe.Ae2PatternTerminalHandler;
 import com.gregtechceu.gtceu.uiwidgets.structure.StructurePreviewScreen;
 
@@ -17,7 +17,7 @@ public final class StructurePreviewTrigger {
 
     private StructurePreviewTrigger() {}
 
-    public static void open(MultiblockMachineDefinition definition, Structure structure) {
+    public static void open(MultiblockMachineDefinition definition, StructureDefinition structure) {
         var minecraft = Minecraft.getInstance();
         if (!(minecraft.screen instanceof RecipeScreen recipes)) {
             StructurePreviewScreen.open(definition, structure, null);

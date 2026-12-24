@@ -1,13 +1,13 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.assembly;
 
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -19,13 +19,13 @@ import org.jetbrains.annotations.Nullable;
 /**
  * 已成型多方块里可放部件（仓室、总线等）的格子：主线程取成型参数，后台展开结构并筛出候选含部件的格子，回主线程与成型格取交集。
  */
-public final class PartCells {
+public final class StructurePartCells {
 
     public static final int MAX_CELLS = 8192;
 
-    private PartCells() {}
+    private StructurePartCells() {}
 
-    public static boolean acceptsPart(TraceabilityPredicate predicate, MachineDefinition owner) {
+    public static boolean acceptsPart(StructureCellPredicate predicate, MachineDefinition owner) {
         boolean[] part = { false };
         predicate.forEachSimple(simple -> {
             if (simple == null || part[0] || simple.candidates == null) return;
@@ -47,14 +47,15 @@ public final class PartCells {
         var structure = definition.getStructure();
         var assembly = controller.getAssembly();
         if (structure == null) return null;
-        return new Request(definition, structure, structure.valuesOf(assembly), machine.getPos().immutable(), machine.getFrontFacing(),
-                machine.getUpwardsFacing(), machine.isFlipped());
+        var selection = structure.selectionOf(assembly);
+        return selection == null ? null : new Request(definition, structure, selection, machine.getPos().immutable());
     }
 
     public static long[] candidates(Request request) {
-        var layout = request.structure.layout(request.values);
+        var selection = request.selection;
+        var layout = request.structure.layout(selection.values());
         if (layout == null) return new long[0];
-        var accepts = new Reference2BooleanOpenHashMap<TraceabilityPredicate>();
+        var accepts = new Reference2BooleanOpenHashMap<StructureCellPredicate>();
         var cells = layout.cells();
         var cursor = new BlockPos.MutableBlockPos();
         var positions = new LongArrayList();
@@ -67,7 +68,7 @@ public final class PartCells {
                 part = acceptsPart(predicate, request.definition);
                 accepts.put(predicate, part);
             }
-            if (part) positions.add(layout.worldPos(request.origin, i, request.front, request.up, request.flip, cursor).asLong());
+            if (part) positions.add(layout.worldPos(request.origin, i, selection.front(), selection.up(), selection.flip(), cursor).asLong());
         }
         return positions.toLongArray();
     }
@@ -76,7 +77,7 @@ public final class PartCells {
     public static Result finish(IMultiController controller, Request request, long[] candidates, BlockPos viewer) {
         var machine = controller.self();
         if (machine.isRemoved() || !controller.isFormed() || machine.getDefinition() != request.definition || !machine.getPos().equals(request.origin) ||
-                machine.getFrontFacing() != request.front || machine.getUpwardsFacing() != request.up || machine.isFlipped() != request.flip) {
+                !request.selection.samePlacement(controller.getAssembly().selection())) {
             return null;
         }
         var state = controller.getMultiblockState();
@@ -115,8 +116,7 @@ public final class PartCells {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    public record Request(MultiblockMachineDefinition definition, Structure structure, int[] values, BlockPos origin, Direction front, Direction up,
-                          boolean flip) {}
+    public record Request(MultiblockMachineDefinition definition, StructureDefinition structure, StructureSelection selection, BlockPos origin) {}
 
     public record Result(BlockPos controller, long[] open, long[] filled, int total) {
 

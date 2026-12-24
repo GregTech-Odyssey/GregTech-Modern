@@ -16,7 +16,7 @@ import net.minecraftforge.common.util.LazyOptional;
 
 import appeng.capabilities.Capabilities;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -61,7 +61,7 @@ public class HullMachine extends TieredPartMachine {
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel level) {
-            Schedulers.of(level).schedule(gridNodeHost::init);
+            SchedulerRegistry.of(level).schedule(gridNodeHost::init);
         }
     }
 

@@ -15,7 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import org.jetbrains.annotations.Nullable;
 
@@ -92,7 +92,7 @@ abstract class DataMachine extends WorkableElectricMultiblockMachine {
     public void onLoad() {
         super.onLoad();
         if (this.isFormed() && getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateTickSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateTickSubscription);
         }
     }
 

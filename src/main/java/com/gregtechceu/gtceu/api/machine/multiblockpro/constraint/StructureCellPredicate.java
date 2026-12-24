@@ -1,6 +1,7 @@
-package com.gregtechceu.gtceu.api.pattern;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.constraint;
 
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
+import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.predicates.PredicateAbilities;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.utils.GTUtil;
@@ -25,9 +26,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-public class TraceabilityPredicate {
+public class StructureCellPredicate {
 
-    public static final TraceabilityPredicate AIR = new TraceabilityPredicate(SimplePredicate.AIR) {
+    public static final StructureCellPredicate AIR = new StructureCellPredicate(SimplePredicate.AIR) {
 
         @Override
         public boolean test(MultiblockState worldState) {
@@ -61,18 +62,18 @@ public class TraceabilityPredicate {
     @Nullable
     private volatile CandidateItems candidateItems;
 
-    public TraceabilityPredicate() {
+    public StructureCellPredicate() {
         common = new ArrayList<>();
         limited = new ArrayList<>();
     }
 
-    public TraceabilityPredicate(Predicate<MultiblockState> predicate, Supplier<BlockInfo> blockInfo, @Nullable Supplier<Block[]> candidates) {
+    public StructureCellPredicate(Predicate<MultiblockState> predicate, Supplier<BlockInfo> blockInfo, @Nullable Supplier<Block[]> candidates) {
         this();
         SimplePredicate simplePredicate = new SimplePredicate(predicate, blockInfo, candidates);
         common.add(simplePredicate);
     }
 
-    public TraceabilityPredicate(SimplePredicate simplePredicate) {
+    public StructureCellPredicate(SimplePredicate simplePredicate) {
         this();
         if (simplePredicate.minCount != -1 || simplePredicate.maxCount != -1) {
             limited.add(simplePredicate);
@@ -81,13 +82,13 @@ public class TraceabilityPredicate {
         }
     }
 
-    protected TraceabilityPredicate(TraceabilityPredicate predicate) {
+    protected StructureCellPredicate(StructureCellPredicate predicate) {
         this.common = new ArrayList<>(predicate.common);
         this.limited = new ArrayList<>(predicate.limited);
         this.direction = predicate.direction;
     }
 
-    protected TraceabilityPredicate(TraceabilityPredicate predicate, Object ignored) {
+    protected StructureCellPredicate(StructureCellPredicate predicate, Object ignored) {
         if (predicate.common.isEmpty()) {
             this.common = Collections.emptyList();
         } else {
@@ -103,15 +104,15 @@ public class TraceabilityPredicate {
         this.direction = predicate.direction;
     }
 
-    public TraceabilityPredicate sort() {
-        if (getClass() != TraceabilityPredicate.class) return this;
-        return new TraceabilityPredicate(this, null);
+    public StructureCellPredicate sort() {
+        if (getClass() != StructureCellPredicate.class) return this;
+        return new StructureCellPredicate(this, null);
     }
 
     /**
      * Add tooltips for candidates. They are shown in JEI Pages.
      */
-    public TraceabilityPredicate addTooltips(Component... tips) {
+    public StructureCellPredicate addTooltips(Component... tips) {
         if (tips.length > 0) {
             List<Component> tooltips = Arrays.stream(tips).toList();
             common.forEach(predicate -> {
@@ -135,7 +136,7 @@ public class TraceabilityPredicate {
     /**
      * Set the minimum number of candidate blocks.
      */
-    public TraceabilityPredicate setMinGlobalLimited(int min) {
+    public StructureCellPredicate setMinGlobalLimited(int min) {
         detachShared();
         limited.addAll(common);
         common.clear();
@@ -145,14 +146,14 @@ public class TraceabilityPredicate {
         return this;
     }
 
-    public TraceabilityPredicate setMinGlobalLimited(int min, int previewCount) {
+    public StructureCellPredicate setMinGlobalLimited(int min, int previewCount) {
         return this.setMinGlobalLimited(min).setPreviewCount(previewCount);
     }
 
     /**
      * Set the maximum number of candidate blocks.
      */
-    public TraceabilityPredicate setMaxGlobalLimited(int max) {
+    public StructureCellPredicate setMaxGlobalLimited(int max) {
         detachShared();
         limited.addAll(common);
         common.clear();
@@ -162,14 +163,14 @@ public class TraceabilityPredicate {
         return this;
     }
 
-    public TraceabilityPredicate setMaxGlobalLimited(int max, int previewCount) {
+    public StructureCellPredicate setMaxGlobalLimited(int max, int previewCount) {
         return this.setMaxGlobalLimited(max).setPreviewCount(previewCount);
     }
 
     /**
      * Set the minimum number of candidate blocks for each aisle layer.
      */
-    public TraceabilityPredicate setMinLayerLimited(int min) {
+    public StructureCellPredicate setMinLayerLimited(int min) {
         detachShared();
         limited.addAll(common);
         common.clear();
@@ -179,14 +180,14 @@ public class TraceabilityPredicate {
         return this;
     }
 
-    public TraceabilityPredicate setMinLayerLimited(int min, int previewCount) {
+    public StructureCellPredicate setMinLayerLimited(int min, int previewCount) {
         return this.setMinLayerLimited(min).setPreviewCount(previewCount);
     }
 
     /**
      * Set the maximum number of candidate blocks for each aisle layer.
      */
-    public TraceabilityPredicate setMaxLayerLimited(int max) {
+    public StructureCellPredicate setMaxLayerLimited(int max) {
         detachShared();
         limited.addAll(common);
         common.clear();
@@ -196,7 +197,7 @@ public class TraceabilityPredicate {
         return this;
     }
 
-    public TraceabilityPredicate setMaxLayerLimited(int max, int previewCount) {
+    public StructureCellPredicate setMaxLayerLimited(int max, int previewCount) {
         return this.setMaxLayerLimited(max).setPreviewCount(previewCount);
     }
 
@@ -205,14 +206,14 @@ public class TraceabilityPredicate {
      * 
      * @param limit The Maximum and Minimum limit
      */
-    public TraceabilityPredicate setExactLimit(int limit) {
+    public StructureCellPredicate setExactLimit(int limit) {
         return this.setMinGlobalLimited(limit).setMaxGlobalLimited(limit);
     }
 
     /**
      * Set the number of it appears in JEI pages. It only affects JEI preview. (The specific number)
      */
-    public TraceabilityPredicate setPreviewCount(int count) {
+    public StructureCellPredicate setPreviewCount(int count) {
         detachShared();
         common.forEach(predicate -> predicate.previewCount = count);
         limited.forEach(predicate -> predicate.previewCount = count);
@@ -222,7 +223,7 @@ public class TraceabilityPredicate {
     /**
      * Set renderMask.
      */
-    public TraceabilityPredicate disableRenderFormed() {
+    public StructureCellPredicate disableRenderFormed() {
         detachShared();
         common.forEach(predicate -> predicate.disableRenderFormed = true);
         limited.forEach(predicate -> predicate.disableRenderFormed = true);
@@ -247,8 +248,8 @@ public class TraceabilityPredicate {
         }
     }
 
-    public TraceabilityPredicate excluding(PartAbility... abilities) {
-        var result = new TraceabilityPredicate(this);
+    public StructureCellPredicate excluding(PartAbility... abilities) {
+        var result = new StructureCellPredicate(this);
         result.exclude(result.common, abilities);
         result.exclude(result.limited, abilities);
         return result;
@@ -316,9 +317,9 @@ public class TraceabilityPredicate {
         return flag;
     }
 
-    public TraceabilityPredicate or(TraceabilityPredicate other) {
+    public StructureCellPredicate or(StructureCellPredicate other) {
         if (other != null) {
-            TraceabilityPredicate newPredicate = new TraceabilityPredicate(this);
+            StructureCellPredicate newPredicate = new StructureCellPredicate(this);
             newPredicate.common.addAll(other.common);
             newPredicate.limited.addAll(other.limited);
             return newPredicate;

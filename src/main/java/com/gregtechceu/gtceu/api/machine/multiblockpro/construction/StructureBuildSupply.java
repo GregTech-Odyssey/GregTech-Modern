@@ -1,4 +1,4 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -45,7 +45,7 @@ import top.theillusivec4.curios.api.CuriosApi;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class PlayerSupply {
+public final class StructureBuildSupply {
 
     private static final String BACKPACK_MOD = "sophisticatedbackpacks";
     private static final int BUCKET_VOLUME = 1000;
@@ -64,20 +64,20 @@ public final class PlayerSupply {
     @Nullable
     private final IActionSource source;
 
-    private PlayerSupply(Player player, List<IItemHandler> handlers, @Nullable IStorageService network, @Nullable IActionSource source) {
+    private StructureBuildSupply(Player player, List<IItemHandler> handlers, @Nullable IStorageService network, @Nullable IActionSource source) {
         this.player = player;
         this.handlers = handlers;
         this.network = network;
         this.source = source;
     }
 
-    public static PlayerSupply of(Player player, boolean backpacks) {
-        return new PlayerSupply(player, handlers(player, backpacks), null, null);
+    public static StructureBuildSupply of(Player player, boolean backpacks) {
+        return new StructureBuildSupply(player, handlers(player, backpacks), null, null);
     }
 
-    public static PlayerSupply of(ServerPlayer player, boolean backpacks, boolean network) {
+    public static StructureBuildSupply of(ServerPlayer player, boolean backpacks, boolean network) {
         var storage = network ? Network.storage(player) : null;
-        return new PlayerSupply(player, handlers(player, backpacks), storage, storage == null ? null : IActionSource.ofPlayer(player));
+        return new StructureBuildSupply(player, handlers(player, backpacks), storage, storage == null ? null : IActionSource.ofPlayer(player));
     }
 
     public static boolean hasNetwork(ServerPlayer player) {

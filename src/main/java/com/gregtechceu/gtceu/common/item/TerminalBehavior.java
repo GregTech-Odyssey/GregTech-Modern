@@ -3,7 +3,7 @@ package com.gregtechceu.gtceu.common.item;
 import com.gregtechceu.gtceu.api.item.component.IInteractionItem;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.TerminalBuildPlans;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildPlans;
 import com.gregtechceu.gtceu.uiwidgets.structure.StructureBuildFlow;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +30,7 @@ public class TerminalBehavior implements IInteractionItem {
             return InteractionResult.PASS;
         }
         if (player.isShiftKeyDown()) {
-            if (player instanceof ServerPlayer serverPlayer) TerminalBuildPlans.build(serverPlayer, controller, itemStack);
+            if (player instanceof ServerPlayer serverPlayer) StructureBuildPlans.build(serverPlayer, controller, itemStack);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (level.isClientSide) DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> StructureBuildFlow.onTerminalUse(controller, itemStack));

@@ -2,7 +2,7 @@ package com.gregtechceu.gtceu.api.machine.feature.multiblock;
 
 import com.gregtechceu.gtceu.api.machine.feature.IMachineFeature;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Assembly;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureAssembly;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,10 +90,10 @@ public interface IMultiController extends IMachineFeature {
         }
     }
 
-    default Assembly getAssembly() {
-        if (!isFormed() && !checking()) return Assembly.EMPTY;
+    default StructureAssembly getAssembly() {
+        if (!isFormed() && !checking()) return StructureAssembly.EMPTY;
         var assembly = getMultiblockState().getAssembly();
-        return assembly == null ? Assembly.EMPTY : assembly;
+        return assembly == null ? StructureAssembly.EMPTY : assembly;
     }
 
     /**
@@ -186,7 +186,7 @@ public interface IMultiController extends IMachineFeature {
         if (self().getLevel() instanceof ServerLevel serverLevel) {
             var vaBlocks = getMultiblockState().matchContext.get(Predicates.DataKey.ACTIVE_BLOCKS);
             if (vaBlocks == null || vaBlocks.isEmpty()) return;
-            Schedulers.of(serverLevel).schedule(() -> GTNetwork.NETWORK.sendToAll(new SCPacketUpdateActiveBlock(vaBlocks, active)));
+            SchedulerRegistry.of(serverLevel).schedule(() -> GTNetwork.NETWORK.sendToAll(new SCPacketUpdateActiveBlock(vaBlocks, active)));
         }
     }
 }

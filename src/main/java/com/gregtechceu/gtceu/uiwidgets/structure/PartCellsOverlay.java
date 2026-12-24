@@ -4,7 +4,7 @@ import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PartCells;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructurePartCells;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -50,7 +50,7 @@ public final class PartCellsOverlay {
 
     private PartCellsOverlay() {}
 
-    public static void show(PartCells.Result result) {
+    public static void show(StructurePartCells.Result result) {
         clear();
         var level = Minecraft.getInstance().level;
         if (level == null) return;

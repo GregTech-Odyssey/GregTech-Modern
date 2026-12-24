@@ -61,7 +61,7 @@ import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import dev.vfyjxf.taffy.style.AlignContent;
 import lombok.Getter;
@@ -168,7 +168,7 @@ public class FisherMachine extends TieredEnergyMachine implements IAutoOutputIte
     public void onLoad() {
         super.onLoad();
         if (isRemote()) return;
-        if (getLevel() instanceof ServerLevel serverLevel) Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+        if (getLevel() instanceof ServerLevel serverLevel) SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
         exportItemSubs = cache.addChangedListener(this::updateAutoOutputSubscription);
         energySubs = energyContainer.addChangedListener(() -> {
             this.updateBatterySubscription();

@@ -1,7 +1,7 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.shape;
 
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 
 import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -10,12 +10,12 @@ import it.unimi.dsi.fastutil.objects.Reference2IntLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
 
-final class CompiledPiece {
+public final class CompiledPiece {
 
-    final Piece template;
-    final int aisleCount;
-    final TraceabilityPredicate[] palette;
-    final int[] aisleEnd;
+    final StructureShape template;
+    private final int aisleCount;
+    private final StructureCellPredicate[] palette;
+    private final int[] aisleEnd;
     private final int size;
     private final byte[] smallIndex;
     private final short[] largeIndex;
@@ -27,7 +27,7 @@ final class CompiledPiece {
     final int[] bounds;
     final int controller;
 
-    CompiledPiece(Piece template, List<String[]> aisles, Char2ObjectMap<TraceabilityPredicate> symbols, int height, int width) {
+    CompiledPiece(StructureShape template, List<String[]> aisles, Char2ObjectMap<StructureCellPredicate> symbols, int height, int width) {
         this.template = template;
         var dirs = template.dirs;
         this.aisleCount = aisles.size();
@@ -37,7 +37,7 @@ final class CompiledPiece {
         IntArrayList xs = new IntArrayList();
         IntArrayList ys = new IntArrayList();
         IntArrayList zs = new IntArrayList();
-        List<TraceabilityPredicate> cells = new ArrayList<>();
+        List<StructureCellPredicate> cells = new ArrayList<>();
         this.aisleEnd = new int[aisleCount];
         int controllerCell = -1;
         for (int c = 0; c < aisleCount; c++) {
@@ -71,11 +71,11 @@ final class CompiledPiece {
         }
         this.bounds = bounds;
         this.controller = controllerCell;
-        var paletteIndex = new Reference2IntLinkedOpenHashMap<TraceabilityPredicate>();
+        var paletteIndex = new Reference2IntLinkedOpenHashMap<StructureCellPredicate>();
         for (var predicate : cells) {
             if (!paletteIndex.containsKey(predicate)) paletteIndex.put(predicate, paletteIndex.size());
         }
-        this.palette = paletteIndex.keySet().toArray(TraceabilityPredicate[]::new);
+        this.palette = paletteIndex.keySet().toArray(StructureCellPredicate[]::new);
         if (palette.length <= 256) {
             this.smallIndex = new byte[size];
             this.largeIndex = null;
@@ -117,11 +117,31 @@ final class CompiledPiece {
         return size <= 1 ? 1 : 32 - Integer.numberOfLeadingZeros(size - 1);
     }
 
-    int size() {
+    public boolean hasController() {
+        return controller >= 0;
+    }
+
+    public StructureShape template() {
+        return template;
+    }
+
+    public int aisleCount() {
+        return aisleCount;
+    }
+
+    public int aisleEnd(int aisle) {
+        return aisleEnd[aisle];
+    }
+
+    public void addPredicatesTo(java.util.Collection<StructureCellPredicate> target) {
+        java.util.Collections.addAll(target, palette);
+    }
+
+    public int size() {
         return size;
     }
 
-    TraceabilityPredicate predicate(int cell) {
+    public StructureCellPredicate predicate(int cell) {
         return palette[smallIndex != null ? smallIndex[cell] & 0xFF : largeIndex[cell] & 0xFFFF];
     }
 
@@ -137,7 +157,7 @@ final class CompiledPiece {
         return packed != null ? (packed[cell] & maskZ) + bounds[2] : z[cell];
     }
 
-    Piece.Port port(PortKey key) {
+    public StructureShape.Port port(StructurePortKey key) {
         var port = template.ports.get(key);
         if (port == null) throw new IllegalArgumentException("piece has no port " + key);
         return port;

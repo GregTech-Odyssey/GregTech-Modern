@@ -106,6 +106,8 @@ public class MachineWindow extends FancyMachineUIWidget {
     private static final ResourceLocation LOGO = GTCEu.id("textures/gui/uipro/gto_logo.png");
 
     private static final TreeMap<ResourceLocation, Function<MachineWindow, UIElement>> RIGHT_ACCESSORY_FACTORIES = new TreeMap<>();
+    @Nullable
+    private final UIElement dedicatedPanel;
     private final ArrayList<UIElement> rightAccessories = new ArrayList<>(RIGHT_ACCESSORY_FACTORIES.size());
     private boolean placingAccessories;
     private int mainPanelWidth = UISizes.WINDOW_WIDTH;
@@ -176,7 +178,17 @@ public class MachineWindow extends FancyMachineUIWidget {
         return new ModularUI(UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, holder, player).widget(new MachineWindow(mainPage));
     }
 
+    /** A dedicated side panel for this window only. Its controls live for the lifetime of the menu. */
+    public static ModularUI createUI(IFancyUIProvider mainPage, IUIHolder holder, Player player, UIElement rightPanel) {
+        var window = new MachineWindow(mainPage, () -> {}, rightPanel);
+        return new ModularUI(UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, holder, player).widget(window);
+    }
+
     public MachineWindow(IFancyUIProvider mainPage, Runnable init) {
+        this(mainPage, init, null);
+    }
+
+    private MachineWindow(IFancyUIProvider mainPage, Runnable init, @Nullable UIElement rightPanel) {
         super(mainPage, UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, init);
         this.centered = mainPage.windowAnchor() == WindowAnchor.CENTER;
         this.windowLogo = mainPage.showsWindowLogo();
@@ -199,6 +211,11 @@ public class MachineWindow extends FancyMachineUIWidget {
         addWidget(title = new WindowTitleBar());
         addWidget(tabs = new WindowTabBar());
         addWidget(popups = new PopupHost());
+        dedicatedPanel = rightPanel;
+        if (rightPanel != null) {
+            rightAccessories.add(rightPanel);
+            addWidget(rightPanel);
+        }
         for (var factory : RIGHT_ACCESSORY_FACTORIES.values()) {
             var accessory = Objects.requireNonNull(factory.apply(this));
             rightAccessories.add(accessory);
@@ -913,7 +930,9 @@ public class MachineWindow extends FancyMachineUIWidget {
         {
             for (var accessory : rightAccessories) {
                 if (!accessory.isVisible()) continue;
-                accessory.layout(l -> l.height(gutterHeight));
+                if (accessory.getLayoutStyle().getDeclaredHeight() != gutterHeight) {
+                    accessory.layout(l -> l.height(gutterHeight));
+                }
                 accessoryX += UISizes.SECTION_GAP;
                 accessory.setSelfPosition(new Position(accessoryX + UISizes.WINDOW_PADDING_X, UISizes.WINDOW_PADDING_TOP));
                 accessoryX += accessory.getSizeWidth() + 2 * UISizes.WINDOW_PADDING_X;
@@ -1046,7 +1065,8 @@ public class MachineWindow extends FancyMachineUIWidget {
 
     @OnlyIn(Dist.CLIENT)
     private void applyCenteredPlacement(int screenWidth, int screenHeight, int width, int height, int tabsHeight) {
-        var area = ScreenArea.current(minWindowGroupWidth());
+        // A permanent panel must fit before we reserve optional space for EMI sidebars.
+        var area = ScreenArea.current(dedicatedPanel == null ? minWindowGroupWidth() : width + configuratorReservedWidth());
         anchorWidth = width;
         int reserved = configuratorReservedWidth();
         int left = area.left() + reserved + Math.max(0, (area.width() - reserved - width) / 2);

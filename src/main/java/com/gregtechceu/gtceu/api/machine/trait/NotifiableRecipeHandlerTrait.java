@@ -7,7 +7,7 @@ import com.lowdragmc.lowdraglib.syncdata.ISubscription;
 import net.minecraft.server.level.ServerLevel;
 
 import com.suried.gtoutils.schedule.CoalescedTask;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -61,7 +61,7 @@ public abstract class NotifiableRecipeHandlerTrait extends MachineTrait implemen
                 isDirty = false;
                 var task = notifyTask;
                 if (task == null) notifyTask = task = new CoalescedTask(this::runNotify);
-                Schedulers.of(serverLevel).submit(task);
+                SchedulerRegistry.of(serverLevel).submit(task);
             }
         }
     }

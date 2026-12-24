@@ -1339,7 +1339,7 @@ public class LangHandler {
         provider.add("gtceu.multiblock.charcoal_pile_igniter.height.desc", "Height difference from the controller to the brick floor");
         provider.add("gtceu.pattern_builder.carried", "Carried %s");
         provider.add("gtceu.structure_preview.project", "Project");
-        provider.add("gtceu.pattern_builder.favorite", "Favorite: chosen first by default");
+        provider.add("gtceu.pattern_builder.favorite", "Favorite: pinned to top and chosen first by default");
         provider.add("gtceu.pattern_builder.total", "All parts combined: %s");
         provider.add("gtceu.structure_preview.parts.filter", "Middle-click: show only this block (multiple allowed)");
         provider.add("gtceu.structure_preview.back", "Back (Esc / E / mouse back button); Shift+Esc closes all");
@@ -1883,7 +1883,7 @@ public class LangHandler {
         provider.add("gtceu.structure_tree.category", "Build Multiblock Structure");
         // 新式 UI 框架（uipro）
         provider.add("gtceu.uipro.confirm.armed", "Click again to confirm");
-        provider.add("gtceu.uipro.disabled", "Operation not allowed");
+        provider.add("gtceu.uipro.disabled", "Operation unavailable");
         provider.add("gtceu.uipro.fault.open", "This interface failed to open. Details are in the server log.");
         provider.add("gtceu.uipro.fault.closed", "This interface was closed due to an error. Details are in the server log.");
         provider.add("gtceu.uipro.popup.close", "Close");

@@ -79,7 +79,7 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -314,7 +314,7 @@ public class ForgeCommonEventListener {
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
-            Schedulers.of(serverPlayer.serverLevel()).schedule(200, () -> {
+            SchedulerRegistry.of(serverPlayer.serverLevel()).schedule(200, () -> {
                 MultiblockControllerMachine.MESSAGE_CACHE.get(serverPlayer.getUUID()).stream()
                         .filter(Objects::nonNull).forEach(serverPlayer::sendSystemMessage);
                 MultiblockControllerMachine.MESSAGE_CACHE.removeAll(serverPlayer.getUUID());

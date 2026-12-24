@@ -3,8 +3,8 @@ package com.gregtechceu.gtceu.uiwidgets.structure;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBlocks;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBlockPlacement;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -43,13 +43,13 @@ public final class StructureProjection {
 
     private StructureProjection() {}
 
-    public static void project(IMultiController controller, Layout layout, Item[] items) {
+    public static void project(IMultiController controller, StructureLayout layout, Item[] items) {
         project(controller, layout, items, controller.self().isFlipped());
     }
 
-    public static void project(IMultiController controller, Layout layout, Item[] items, boolean flip) {
+    public static void project(IMultiController controller, StructureLayout layout, Item[] items, boolean flip) {
         var machine = controller.self();
-        var blocks = StructureBlocks.worldBlocks(layout, items, machine.getPos(), machine.getFrontFacing(), machine.getUpwardsFacing(), flip);
+        var blocks = StructureBlockPlacement.worldBlocks(layout, items, machine.getPos(), machine.getFrontFacing(), machine.getUpwardsFacing(), flip);
         show(machine.getPos(), machine.getDefinition(), blocks, -1);
     }
 

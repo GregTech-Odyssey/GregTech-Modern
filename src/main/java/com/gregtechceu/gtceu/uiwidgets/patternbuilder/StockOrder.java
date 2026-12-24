@@ -10,13 +10,15 @@ final class StockOrder {
     private static final int AVAILABLE = 0;
     private static final int SECONDARY = 1;
     private static final int NONE = 2;
+    private static final Comparator<ItemStack> FAVORITE_FIRST = Comparator.comparingInt(stack -> PatternFavorites.isFavorite(stack.getItem()) ? 0 : 1);
 
     private StockOrder() {}
 
     static Comparator<ItemStack> of(PatternBuilderModel.Sort sort, Function<ItemStack, PatternBuilderModel.Stock> stock) {
+        if (sort == PatternBuilderModel.Sort.NONE) return FAVORITE_FIRST;
         Comparator<ItemStack> rank = sort == PatternBuilderModel.Sort.CRAFTABLE ? Comparator.comparingInt(stack -> craftRank(stock.apply(stack))) :
                 Comparator.comparingInt(stack -> stockRank(stock.apply(stack)));
-        return rank.thenComparingLong(stack -> -stored(stock.apply(stack)));
+        return FAVORITE_FIRST.thenComparing(rank).thenComparingLong(stack -> -stored(stock.apply(stack)));
     }
 
     private static int stockRank(PatternBuilderModel.Stock entry) {

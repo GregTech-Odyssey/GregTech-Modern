@@ -1,8 +1,9 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 
 import net.minecraft.core.BlockPos;
@@ -17,9 +18,9 @@ import net.minecraft.world.level.material.Fluids;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
-public final class StructureBlocks {
+public final class StructureBlockPlacement {
 
-    private StructureBlocks() {}
+    private StructureBlockPlacement() {}
 
     @Nullable
     public static BlockState stateOf(@Nullable Item item) {
@@ -45,7 +46,7 @@ public final class StructureBlocks {
         return state;
     }
 
-    public static Long2ObjectOpenHashMap<BlockState> worldBlocks(Layout layout, Item[] items, BlockPos origin, Direction front, Direction up,
+    public static Long2ObjectOpenHashMap<BlockState> worldBlocks(StructureLayout layout, Item[] items, BlockPos origin, Direction front, Direction up,
                                                                  boolean flip) {
         var cells = layout.cells();
         var blocks = new Long2ObjectOpenHashMap<BlockState>(cells.size());

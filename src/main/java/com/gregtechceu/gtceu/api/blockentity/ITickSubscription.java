@@ -6,7 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import com.suried.gtoutils.schedule.Cadence;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,7 +22,7 @@ public interface ITickSubscription {
     default Task subscribeServerTick(Runnable runnable, int cycle) {
         var self = getHolder();
         if (self.getLevel() instanceof ServerLevel serverLevel) {
-            return Schedulers.of(serverLevel).repeat(Cadence.every(cycle), self, runnable);
+            return SchedulerRegistry.of(serverLevel).repeat(Cadence.every(cycle), self, runnable);
         }
         return null;
     }
@@ -32,7 +32,7 @@ public interface ITickSubscription {
         var self = getHolder();
         var level = self.getLevel();
         if (level != null && level.isClientSide) {
-            return Schedulers.of(level).repeat(Cadence.every(cycle), self, runnable);
+            return SchedulerRegistry.of(level).repeat(Cadence.every(cycle), self, runnable);
         }
         return null;
     }
@@ -42,7 +42,7 @@ public interface ITickSubscription {
         var self = getHolder();
         var level = self.getLevel();
         if (level != null) {
-            return Schedulers.async(level).repeat(Cadence.every(cycle), self, runnable);
+            return SchedulerRegistry.async(level).repeat(Cadence.every(cycle), self, runnable);
         }
         return null;
     }

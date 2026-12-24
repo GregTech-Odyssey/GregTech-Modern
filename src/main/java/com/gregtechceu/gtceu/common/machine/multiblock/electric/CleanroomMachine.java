@@ -17,14 +17,15 @@ import com.gregtechceu.gtceu.api.machine.feature.multiblock.IWorkableMultiPart;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockDisplayText;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.ParamKey;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PortKey;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Size;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Slot;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureIssue;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSize;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSlot;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructurePortKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.misc.EnergyContainerList;
 import com.gregtechceu.gtceu.api.pattern.*;
@@ -79,7 +80,7 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
 
     public static final DataComponentKey<ReferenceSet<ICleanroomReceiver>> CLEANROOM_RECEIVER = DataComponentKey.create("cleanroomReceiver", DataComponentKey.collectionBuilder(ReferenceOpenHashSet::new));
 
-    private static final TraceabilityPredicate INNER_PREDICATE = new TraceabilityPredicate(blockWorldState -> {
+    private static final StructureCellPredicate INNER_PREDICATE = new StructureCellPredicate(blockWorldState -> {
         if (blockWorldState.getTileEntity() instanceof MetaMachineBlockEntity machineBlockEntity) {
             var machine = machineBlockEntity.getMetaMachine();
             if (isMachineBanned(machine)) {
@@ -117,13 +118,13 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
     public static final int MIN_DEPTH = 4;
     public static final int MAX_RADIUS = 7;
     public static final int MAX_DEPTH = 14;
-    public static final ParamKey LEFT_DIST = ParamKey.of("gtceu.multiblock.cleanroom.left", "gtceu.multiblock.cleanroom.left.desc");
-    public static final ParamKey RIGHT_DIST = ParamKey.of("gtceu.multiblock.cleanroom.right", "gtceu.multiblock.cleanroom.right.desc");
-    public static final ParamKey FRONT_DIST = ParamKey.of("gtceu.multiblock.cleanroom.front", "gtceu.multiblock.cleanroom.front.desc");
-    public static final ParamKey BACK_DIST = ParamKey.of("gtceu.multiblock.cleanroom.back", "gtceu.multiblock.cleanroom.back.desc");
-    public static final ParamKey RINGS = ParamKey.of("gtceu.multiblock.cleanroom.rings", "gtceu.multiblock.cleanroom.rings.desc");
-    public static final ParamKey WIDTH = ParamKey.of("gtceu.multiblock.cleanroom.width", "gtceu.multiblock.cleanroom.width.desc");
-    public static final ParamKey DEPTH = ParamKey.of("gtceu.multiblock.cleanroom.depth", "gtceu.multiblock.cleanroom.depth.desc");
+    public static final StructureParameterKey LEFT_DIST = StructureParameterKey.of("gtceu.multiblock.cleanroom.left", "gtceu.multiblock.cleanroom.left.desc");
+    public static final StructureParameterKey RIGHT_DIST = StructureParameterKey.of("gtceu.multiblock.cleanroom.right", "gtceu.multiblock.cleanroom.right.desc");
+    public static final StructureParameterKey FRONT_DIST = StructureParameterKey.of("gtceu.multiblock.cleanroom.front", "gtceu.multiblock.cleanroom.front.desc");
+    public static final StructureParameterKey BACK_DIST = StructureParameterKey.of("gtceu.multiblock.cleanroom.back", "gtceu.multiblock.cleanroom.back.desc");
+    public static final StructureParameterKey RINGS = StructureParameterKey.of("gtceu.multiblock.cleanroom.rings", "gtceu.multiblock.cleanroom.rings.desc");
+    public static final StructureParameterKey WIDTH = StructureParameterKey.of("gtceu.multiblock.cleanroom.width", "gtceu.multiblock.cleanroom.width.desc");
+    public static final StructureParameterKey DEPTH = StructureParameterKey.of("gtceu.multiblock.cleanroom.depth", "gtceu.multiblock.cleanroom.depth.desc");
     @SaveToDisk
     private int lDist = 0;
     @SaveToDisk
@@ -261,14 +262,14 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
         return true;
     }
 
-    public static Structure structure(MultiblockMachineDefinition definition) {
+    public static StructureDefinition structure(MultiblockMachineDefinition definition) {
         var wall = blocks(GTBlocks.PLASTCRETE.get(), GTBlocks.CLEANROOM_GLASS.get());
         var passthrough = abilities(PartAbility.PASSTHROUGH_HATCH);
         var base = abilities(PartAbility.INPUT_ENERGY).setMinGlobalLimited(1).setMaxGlobalLimited(2)
                 .or(blocks(GTMachines.MAINTENANCE_HATCH.get(), GTMachines.AUTO_MAINTENANCE_HATCH.get())
                         .setMinGlobalLimited(ConfigHolder.INSTANCE.machines.enableMaintenance ? 1 : 0).setMaxGlobalLimited(1))
                 .or(passthrough);
-        var symbols = Symbols.create()
+        var symbols = StructureConstraints.create()
                 .where('C', Predicates.controller(definition))
                 .where('F', Predicates.cleanroomFilters())
                 .where('D', blocks(GTBlocks.PLASTCRETE.get()))
@@ -277,21 +278,21 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
                 .where('E', wall.or(base).or(Predicates.blockTag(CustomTags.CLEANROOM_FLOORS).setMaxGlobalLimited(4)))
                 .where('K', wall.or(Predicates.blockTag(CustomTags.CLEANROOM_FLOORS)))
                 .wherePart('A', wall.or(base));
-        var ceiling = Piece.sized(size -> Piece.start(LEFT, FRONT, DOWN)
+        var ceiling = StructureShape.sized(size -> StructureShape.start(LEFT, FRONT, DOWN)
                 .aisle(layer(size, 'D', 'F', 'C'))
-                .portAfter(PortKey.OUT)
+                .portAfter(StructurePortKey.OUT)
                 .build());
-        var ring = Piece.sized(size -> Piece.start(LEFT, FRONT, DOWN)
+        var ring = StructureShape.sized(size -> StructureShape.start(LEFT, FRONT, DOWN)
                 .aisle(layer(size, 'W', ' ', ' '))
-                .portBefore(PortKey.IN)
-                .portAfter(PortKey.OUT)
+                .portBefore(StructurePortKey.IN)
+                .portAfter(StructurePortKey.OUT)
                 .build());
-        var floor = Piece.sized(size -> Piece.start(LEFT, FRONT, DOWN)
+        var floor = StructureShape.sized(size -> StructureShape.start(LEFT, FRONT, DOWN)
                 .aisle(layer(size, 'A', 'E', 'K'))
-                .portBefore(PortKey.IN)
+                .portBefore(StructurePortKey.IN)
                 .build());
-        return Structure.root(ceiling)
-                .symbols(symbols)
+        return StructureDefinition.root(ceiling)
+                .constraints(symbols)
                 .measure(m -> m.param(LEFT_DIST).toward(LEFT).until('D').range(MIN_RADIUS, MAX_RADIUS))
                 .measure(m -> m.param(RIGHT_DIST).toward(RIGHT).until('D').range(MIN_RADIUS, MAX_RADIUS))
                 .measure(m -> m.param(FRONT_DIST).toward(FRONT).until('D').range(MIN_RADIUS, MAX_RADIUS))
@@ -300,22 +301,22 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
                 .centered(WIDTH, LEFT_DIST, RIGHT_DIST, 1, MIN_RADIUS * 2 + 1, MAX_RADIUS * 2 + 1)
                 .centered(DEPTH, FRONT_DIST, BACK_DIST, 1, MIN_RADIUS * 2 + 1, MAX_RADIUS * 2 + 1)
                 .limit(passthrough, size -> width(size) * depth(size) / 4)
-                .atPort(PortKey.OUT, Slot.chain(ring, PortKey.IN, PortKey.OUT, PortKey.IN)
+                .atPort(StructurePortKey.OUT, StructureSlot.chain(ring, StructurePortKey.IN, StructurePortKey.OUT, StructurePortKey.IN)
                         .count(RINGS, MIN_DEPTH - 1, MAX_DEPTH - 1)
                         .backtrack()
-                        .atPort(PortKey.OUT, Slot.one(floor, PortKey.IN)))
+                        .atPort(StructurePortKey.OUT, StructureSlot.one(floor, StructurePortKey.IN)))
                 .build();
     }
 
-    private static int width(Size size) {
+    private static int width(StructureSize size) {
         return size.get(LEFT_DIST) + size.get(RIGHT_DIST) + 1;
     }
 
-    private static int depth(Size size) {
+    private static int depth(StructureSize size) {
         return size.get(FRONT_DIST) + size.get(BACK_DIST) + 1;
     }
 
-    private static String[] layer(Size size, char edge, char inner, char center) {
+    private static String[] layer(StructureSize size, char edge, char inner, char center) {
         int width = width(size);
         int depth = depth(size);
         int centerChar = size.get(RIGHT_DIST);
@@ -333,7 +334,7 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
         return rows;
     }
 
-    protected static TraceabilityPredicate doorPredicate() {
+    protected static StructureCellPredicate doorPredicate() {
         return Predicates.custom(blockWorldState -> blockWorldState.getBlockState().is(CustomTags.CLEANROOM_DOORS), () -> BlockInfo.fromBlockState(Blocks.IRON_DOOR.defaultBlockState()), () -> new Block[] { Blocks.IRON_DOOR });
     }
 

@@ -1,8 +1,8 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureTree;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureComposition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.elements.Form;
@@ -43,7 +43,7 @@ public final class TerminalModes {
     private boolean replace;
     private int version;
 
-    public TerminalModes(IMultiController controller, StructureTree tree) {
+    public TerminalModes(IMultiController controller, StructureComposition tree) {
         this.controller = controller;
         this.canMirror = controller.self().allowFlip();
         this.demolishNodes = new boolean[tree.nodes().length];
@@ -91,8 +91,8 @@ public final class TerminalModes {
     }
 
     public int buildFlags() {
-        return (isMirror() ? StructureBuild.FLAG_MIRROR : 0) | (isNetwork() ? StructureBuild.FLAG_NETWORK : 0) |
-                (demolish ? StructureBuild.FLAG_DEMOLISH : 0) | (replace ? StructureBuild.FLAG_REPLACE : 0);
+        return (isMirror() ? StructureBuilder.FLAG_MIRROR : 0) | (isNetwork() ? StructureBuilder.FLAG_NETWORK : 0) |
+                (demolish ? StructureBuilder.FLAG_DEMOLISH : 0) | (replace ? StructureBuilder.FLAG_REPLACE : 0);
     }
 
     public static boolean isNetwork() {

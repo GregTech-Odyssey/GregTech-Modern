@@ -1,11 +1,11 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PartCells;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructurePartCells;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.uipro.ILayoutHost;
 import com.gregtechceu.gtceu.uipro.ILocalUI;
@@ -94,7 +94,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
 
     public interface Context {
 
-        Layout layout();
+        StructureLayout layout();
 
         int[] values();
 
@@ -126,12 +126,12 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
         ui.initWidgets();
     }
 
-    public static void open(MultiblockMachineDefinition definition, Structure structure, @Nullable Function<Screen, Runnable> back,
+    public static void open(MultiblockMachineDefinition definition, StructureDefinition structure, @Nullable Function<Screen, Runnable> back,
                             Action... actions) {
         open(definition, structure, back, (TerminalModes) null, actions);
     }
 
-    public static void open(MultiblockMachineDefinition definition, Structure structure, @Nullable Function<Screen, Runnable> back,
+    public static void open(MultiblockMachineDefinition definition, StructureDefinition structure, @Nullable Function<Screen, Runnable> back,
                             @Nullable TerminalModes modes, Action... actions) {
         var minecraft = Minecraft.getInstance();
         minecraft.tell(() -> {
@@ -215,20 +215,20 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
         private PreviewHistory.Page page;
         private final PreviewPipeline pipeline = new PreviewPipeline();
         private final UIElement heading;
-        private final Long2ObjectOpenHashMap<TraceabilityPredicate> cells = new Long2ObjectOpenHashMap<>();
+        private final Long2ObjectOpenHashMap<StructureCellPredicate> cells = new Long2ObjectOpenHashMap<>();
         @Nullable
-        private Layout cellsLayout;
+        private StructureLayout cellsLayout;
         private final UIElement frame;
         private final StructureScene scene;
         private final StructureMinimap minimap;
         private boolean placedMinimap;
         private boolean highlightOn;
-        private final Reference2BooleanOpenHashMap<TraceabilityPredicate> replaceable = new Reference2BooleanOpenHashMap<>();
+        private final Reference2BooleanOpenHashMap<StructureCellPredicate> replaceable = new Reference2BooleanOpenHashMap<>();
         @Nullable
         private LongArrayList highlightCells;
         @Nullable
         private StructurePlans.Preview replaceSource;
-        private Set<StructureBuild.Swap> replaceKept = Set.of();
+        private Set<StructureBuilder.Swap> replaceKept = Set.of();
         private final PartsGrid parts = new PartsGrid(this::toggleShown, PARTS_PER_ROW);
         @Nullable
         private UIElement partsSection;
@@ -249,7 +249,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
         @Nullable
         private PopupCard controls;
         @Nullable
-        private Layout layout;
+        private StructureLayout layout;
         @Nullable
         private Long2ObjectOpenHashMap<BlockState> pendingBlocks;
         private PreviewBounds bounds = new PreviewBounds();
@@ -257,7 +257,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
         private int shownLayers;
         private Runnable onClose = () -> {};
 
-        private Host(MultiblockMachineDefinition definition, Structure structure, int width, int height, Action[] actions,
+        private Host(MultiblockMachineDefinition definition, StructureDefinition structure, int width, int height, Action[] actions,
                      @Nullable TerminalModes modes, Runnable onBack) {
             this.modes = modes;
             if (modes != null) {
@@ -488,7 +488,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             if (isDemolishing() && layout != null) {
                 if (highlightCells == null) {
                     highlightCells = new LongArrayList();
-                    var targets = StructureBuild.demolishCells(layout, modes.getDemolishNodes());
+                    var targets = StructureBuilder.demolishCells(layout, modes.getDemolishNodes());
                     boolean flip = isFlip();
                     for (int n = 0; n < targets.size(); n++) highlightCells.add(layout.previewPos(targets.getInt(n), flip).asLong());
                 }
@@ -510,13 +510,13 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             scene.setHighlight(highlightCells, HIGHLIGHT_COLOR);
         }
 
-        private Set<StructureBuild.Swap> keptSwaps() {
+        private Set<StructureBuilder.Swap> keptSwaps() {
             return StructureBuildFlow.kept(page.definition, page.values, page.excluded);
         }
 
-        private boolean isReplaceable(TraceabilityPredicate predicate) {
+        private boolean isReplaceable(StructureCellPredicate predicate) {
             if (replaceable.containsKey(predicate)) return replaceable.getBoolean(predicate);
-            boolean result = PartCells.acceptsPart(predicate, page.definition);
+            boolean result = StructurePartCells.acceptsPart(predicate, page.definition);
             replaceable.put(predicate, result);
             return result;
         }
@@ -571,7 +571,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             action.run().accept(new Context() {
 
                 @Override
-                public Layout layout() {
+                public StructureLayout layout() {
                     return current;
                 }
 
@@ -626,7 +626,7 @@ public final class StructurePreviewScreen extends ModularUIGuiContainer {
             addChild(candidates);
         }
 
-        private static void addCandidates(UIElement column, TraceabilityPredicate predicate, @Nullable SimplePredicate simple) {
+        private static void addCandidates(UIElement column, StructureCellPredicate predicate, @Nullable SimplePredicate simple) {
             if (simple == null) return;
             var stacks = simple.getCandidates();
             if (stacks.isEmpty()) return;

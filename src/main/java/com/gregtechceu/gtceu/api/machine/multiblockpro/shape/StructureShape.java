@@ -1,7 +1,7 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.shape;
 
-import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSize;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 
 import com.gto.fastcollection.fastutil.OpenCacheHashSet;
@@ -14,22 +14,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
-public final class Piece {
+public final class StructureShape {
 
     private static final int PORT_POINT = 0;
     private static final int PORT_BEFORE = 1;
     private static final int PORT_AFTER = 2;
 
-    private static volatile TraceabilityPredicate utilityAbilities;
-
     final RelativeDirection[] dirs;
-    final Reference2ObjectArrayMap<PortKey, Port> ports;
+    final Reference2ObjectArrayMap<StructurePortKey, Port> ports;
     private final List<String[]> aisles;
     private final List<PortSpec> portSpecs;
     @Nullable
-    private final Function<Size, Piece> sizer;
+    private final Function<StructureSize, StructureShape> sizer;
 
-    private Piece(Function<Size, Piece> sizer) {
+    private StructureShape(Function<StructureSize, StructureShape> sizer) {
         this.sizer = sizer;
         this.dirs = new RelativeDirection[0];
         this.aisles = Collections.emptyList();
@@ -37,7 +35,7 @@ public final class Piece {
         this.ports = new Reference2ObjectArrayMap<>();
     }
 
-    private Piece(RelativeDirection[] dirs, List<String[]> aisles, List<PortSpec> portSpecs) {
+    private StructureShape(RelativeDirection[] dirs, List<String[]> aisles, List<PortSpec> portSpecs) {
         this.sizer = null;
         this.dirs = dirs;
         this.aisles = aisles;
@@ -79,41 +77,30 @@ public final class Piece {
         };
     }
 
-    private static Port port(PortKey key, int[] cells, int facing) {
+    private static Port port(StructurePortKey key, int[] cells, int facing) {
         return new Port(key, cells[0], cells[1], cells[2], facing, facing < 0 ? -1 : Orientation.upFor(facing), cells);
-    }
-
-    static TraceabilityPredicate utilityAbilities() {
-        var predicate = utilityAbilities;
-        if (predicate == null) {
-            synchronized (Piece.class) {
-                predicate = utilityAbilities;
-                if (predicate == null) utilityAbilities = predicate = Predicates.utilityAbilities();
-            }
-        }
-        return predicate;
     }
 
     public static Builder start(RelativeDirection charDir, RelativeDirection stringDir, RelativeDirection aisleDir) {
         return new Builder(charDir, stringDir, aisleDir);
     }
 
-    public static Piece sized(Function<Size, Piece> sizer) {
-        return new Piece(sizer);
+    public static StructureShape sized(Function<StructureSize, StructureShape> sizer) {
+        return new StructureShape(sizer);
     }
 
-    boolean isSized() {
+    public boolean isSized() {
         return sizer != null;
     }
 
-    Piece resolve(Size size) {
+    public StructureShape resolve(StructureSize size) {
         if (sizer == null) return this;
         var piece = sizer.apply(size);
         if (piece.sizer != null) throw new IllegalStateException("sized piece must build a plain piece");
         return piece;
     }
 
-    int[] bounds(Symbols symbols) {
+    public int[] bounds(StructureConstraints symbols) {
         int[] bounds = { Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE };
         int[] charVec = Orientation.VEC[dirs[0].ordinal()];
         int[] stringVec = Orientation.VEC[dirs[1].ordinal()];
@@ -142,7 +129,7 @@ public final class Piece {
         return bounds;
     }
 
-    CompiledPiece compile(Symbols symbols) {
+    public CompiledPiece compile(StructureConstraints symbols) {
         if (sizer != null) throw new IllegalStateException("sized piece must be resolved before compiling");
         int axes = 0;
         for (var dir : dirs) {
@@ -175,28 +162,37 @@ public final class Piece {
         return new CompiledPiece(this, aisles, symbols.cells(), height, width);
     }
 
-    Port port(PortKey key) {
+    public Port port(StructurePortKey key) {
         if (sizer != null) throw new IllegalStateException("sized piece has no ports before it is resolved");
         var port = ports.get(key);
         if (port == null) throw new IllegalArgumentException("piece has no port " + key);
         return port;
     }
 
-    char portSymbol(PortKey key) {
+    public char portSymbol(StructurePortKey key) {
         for (var spec : portSpecs) {
             if (spec.key == key) return spec.symbol;
         }
         return '\0';
     }
 
-    record Port(PortKey key, int x, int y, int z, int facing, int up, int[] cells) {
+    public record Port(StructurePortKey key, int x, int y, int z, int facing, int up, int[] cells) {
 
-        int cellCount() {
+        @Override
+        public int[] cells() {
+            return cells.clone();
+        }
+
+        public int coordinate(int cell, int axis) {
+            return cells[cell * 3 + axis];
+        }
+
+        public int cellCount() {
             return cells.length / 3;
         }
     }
 
-    private record PortSpec(PortKey key, int kind, char symbol, @Nullable RelativeDirection facing) {}
+    private record PortSpec(StructurePortKey key, int kind, char symbol, @Nullable RelativeDirection facing) {}
 
     public static final class Builder {
 
@@ -216,29 +212,29 @@ public final class Piece {
             return this;
         }
 
-        public Builder portBefore(PortKey key) {
+        public Builder portBefore(StructurePortKey key) {
             ports.add(new PortSpec(key, PORT_BEFORE, '\0', null));
             return this;
         }
 
-        public Builder portAfter(PortKey key) {
+        public Builder portAfter(StructurePortKey key) {
             ports.add(new PortSpec(key, PORT_AFTER, '\0', null));
             return this;
         }
 
-        public Builder port(char symbol, PortKey key, RelativeDirection facing) {
+        public Builder port(char symbol, StructurePortKey key, RelativeDirection facing) {
             ports.add(new PortSpec(key, PORT_POINT, symbol, facing));
             return this;
         }
 
-        public Builder port(char symbol, PortKey key) {
+        public Builder port(char symbol, StructurePortKey key) {
             ports.add(new PortSpec(key, PORT_POINT, symbol, null));
             return this;
         }
 
-        public Piece build() {
+        public StructureShape build() {
             if (aisles.isEmpty()) throw new IllegalStateException("piece has no aisle");
-            return new Piece(dirs, List.copyOf(aisles), List.copyOf(ports));
+            return new StructureShape(dirs, List.copyOf(aisles), List.copyOf(ports));
         }
     }
 }

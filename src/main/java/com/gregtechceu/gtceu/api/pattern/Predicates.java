@@ -9,7 +9,8 @@ import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.IBatteryData;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.*;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
@@ -50,24 +51,24 @@ public class Predicates {
     public static final Component COILS = Component.translatable("gtceu.structure.issue.subject.coils");
     public static final Component FILTERS = Component.translatable("gtceu.structure.issue.subject.filters");
 
-    public static TraceabilityPredicate controller(MachineDefinition definition) {
+    public static StructureCellPredicate controller(MachineDefinition definition) {
         return new ControllerPredicate(definition);
     }
 
-    public static TraceabilityPredicate blocks(Block... blocks) {
+    public static StructureCellPredicate blocks(Block... blocks) {
         if (blocks.length == 0) return any();
         if (blocks.length == 1 && blocks[0] == Blocks.AIR) return air();
-        return new TraceabilityPredicate(PredicateBlocks.of(blocks));
+        return new StructureCellPredicate(PredicateBlocks.of(blocks));
     }
 
-    public static TraceabilityPredicate blocks(MetaMachineBlock... blocks) {
+    public static StructureCellPredicate blocks(MetaMachineBlock... blocks) {
         if (blocks.length == 0) return any();
-        return new TraceabilityPredicate(
+        return new StructureCellPredicate(
                 PredicateBlocks.of(Arrays.stream(blocks).toArray(Block[]::new)));
     }
 
-    public static TraceabilityPredicate blockDirection(Block block, RelativeDirection... directions) {
-        var predicate = new TraceabilityPredicate(PredicateDirections.of(block, directions));
+    public static StructureCellPredicate blockDirection(Block block, RelativeDirection... directions) {
+        var predicate = new StructureCellPredicate(PredicateDirections.of(block, directions));
         predicate.direction = s -> {
             if (s.controller == null) return directions[0].equivalentGlobal;
             var controller = s.controller.self();
@@ -76,32 +77,32 @@ public class Predicates {
         return predicate;
     }
 
-    public static TraceabilityPredicate blockTag(TagKey<Block> tag) {
-        return new TraceabilityPredicate(PredicateBlockTag.of(tag));
+    public static StructureCellPredicate blockTag(TagKey<Block> tag) {
+        return new StructureCellPredicate(PredicateBlockTag.of(tag));
     }
 
-    public static TraceabilityPredicate fluids(Fluid fluid) {
-        return new TraceabilityPredicate(PredicateFluids.of(fluid));
+    public static StructureCellPredicate fluids(Fluid fluid) {
+        return new StructureCellPredicate(PredicateFluids.of(fluid));
     }
 
-    public static TraceabilityPredicate custom(Predicate<MultiblockState> predicate, Supplier<BlockInfo> blockInfo, @Nullable Supplier<Block[]> candidates) {
-        return new TraceabilityPredicate(predicate, blockInfo, candidates);
+    public static StructureCellPredicate custom(Predicate<MultiblockState> predicate, Supplier<BlockInfo> blockInfo, @Nullable Supplier<Block[]> candidates) {
+        return new StructureCellPredicate(predicate, blockInfo, candidates);
     }
 
-    public static TraceabilityPredicate any() {
-        return new TraceabilityPredicate(SimplePredicate.ANY);
+    public static StructureCellPredicate any() {
+        return new StructureCellPredicate(SimplePredicate.ANY);
     }
 
-    public static TraceabilityPredicate air() {
-        return new TraceabilityPredicate(SimplePredicate.AIR);
+    public static StructureCellPredicate air() {
+        return new StructureCellPredicate(SimplePredicate.AIR);
     }
 
-    public static TraceabilityPredicate abilities(PartAbility... abilities) {
+    public static StructureCellPredicate abilities(PartAbility... abilities) {
         if (PredicateAbilities.collect(abilities, new PartAbility[0]).length == 0) return any();
-        return new TraceabilityPredicate(PredicateAbilities.of(abilities));
+        return new StructureCellPredicate(PredicateAbilities.of(abilities));
     }
 
-    public static TraceabilityPredicate ability(PartAbility ability, int... tiers) {
+    public static StructureCellPredicate ability(PartAbility ability, int... tiers) {
         return blocks((tiers.length == 0 ? ability.getAllBlocks() : ability.getBlocks(tiers)).toArray(Block[]::new));
     }
 
@@ -110,12 +111,12 @@ public class Predicates {
      * one. Callers that combine this predicate more than once must reuse the same predicate instance so the machine
      * control limit remains global.
      */
-    public static TraceabilityPredicate utilityAbilities() {
+    public static StructureCellPredicate utilityAbilities() {
         var machineControls = new ReferenceOpenHashSet<>(PartAbility.MACHINE_CONTROL.getAllBlocks());
         var utilities = PartAbility.UTILITY.getAllBlocks().stream()
                 .filter(block -> !machineControls.contains(block))
                 .toArray(Block[]::new);
-        var utilityPredicate = utilities.length == 0 ? new TraceabilityPredicate() :
+        var utilityPredicate = utilities.length == 0 ? new StructureCellPredicate() :
                 blocks(utilities).setPreviewCount(0);
         if (machineControls.isEmpty()) {
             return utilityPredicate;
@@ -124,18 +125,18 @@ public class Predicates {
                 .setMaxGlobalLimited(1).setPreviewCount(0));
     }
 
-    public static TraceabilityPredicate autoAbilities(GTRecipeType... recipeType) {
+    public static StructureCellPredicate autoAbilities(GTRecipeType... recipeType) {
         return autoAbilities(recipeType, true, true, true, true, true, true);
     }
 
-    public static TraceabilityPredicate autoAbilities(GTRecipeType[] recipeType,
-                                                      boolean checkEnergyIn,
-                                                      boolean checkEnergyOut,
-                                                      boolean checkItemIn,
-                                                      boolean checkItemOut,
-                                                      boolean checkFluidIn,
-                                                      boolean checkFluidOut) {
-        TraceabilityPredicate predicate = new TraceabilityPredicate();
+    public static StructureCellPredicate autoAbilities(GTRecipeType[] recipeType,
+                                                       boolean checkEnergyIn,
+                                                       boolean checkEnergyOut,
+                                                       boolean checkItemIn,
+                                                       boolean checkItemOut,
+                                                       boolean checkFluidIn,
+                                                       boolean checkFluidOut) {
+        StructureCellPredicate predicate = new StructureCellPredicate();
 
         if (checkEnergyIn) {
             for (var type : recipeType) {
@@ -190,9 +191,9 @@ public class Predicates {
         return predicate;
     }
 
-    public static TraceabilityPredicate autoAbilities(boolean checkMaintenance, boolean checkMuffler,
-                                                      boolean checkParallel) {
-        TraceabilityPredicate predicate = new TraceabilityPredicate();
+    public static StructureCellPredicate autoAbilities(boolean checkMaintenance, boolean checkMuffler,
+                                                       boolean checkParallel) {
+        StructureCellPredicate predicate = new StructureCellPredicate();
         if (checkMaintenance) {
             predicate = predicate.or(abilities(PartAbility.MAINTENANCE)
                     .setMinGlobalLimited(ConfigHolder.INSTANCE.machines.enableMaintenance ? 1 : 0)
@@ -207,8 +208,8 @@ public class Predicates {
         return predicate;
     }
 
-    public static TraceabilityPredicate heatingCoils() {
-        return new TraceabilityPredicate(blockWorldState -> {
+    public static StructureCellPredicate heatingCoils() {
+        return new StructureCellPredicate(blockWorldState -> {
             var blockState = blockWorldState.getBlockState();
             for (Map.Entry<ICoilType, Supplier<CoilBlock>> entry : GTCEuAPI.HEATING_COILS.entrySet()) {
                 if (blockState.is(entry.getValue().get())) {
@@ -230,8 +231,8 @@ public class Predicates {
                 .addTooltips(Component.translatable("gtceu.multiblock.pattern.error.coils"));
     }
 
-    public static TraceabilityPredicate cleanroomFilters() {
-        return new TraceabilityPredicate(blockWorldState -> {
+    public static StructureCellPredicate cleanroomFilters() {
+        return new StructureCellPredicate(blockWorldState -> {
             var blockState = blockWorldState.getBlockState();
             for (var entry : GTCEuAPI.CLEANROOM_FILTERS.entrySet()) {
                 if (blockState.is(entry.getValue().get())) {
@@ -251,8 +252,8 @@ public class Predicates {
                 .addTooltips(Component.translatable("gtceu.multiblock.pattern.error.filters"));
     }
 
-    public static TraceabilityPredicate powerSubstationBatteries() {
-        return new TraceabilityPredicate(blockWorldState -> {
+    public static StructureCellPredicate powerSubstationBatteries() {
+        return new StructureCellPredicate(blockWorldState -> {
             BlockState state = blockWorldState.getBlockState();
             for (Map.Entry<IBatteryData, Supplier<BatteryBlock>> entry : GTCEuAPI.PSS_BATTERIES.entrySet()) {
                 if (state.is(entry.getValue().get())) {
@@ -274,7 +275,7 @@ public class Predicates {
                 .addTooltips(Component.translatable("gtceu.multiblock.pattern.error.batteries"));
     }
 
-    public static TraceabilityPredicate dataHatchPredicate(TraceabilityPredicate def) {
+    public static StructureCellPredicate dataHatchPredicate(StructureCellPredicate def) {
         // Allow packs to use data hatches in place of a grate.
         if (ConfigHolder.INSTANCE.machines.enableResearch) {
             return abilities(PartAbility.DATA_ACCESS, PartAbility.OPTICAL_DATA_RECEPTION)
@@ -287,7 +288,7 @@ public class Predicates {
     /**
      * Use this predicate for Frames in your Multiblock. Allows for Framed Pipes as well as normal Frame blocks.
      */
-    public static TraceabilityPredicate frames(Material... frameMaterials) {
+    public static StructureCellPredicate frames(Material... frameMaterials) {
         var frameBlocks = Arrays.stream(frameMaterials)
                 .map(m -> GTMaterialBlocks.MATERIAL_BLOCKS.get(TagPrefix.frameGt, m))
                 .filter(Objects::nonNull)
@@ -295,7 +296,7 @@ public class Predicates {
                 .map(RegistryEntry::get)
                 .toArray(Block[]::new);
         return blocks(frameBlocks)
-                .or(new TraceabilityPredicate(blockWorldState -> {
+                .or(new StructureCellPredicate(blockWorldState -> {
                     BlockEntity tileEntity = blockWorldState.getTileEntity();
                     if (!(tileEntity instanceof PipeBlockEntity<?, ?> pipeNode)) {
                         return false;

@@ -1,10 +1,19 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.assembly;
 
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSize;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSlot;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.CompiledConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureMeasurement;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.Orientation;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.Placement;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.core.Iblock;
 
@@ -35,6 +44,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
@@ -83,7 +93,7 @@ public final class StructureDiagnosis {
 
     private StructureDiagnosis() {}
 
-    public record Request(IMultiController controller, ServerLevel level, Structure structure, BlockPos center, Direction[] facings, Direction up,
+    public record Request(IMultiController controller, ServerLevel level, StructureDefinition structure, BlockPos center, Direction[] facings, Direction up,
                           boolean allowFlip) {}
 
     public record Line(Component label, Component value, Component detail) {
@@ -188,17 +198,18 @@ public final class StructureDiagnosis {
         if (!(machine.getDefinition() instanceof MultiblockMachineDefinition definition) || !definition.hasStructure()) return FIXED;
         var structure = definition.getStructure();
         if (structure == null) return FIXED;
-        return describeSize(structure, structure.valuesOf(controller.getAssembly()), machine.allowFlip() && machine.isFlipped());
+        var selection = structure.selectionOf(controller.getAssembly());
+        return selection == null ? FIXED : describeSize(structure, selection.values(), selection.flip());
     }
 
-    static Component describeSize(Structure structure, int[] values, boolean flip) {
+    static Component describeSize(StructureDefinition structure, int[] values, boolean flip) {
         var parts = new ArrayList<Component>();
         var options = structure.options();
         for (int i = 0; i < options.size() && i < values.length; i++) {
             var option = options.get(i);
             if (option.key() == null || option.min() == option.max()) continue;
             int value = values[i];
-            Component shown = option.kind() == Structure.Option.Kind.CHOICE ?
+            Component shown = option.kind() == StructureDefinition.Option.Kind.CHOICE ?
                     (value == 0 ? NONE : Component.translatable("gtceu.structure.diagnosis.basis.choice", value)) : Component.literal(Integer.toString(value));
             parts.add(Component.translatable("gtceu.structure.diagnosis.basis.entry", option.key().getName(), shown));
         }
@@ -226,12 +237,12 @@ public final class StructureDiagnosis {
     private static final class Run {
 
         private final Request request;
-        private final Structure structure;
+        private final StructureDefinition structure;
         private final MultiblockState probe;
-        private final Reference2BooleanOpenHashMap<TraceabilityPredicate> weighted = new Reference2BooleanOpenHashMap<>();
+        private final Reference2BooleanOpenHashMap<StructureCellPredicate> weighted = new Reference2BooleanOpenHashMap<>();
         private final int cx, cy, cz;
         private CompiledStructure current;
-        private int[] world;
+        private Orientation.Basis world;
         private int budget;
         @Nullable
         private StructureIssue measureFailure;
@@ -260,7 +271,7 @@ public final class StructureDiagnosis {
                     boolean flip = f == 1;
                     var size = measure(front, flip);
                     if (size == null) continue;
-                    var compiled = structure.measures.length == 0 ? structure.concreteDefault() : structure.forSize(size);
+                    var compiled = !structure.hasMeasures() ? structure.concreteDefault() : structure.forSize(size);
                     var values = structure.defaultValues();
                     for (int i = 0; i < size.size(); i++) values[i] = size.value(i);
                     int score = evaluate(compiled, front, flip, values);
@@ -278,95 +289,51 @@ public final class StructureDiagnosis {
         }
 
         @Nullable
-        private Size measure(Direction front, boolean flip) {
-            var measures = structure.measures;
-            if (measures.length == 0) return new Size(new ParamKey[0], new int[0]);
-            int[] w = Orientation.world(front, request.up, flip);
-            int[] values = new int[measures.length];
-            for (int i = 0; i < measures.length; i++) {
-                var measure = measures[i];
-                int[] v = Orientation.VEC[measure.direction()];
-                int dx = v[0] * w[0] + v[1] * w[3] + v[2] * w[6];
-                int dy = v[0] * w[1] + v[1] * w[4] + v[2] * w[7];
-                int dz = v[0] * w[2] + v[1] * w[5] + v[2] * w[8];
-                int found = -1;
-                BlockPos pos = request.center;
-                for (int step = 1; step <= measure.max(); step++) {
-                    pos = new BlockPos(cx + dx * step, cy + dy * step, cz + dz * step);
-                    probe.update(pos, measure.until());
-                    if (probe.getBlockState() == LoadedChunks.UNLOADED) {
-                        probe.setIssue(StructureIssue.unloaded());
-                        noteMeasureFailure(probe.getIssue());
-                        return null;
-                    }
-                    if (matchesAny(measure.until())) {
-                        found = step;
-                        break;
-                    }
+        private StructureSize measure(Direction front, boolean flip) {
+            if (!structure.hasMeasures()) return new StructureSize(new StructureParameterKey[0], new int[0]);
+            return structure.measure(probe, request.center, front, request.up, flip, (pos, issue) -> {
+                if (issue.getType() == StructureIssue.UNLOADED) {
+                    probe.setIssue(issue);
+                    issue = probe.getIssue();
                 }
-                if (found < measure.min()) {
-                    noteMeasureFailure(StructureIssue.size(measure.key(), found, measure.min(), measure.max()));
-                    return null;
-                }
-                values[i] = found;
-            }
-            var size = new Size(structure.measureKeys, values);
-            if (structure.requirement != null && !structure.requirement.test(size)) {
-                noteMeasureFailure(StructureIssue.sizeCombination());
-                return null;
-            }
-            return size;
-        }
-
-        private void noteMeasureFailure(StructureIssue issue) {
-            if (measureFailure == null) measureFailure = issue;
-        }
-
-        private boolean matchesAny(TraceabilityPredicate predicate) {
-            for (var simple : predicate.common) {
-                if (simple.predicate.test(probe)) return true;
-            }
-            for (var simple : predicate.limited) {
-                if (simple.predicate.test(probe)) return true;
-            }
-            return false;
+                if (measureFailure == null) measureFailure = issue;
+            });
         }
 
         private int evaluate(CompiledStructure compiled, Direction front, boolean flip, int[] values) {
             this.current = compiled;
             this.world = Orientation.world(front, request.up, flip);
-            var root = Placement.root(compiled.root);
+            var root = Placement.root(compiled.root());
             root.toWorld(world, cx, cy, cz);
             return score(root) + bindings(root, 0, values);
         }
 
         private int bindings(Placement host, int node, int[] values) {
-            var children = structure.childNodes[node];
-            var ports = structure.childPorts[node];
+            int childCount = structure.tree().childCount(node);
             int total = 0;
-            for (int i = 0; i < children.length; i++) total += slot(host, host.piece.port(ports[i]), children[i], values);
+            for (int i = 0; i < childCount; i++) total += slot(host, host.getPiece().port(structure.tree().port(node, i)), structure.tree().child(node, i), values);
             return total;
         }
 
-        private int slot(Placement host, Piece.Port port, int node, int[] values) {
-            var slot = structure.slots[node];
-            if (slot instanceof Slot.PieceSlot pieceSlot) return pieceSlot(host, port, node, pieceSlot, values);
-            if (slot instanceof Slot.ChoiceSlot choiceSlot) return choiceSlot(host, port, node, choiceSlot, values);
+        private int slot(Placement host, StructureShape.Port port, int node, int[] values) {
+            var slot = structure.tree().slot(node);
+            if (slot instanceof StructureSlot.PieceSlot pieceSlot) return pieceSlot(host, port, node, pieceSlot, values);
+            if (slot instanceof StructureSlot.ChoiceSlot choiceSlot) return choiceSlot(host, port, node, choiceSlot, values);
             return 0;
         }
 
-        private int pieceSlot(Placement host, Piece.Port port, int node, Slot.PieceSlot slot, int[] values) {
-            var piece = current.pieces[node];
-            var in = piece.port(slot.in);
-            var reflexiveOut = slot.reflexiveOut == null ? null : piece.port(slot.reflexiveOut);
-            var reflexiveIn = slot.reflexiveIn == null ? null : piece.port(slot.reflexiveIn);
-            int max = Math.min(slot.max, MAX_CHAIN);
+        private int pieceSlot(Placement host, StructureShape.Port port, int node, StructureSlot.PieceSlot slot, int[] values) {
+            var piece = current.piece(node);
+            var in = piece.port(slot.in());
+            var reflexiveOut = slot.reflexiveOut() == null ? null : piece.port(slot.reflexiveOut());
+            var reflexiveIn = slot.reflexiveIn() == null ? null : piece.port(slot.reflexiveIn());
+            int max = Math.min(slot.max(), MAX_CHAIN);
             var placements = new ArrayList<Placement>();
             var prefix = new IntArrayList();
             prefix.add(0);
             Placement previous = host;
-            Piece.Port previousPort = port;
-            Piece.Port enterPort = in;
+            StructureShape.Port previousPort = port;
+            StructureShape.Port enterPort = in;
             while (placements.size() < max) {
                 var placement = previous.attach(previousPort, piece, enterPort);
                 if (placement == null) break;
@@ -378,14 +345,14 @@ public final class StructureDiagnosis {
                 previousPort = reflexiveOut;
                 enterPort = reflexiveIn;
             }
-            boolean hasChildren = !slot.children.isEmpty();
-            int low = Math.min(Math.max(slot.min, 0), placements.size());
+            boolean hasChildren = structure.tree().childCount(node) > 0;
+            int low = Math.min(Math.max(slot.min(), 0), placements.size());
             int bestScore = Integer.MIN_VALUE;
             int bestCount = low;
             int[] bestValues = values;
             for (int count = low; count <= placements.size(); count++) {
                 int[] trial = hasChildren ? values.clone() : values;
-                int total = prefix.getInt(count) + (hasChildren ? children(node, slot, count, placements, host, port, trial) : 0);
+                int total = prefix.getInt(count) + (hasChildren ? children(node, count, placements, host, port, trial) : 0);
                 if (total > bestScore) {
                     bestScore = total;
                     bestCount = count;
@@ -393,30 +360,28 @@ public final class StructureDiagnosis {
                 }
             }
             if (bestValues != values) System.arraycopy(bestValues, 0, values, 0, values.length);
-            int option = structure.slotOptions[node];
-            if (option >= 0) values[option] = Math.max(slot.min, Math.min(slot.max, bestCount));
+            int option = structure.tree().node(node).option();
+            if (option >= 0) values[option] = Math.max(slot.min(), Math.min(slot.max(), bestCount));
             return bestScore;
         }
 
-        private int children(int node, Slot.PieceSlot slot, int count, List<Placement> placements, Placement host, Piece.Port port, int[] values) {
+        private int children(int node, int count, List<Placement> placements, Placement host, StructureShape.Port port, int[] values) {
             if (count > 0) return bindings(placements.get(count - 1), node, values);
-            var children = structure.childNodes[node];
-            var ports = structure.childPorts[node];
             int total = 0;
-            for (int i = 0; i < children.length; i++) {
-                if (ports[i] == slot.reflexiveOut) total += slot(host, port, children[i], values);
+            for (int i = 0, continuations = structure.tree().continuationCount(node); i < continuations; i++) {
+                total += slot(host, port, structure.tree().continuation(node, i), values);
             }
             return total;
         }
 
-        private int choiceSlot(Placement host, Piece.Port port, int node, Slot.ChoiceSlot slot, int[] values) {
-            var options = structure.childNodes[node];
-            int bestScore = slot.optional ? 0 : Integer.MIN_VALUE;
-            int bestChoice = slot.optional ? 0 : 1;
+        private int choiceSlot(Placement host, StructureShape.Port port, int node, StructureSlot.ChoiceSlot slot, int[] values) {
+            int choices = structure.tree().childCount(node);
+            int bestScore = slot.isOptional() ? 0 : Integer.MIN_VALUE;
+            int bestChoice = slot.isOptional() ? 0 : 1;
             int[] bestValues = values.clone();
-            for (int i = 0; i < options.length; i++) {
+            for (int i = 0; i < choices; i++) {
                 var trial = values.clone();
-                int score = slot(host, port, options[i], trial);
+                int score = slot(host, port, structure.tree().child(node, i), trial);
                 if (score > bestScore) {
                     bestScore = score;
                     bestChoice = i + 1;
@@ -424,13 +389,13 @@ public final class StructureDiagnosis {
                 }
             }
             System.arraycopy(bestValues, 0, values, 0, values.length);
-            int option = structure.slotOptions[node];
+            int option = structure.tree().node(node).option();
             if (option >= 0) values[option] = bestChoice;
             return bestScore == Integer.MIN_VALUE ? 0 : bestScore;
         }
 
         private int score(Placement placement) {
-            var piece = placement.piece;
+            var piece = placement.getPiece();
             int total = 0;
             for (int i = 0, size = piece.size(); i < size; i++) {
                 var predicate = piece.predicate(i);
@@ -442,17 +407,17 @@ public final class StructureDiagnosis {
             return total;
         }
 
-        private boolean isWeighted(TraceabilityPredicate predicate) {
+        private boolean isWeighted(StructureCellPredicate predicate) {
             if (weighted.containsKey(predicate)) return weighted.getBoolean(predicate);
             boolean result = !predicate.isAny() && !predicate.hasAir();
             weighted.put(predicate, result);
             return result;
         }
 
-        private boolean fits(TraceabilityPredicate predicate) {
+        private boolean fits(StructureCellPredicate predicate) {
             if (probe.getBlockState() == LoadedChunks.UNLOADED) return false;
             probe.getMatchContext().reset();
-            return matchesAny(predicate);
+            return StructureMeasurement.matchesAny(predicate, probe);
         }
 
         private void spend() {
@@ -469,10 +434,10 @@ public final class StructureDiagnosis {
             var layout = structure.layout(best.values);
             if (layout == null) return new Report(List.of(), 0, 0, basis(best), FAILED);
             var state = new MultiblockState(request.controller, request.level, request.center);
-            var compiled = best.compiled;
-            var masks = new Reference2IntOpenHashMap<TraceabilityPredicate>();
-            masks.defaultReturnValue(-1);
+            var constraints = best.compiled.constraints();
+            var masks = new Reference2IntOpenHashMap<StructureCellPredicate>();
             var findings = new Findings();
+            Consumer<StructureIssue> recordLimit = findings::add;
             var unfilled = new Reference2IntOpenHashMap<SimplePredicate>();
             var cells = layout.cells();
             var cursor = new BlockPos.MutableBlockPos();
@@ -481,7 +446,7 @@ public final class StructureDiagnosis {
                 if ((i & PROGRESS_STRIDE) == 0) report(steps - 1, i, size);
                 var cell = cells.get(i);
                 if (cell.layer() != layer) {
-                    closeLayer(state, findings);
+                    closeLayer(state, constraints, findings);
                     layer = cell.layer();
                 }
                 spend();
@@ -505,23 +470,23 @@ public final class StructureDiagnosis {
                     findings.add(state.getIssue());
                     continue;
                 }
-                int mask = limitMask(compiled, predicate, masks);
-                if (mask != 0) countLimits(state, compiled, mask, findings);
+                int mask = constraints.mask(predicate, masks);
+                if (mask != 0) constraints.countLimits(state, mask, recordLimit);
             }
-            closeLayer(state, findings);
+            closeLayer(state, constraints, findings);
             var global = state.getGlobalCount();
             for (var it = global.reference2IntEntrySet().fastIterator(); it.hasNext();) {
                 var entry = it.next();
                 var simple = entry.getKey();
-                if (simple.minCount != -1 && entry.getIntValue() < simple.minCount && unfilled.getInt(simple) < simple.minCount - entry.getIntValue()) {
-                    findings.add(StructureIssue.tooFew(simple, simple.minCount, entry.getIntValue()));
+                if (simple.minCount != -1 && unfilled.getInt(simple) < simple.minCount - entry.getIntValue()) {
+                    findings.add(constraints.globalMinimum(simple, entry.getIntValue()));
                 }
             }
             var rows = findings.rows(global);
             return new Report(rows, findings.problems(), findings.groups(), basis(best), null);
         }
 
-        private static void countUnfilled(TraceabilityPredicate predicate, Reference2IntOpenHashMap<SimplePredicate> unfilled) {
+        private static void countUnfilled(StructureCellPredicate predicate, Reference2IntOpenHashMap<SimplePredicate> unfilled) {
             for (var simple : predicate.common) {
                 if (simple.minCount != -1) unfilled.addTo(simple, 1);
             }
@@ -530,45 +495,15 @@ public final class StructureDiagnosis {
             }
         }
 
-        private static void closeLayer(MultiblockState state, Findings findings) {
+        private static void closeLayer(MultiblockState state, CompiledConstraints constraints, Findings findings) {
             var layerCount = state.getLayerCount();
             if (layerCount.isEmpty()) return;
             for (var it = layerCount.reference2IntEntrySet().fastIterator(); it.hasNext();) {
                 var entry = it.next();
                 var simple = entry.getKey();
-                if (simple.minLayerCount != -1 && entry.getIntValue() < simple.minLayerCount) {
-                    findings.add(StructureIssue.tooFewInLayer(simple, simple.minLayerCount, entry.getIntValue()));
-                }
+                if (simple.minLayerCount != -1) findings.add(constraints.layerMinimum(simple, entry.getIntValue()));
             }
             layerCount.clear();
-        }
-
-        private static int limitMask(CompiledStructure compiled, TraceabilityPredicate predicate, Reference2IntOpenHashMap<TraceabilityPredicate> masks) {
-            if (compiled.limitPredicates.length == 0) return 0;
-            int mask = masks.getInt(predicate);
-            if (mask >= 0) return mask;
-            mask = 0;
-            for (int i = 0; i < compiled.limitPredicates.length; i++) {
-                for (var simple : compiled.limitPredicates[i]) {
-                    if (predicate.common.contains(simple) || predicate.limited.contains(simple)) mask |= 1 << i;
-                }
-            }
-            masks.put(predicate, mask);
-            return mask;
-        }
-
-        private static void countLimits(MultiblockState state, CompiledStructure compiled, int mask, Findings findings) {
-            var global = state.getGlobalCount();
-            for (int i = 0; i < compiled.limitPredicates.length; i++) {
-                if ((mask & 1 << i) == 0) continue;
-                for (var simple : compiled.limitPredicates[i]) {
-                    if (!simple.predicate.test(state)) continue;
-                    if (global.mergeInt(simple, 1, Integer::sum) > compiled.limitMax[i]) {
-                        state.setIssue(StructureIssue.tooMany(simple, compiled.limitMax[i]));
-                        findings.add(state.getIssue());
-                    }
-                }
-            }
         }
 
         private Component basis(Interpretation best) {
@@ -798,7 +733,7 @@ public final class StructureDiagnosis {
             return new Line(POSITION, value, total == 1 ? Component.empty() : detail);
         }
 
-        private static Item iconOf(TraceabilityPredicate predicate) {
+        private static Item iconOf(StructureCellPredicate predicate) {
             for (int rank = 0; rank < 3; rank++) {
                 for (var simple : predicate.common) {
                     var item = StructureIssue.rank(simple) == rank ? iconOf(simple) : Items.AIR;

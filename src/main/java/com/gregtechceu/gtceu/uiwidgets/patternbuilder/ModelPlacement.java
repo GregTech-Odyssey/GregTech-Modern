@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.uiwidgets.patternbuilder;
 
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 
 import net.minecraft.world.item.Item;
 
@@ -17,7 +17,7 @@ final class ModelPlacement {
 
     private ModelPlacement() {}
 
-    static Item[] assign(PatternBuilderModel model, List<TraceabilityPredicate> cells, IntComparator order, @Nullable int[] layers,
+    static Item[] assign(PatternBuilderModel model, List<StructureCellPredicate> cells, IntComparator order, @Nullable int[] layers,
                          @Nullable int[] sections) {
         var result = new Item[cells.size()];
         var byGroup = new Reference2ObjectLinkedOpenHashMap<PatternBuilderModel.Group, IntArrayList>();
