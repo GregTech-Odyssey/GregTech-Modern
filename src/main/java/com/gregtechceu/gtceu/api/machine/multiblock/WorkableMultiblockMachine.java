@@ -262,7 +262,7 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
         activeBlocks = getAssembly().getOrDefault(Predicates.DataKey.ACTIVE_BLOCKS, LongSets.EMPTY_SET);
 
         // attach parts' traits
-        Runnable listener = recipeLogic::updateTickSubscription;
+        Runnable listener = recipeHandlerListener();
         recipeHandlerCache.clear();
         for (var part : workableMultiPart) {
             for (var handlerList : part.getRecipeHandlers()) {
@@ -277,6 +277,10 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
             }
         }
         recipeHandlerCache.addHandlerLists(this, ioTraits, listener);
+    }
+
+    protected Runnable recipeHandlerListener() {
+        return recipeLogic::updateTickSubscription;
     }
 
     @Override
@@ -297,7 +301,7 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
             }
         }
         if (member) {
-            Runnable listener = recipeLogic::updateTickSubscription;
+            Runnable listener = recipeHandlerListener();
             for (var handlerList : part.getRecipeHandlers()) {
                 recipeHandlerCache.attach(this, part, handlerList, listener);
             }
