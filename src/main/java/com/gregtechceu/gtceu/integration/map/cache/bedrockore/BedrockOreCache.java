@@ -4,13 +4,13 @@ import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.BedrockOreRenderLayer;
-import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -62,14 +62,16 @@ public class BedrockOreCache {
      */
     public void fromNbt(CompoundTag nbt) {
         var bedrockOreList = nbt.getList("bedrock_ore_veins", Tag.TAG_COMPOUND);
-        for (var bedrockOreTagRaw : bedrockOreList) {
-            if (!(bedrockOreTagRaw instanceof CompoundTag tag)) continue;
-            if (!tag.contains("vein")) continue;
-            var vein = GTUtil.getResourceLocation(tag.getString("vein"));
+        for (int i = 0; i < bedrockOreList.size(); i++) {
+            var tag = bedrockOreList.getCompound(i);
+            if (!tag.contains("pos", Tag.TAG_LONG) || !tag.contains("yield", Tag.TAG_INT) || !tag.contains("left", Tag.TAG_INT)) continue;
+            var dimId = ResourceLocation.tryParse(tag.getString("dim"));
+            if (dimId == null || dimId.getPath().isEmpty()) continue;
+            var vein = ResourceLocation.tryParse(tag.getString("vein"));
+            if (vein == null || vein.getPath().isEmpty()) continue;
             var definition = GTRegistries.BEDROCK_ORE_DEFINITIONS.get(vein);
             if (definition == null) continue;
-            ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION,
-                    GTUtil.getResourceLocation(tag.getString("dim")));
+            ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, dimId);
             ChunkPos pos = new ChunkPos(tag.getLong("pos"));
             var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"), tag.getLong("observedAt"));
             if (ores.length == 0) continue;

@@ -23,6 +23,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -189,8 +190,9 @@ public abstract class ProspectorMode<T> {
          */
         @Nullable
         public static FluidInfo fromNbt(CompoundTag tag) {
-            if (!tag.contains(VEIN)) return null;
-            var vein = GTUtil.getResourceLocation(tag.getString(VEIN));
+            if (!tag.contains("yield", Tag.TAG_INT) || !tag.contains("left", Tag.TAG_INT)) return null;
+            var vein = ResourceLocation.tryParse(tag.getString(VEIN));
+            if (vein == null || vein.getPath().isEmpty()) return null;
             var definition = GTRegistries.BEDROCK_FLUID_DEFINITIONS.get(vein);
             if (definition == null) return null;
             return new FluidInfo(definition.fluid(), tag.getInt("yield"), tag.getInt("left"), vein, tag.getLong("observedAt"));

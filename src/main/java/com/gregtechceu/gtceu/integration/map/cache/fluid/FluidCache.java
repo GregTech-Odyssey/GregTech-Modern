@@ -3,13 +3,13 @@ package com.gregtechceu.gtceu.integration.map.cache.fluid;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.FluidRenderLayer;
-import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -44,16 +44,17 @@ public class FluidCache {
 
     public void fromNbt(CompoundTag nbt) {
         var fluidList = nbt.getList("fluids", Tag.TAG_COMPOUND);
-        for (var fluidTagRaw : fluidList) {
-            if (fluidTagRaw instanceof CompoundTag fluidTag) {
-                ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION,
-                        GTUtil.getResourceLocation(fluidTag.getString("dim")));
-                ChunkPos pos = new ChunkPos(fluidTag.getLong("pos"));
-                var fluid = ProspectorMode.FluidInfo.fromNbt(fluidTag);
-                if (fluid == null) continue;
-                fluidCache.put(dim, pos, fluid);
-                addMarker(pos, fluid, dim);
-            }
+        for (int i = 0; i < fluidList.size(); i++) {
+            var tag = fluidList.getCompound(i);
+            if (!tag.contains("pos", Tag.TAG_LONG)) continue;
+            var dimId = ResourceLocation.tryParse(tag.getString("dim"));
+            if (dimId == null || dimId.getPath().isEmpty()) continue;
+            var fluid = ProspectorMode.FluidInfo.fromNbt(tag);
+            if (fluid == null) continue;
+            ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, dimId);
+            ChunkPos pos = new ChunkPos(tag.getLong("pos"));
+            fluidCache.put(dim, pos, fluid);
+            addMarker(pos, fluid, dim);
         }
     }
 

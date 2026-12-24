@@ -73,6 +73,7 @@ public final class TeamProspectingCoordinator {
     private final OpenCacheHashSet<ResourceLocation> loggedUnknownFluids = new OpenCacheHashSet<>();
     private final OpenCacheHashSet<ResourceLocation> loggedUnknownBedrockOres = new OpenCacheHashSet<>();
 
+    private long oreSequence;
     private int replayCursor;
     private int remainingChecks;
 
@@ -103,7 +104,7 @@ public final class TeamProspectingCoordinator {
         UUID teamId = teamQuery.getPartyTeamId(discoverer);
         if (teamId == null) return false;
         if (!savedData.recordOreVein(teamId, dimId, record)) return false;
-        getOrCreateLiveDelta(teamId).addOre(dimId, record, discoverer);
+        getOrCreateLiveDelta(teamId).addOre(dimId, record, discoverer, ++oreSequence);
         return true;
     }
 
@@ -138,10 +139,7 @@ public final class TeamProspectingCoordinator {
     }
 
     public void onTeamChanged(UUID playerId, @Nullable UUID newPartyTeamId) {
-        teamReadyPlayers.add(playerId);
-        cancelSession(playerId);
-        if (!readyPlayers.contains(playerId)) return;
-        startOrRestartReplay(playerId, newPartyTeamId);
+        onTeamLogin(playerId, newPartyTeamId);
     }
 
     public void onTeamDeleted(UUID teamId) {
@@ -183,6 +181,7 @@ public final class TeamProspectingCoordinator {
         loggedUnknownOres.clear();
         loggedUnknownFluids.clear();
         loggedUnknownBedrockOres.clear();
+        oreSequence = 0;
         replayCursor = 0;
     }
 
@@ -220,7 +219,7 @@ public final class TeamProspectingCoordinator {
                     }
                     cancelSession(memberId);
                 }
-                if (readyPlayers.contains(memberId)) {
+                if (readyPlayers.contains(memberId) && teamReadyPlayers.contains(memberId)) {
                     liveRecipientsBuffer.add(memberId);
                 }
             }
@@ -267,11 +266,10 @@ public final class TeamProspectingCoordinator {
                 int initialCap = Math.min(dim.ores.size(), maxEntriesPerPacket);
                 var batch = new ObjectArrayList<TeamProspectingBatchCodec.OreWireEntry>(initialCap);
                 int batchBytes = headerBytes;
-                var oreIt = dim.ores.object2ObjectEntrySet().fastIterator();
-                while (oreIt.hasNext()) {
-                    var oreEntry = oreIt.next();
-                    if (excludeDiscoverer != null && excludeDiscoverer.equals(oreEntry.getValue())) continue;
-                    var wire = toOreWireEntry(oreEntry.getKey());
+                for (int i = 0; i < dim.ores.size(); i++) {
+                    var update = dim.ores.get(i);
+                    if (excludeDiscoverer != null && excludeDiscoverer.equals(update.discoverer)) continue;
+                    var wire = toOreWireEntry(update.record);
                     if (wire == null) continue;
                     int entryBytes = TeamProspectingBatchCodec.oreEntrySize(wire);
                     if (oversized(headerBytes, entryBytes, maxBytesPerPacket)) continue;
@@ -534,10 +532,10 @@ public final class TeamProspectingCoordinator {
 
     private void startOrRestartReplay(UUID playerId, @Nullable UUID partyTeamId) {
         cancelSession(playerId);
-        if (partyTeamId == null || !savedData.hasTeamRecords(partyTeamId)) return;
-        var snapshots = savedData.getTeamRecords(partyTeamId).snapshot();
-        if (snapshots.isEmpty()) return;
-        activeSessions.put(playerId, new ReplaySession(playerId, partyTeamId, snapshots));
+        if (partyTeamId == null) return;
+        var records = savedData.getTeamRecords(partyTeamId);
+        if (records == null || records.isEmpty()) return;
+        activeSessions.put(playerId, new ReplaySession(playerId, partyTeamId, records.snapshot(), oreSequence));
         sessionOrder.add(playerId);
     }
 
@@ -608,6 +606,8 @@ public final class TeamProspectingCoordinator {
 
     /// Internal state holders
 
+    private record OreUpdate(OreVeinRecord record, UUID discoverer, long sequence) {}
+
     private record BedrockUpdate(BedrockRecord record, UUID discoverer) {}
 
     private static final class TeamDelta {
@@ -636,9 +636,9 @@ public final class TeamProspectingCoordinator {
             return dim;
         }
 
-        void addOre(ResourceLocation dimId, OreVeinRecord record, UUID discoverer) {
+        void addOre(ResourceLocation dimId, OreVeinRecord record, UUID discoverer, long sequence) {
             trackDiscoverer(discoverer);
-            getOrCreateDim(dimId).ores.put(record, discoverer);
+            getOrCreateDim(dimId).ores.add(new OreUpdate(record, discoverer, sequence));
         }
 
         void putFluid(ResourceLocation dimId, long chunkPos, BedrockRecord record, UUID discoverer) {
@@ -654,7 +654,8 @@ public final class TeamProspectingCoordinator {
 
     private static final class DimensionDelta {
 
-        final O2OOpenCacheHashMap<OreVeinRecord, UUID> ores = new O2OOpenCacheHashMap<>();
+        // 普通矿脉在写入队伍记录时已经去重，增量只需按发现顺序追加。
+        final ObjectArrayList<OreUpdate> ores = new ObjectArrayList<>();
         final Long2ObjectOpenHashMap<BedrockUpdate> fluids = new Long2ObjectOpenHashMap<>();
         final Long2ObjectOpenHashMap<BedrockUpdate> bedrockOres = new Long2ObjectOpenHashMap<>();
     }
@@ -664,6 +665,7 @@ public final class TeamProspectingCoordinator {
         final UUID playerId;
         final UUID teamId;
         final long startNanos = System.nanoTime();
+        final long snapshotOreSequence;
         ObjectArrayList<TeamProspectingSavedData.DimensionSnapshot> snapshots;
         int dimIndex;
         byte phase = TeamProspectingBatchCodec.TYPE_ORE_VEIN;
@@ -677,10 +679,12 @@ public final class TeamProspectingCoordinator {
         int maxPacketBytes;
         int totalEntries;
 
-        ReplaySession(UUID playerId, UUID teamId, ObjectArrayList<TeamProspectingSavedData.DimensionSnapshot> snapshots) {
+        ReplaySession(UUID playerId, UUID teamId, ObjectArrayList<TeamProspectingSavedData.DimensionSnapshot> snapshots,
+                      long snapshotOreSequence) {
             this.playerId = playerId;
             this.teamId = teamId;
             this.snapshots = snapshots;
+            this.snapshotOreSequence = snapshotOreSequence;
         }
 
         void enqueueLiveDelta(TeamDelta delta, UUID recipientId) {
@@ -690,11 +694,11 @@ public final class TeamProspectingCoordinator {
                 ResourceLocation dimId = dimEntry.getKey();
                 DimensionDelta dim = dimEntry.getValue();
 
-                var oreIt = dim.ores.object2ObjectEntrySet().fastIterator();
-                while (oreIt.hasNext()) {
-                    var oe = oreIt.next();
-                    if (recipientId.equals(oe.getValue())) continue;
-                    pendingDimension(dimId).oreOrder.add(oe.getKey());
+                // 同一 tick 内，登录或入队前的发现已经包含在快照里，只补发之后的队友发现。
+                for (int i = 0; i < dim.ores.size(); i++) {
+                    var update = dim.ores.get(i);
+                    if (update.sequence <= snapshotOreSequence || recipientId.equals(update.discoverer)) continue;
+                    pendingDimension(dimId).oreOrder.add(update.record);
                 }
 
                 // 旧快照可能晚于本人扫描包到达，基岩数值也要给发现者补发最新值。
