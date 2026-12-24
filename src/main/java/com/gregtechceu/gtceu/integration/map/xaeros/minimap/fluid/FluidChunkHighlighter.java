@@ -33,7 +33,7 @@ public class FluidChunkHighlighter extends ChunkHighlighter {
     protected int[] getColors(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
         if (!isEnabled()) return null;
 
-        var dimensionMap = XaerosRenderer.fluidElements.get(dimension);
+        var dimensionMap = XaerosRenderer.fluids(dimension);
         ProspectorMode.FluidInfo vein = dimensionMap.get(new ChunkPos(chunkX, chunkZ));
         if (vein == null) return null;
 
@@ -68,6 +68,6 @@ public class FluidChunkHighlighter extends ChunkHighlighter {
 
     @Override
     public boolean chunkIsHighlit(ResourceKey<Level> dimension, int chunkX, int chunkZ) {
-        return isEnabled() && XaerosRenderer.fluidElements.get(dimension, new ChunkPos(chunkX, chunkZ)) != null;
+        return isEnabled() && XaerosRenderer.fluids(dimension).get(new ChunkPos(chunkX, chunkZ)) != null;
     }
 }

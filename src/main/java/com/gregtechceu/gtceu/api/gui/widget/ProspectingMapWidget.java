@@ -4,11 +4,9 @@ import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.gui.misc.PacketProspecting;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.gui.texture.ProspectingTexture;
-import com.gregtechceu.gtceu.api.item.IComponentItem;
 import com.gregtechceu.gtceu.common.item.ProspectorScannerBehavior;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
-import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
@@ -23,8 +21,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -144,34 +140,10 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
 
     @Override
     public void detectAndSendChanges() {
-        var player = gui.entityPlayer;
-        var world = player.level();
-        var held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        while (chunkIndex < ((chunkRadius << 1) - 1) * ((chunkRadius << 1) - 1)) {
-
-            int row = chunkIndex / ((chunkRadius << 1) - 1);
-            int column = chunkIndex % ((chunkRadius << 1) - 1);
-
-            int ox = column - chunkRadius + 1;
-            int oz = row - chunkRadius + 1;
-
-            var chunk = world.getChunk(playerChunkX + ox, playerChunkZ + oz);
-            if (mode == ProspectorMode.ORE) {
-                ServerCache.instance.prospectAllInChunk(world.dimension(), chunk.getPos(), (ServerPlayer) player);
-            }
-            PacketProspecting packet = new PacketProspecting(playerChunkX + ox, playerChunkZ + oz, this.mode);
-            mode.scan(packet.data, chunk);
-            writeUpdateInfo(-1, packet::writePacketData);
-            chunkIndex++;
-            if (held.getItem() instanceof IComponentItem componentItem) {
-                for (var component : componentItem.getComponents()) {
-                    if (component instanceof ProspectorScannerBehavior prospector) {
-                        if (!player.isCreative() && !prospector.drainEnergy(held, false)) {
-                            player.closeContainer();
-                        }
-                    }
-                }
-            }
+        int side = chunkRadius * 2 - 1;
+        if (chunkIndex < side * side) {
+            chunkIndex = ProspectorScannerBehavior.scanBatch(gui, true, mode, playerChunkX, playerChunkZ, side, chunkIndex,
+                    packet -> writeUpdateInfo(-1, packet::writePacketData));
         }
     }
 

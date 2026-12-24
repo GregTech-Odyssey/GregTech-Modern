@@ -1,9 +1,11 @@
 package com.gregtechceu.gtceu.integration.map.cache;
 
+import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
 
@@ -20,11 +22,11 @@ public class DimensionCache {
 
     @Getter
     private final ConcurrentMap<GridPos, GridCache> cache = new ConcurrentHashMap<>();
-    public boolean dirty;
+    public volatile boolean dirty;
 
     public boolean addVein(int gridX, int gridZ, GeneratedVeinMetadata vein) {
         boolean added = cache.computeIfAbsent(new GridPos(gridX, gridZ), k -> new GridCache()).addVein(vein);
-        dirty = added || dirty;
+        if (added) dirty = true;
         return added;
     }
 
@@ -42,6 +44,15 @@ public class DimensionCache {
 
     public void fromNBT(CompoundTag tag, boolean isClient) {
         for (String gridPos : tag.getAllKeys()) {
+            if (isClient) {
+                for (Tag entry : tag.getList(gridPos, Tag.TAG_COMPOUND)) {
+                    var vein = GeneratedVeinMetadata.CLIENT_CODEC.parse(NbtOps.INSTANCE, entry).getOrThrow(false, GTCEu.LOGGER::error);
+                    var grid = cache.computeIfAbsent(new GridPos(vein.center()), k -> new GridCache());
+                    if (vein.depleted()) grid.getVeins().remove(vein);
+                    grid.addVein(vein);
+                }
+                continue;
+            }
             String[] split = gridPos.split(",");
             GridPos key = new GridPos(Integer.parseInt(split[0]), Integer.parseInt(split[1]));
             cache.computeIfAbsent(key, k -> new GridCache()).fromNBT(tag.getList(gridPos, Tag.TAG_COMPOUND), isClient);
