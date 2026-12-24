@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
+import com.gregtechceu.gtceu.api.capability.IMedicalConditionTracker;
 import com.gregtechceu.gtceu.api.capability.forge.GTForgeCapability;
 import com.gregtechceu.gtceu.api.capability.item.IElectricItem;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OrePlacer;
@@ -13,6 +14,7 @@ import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.misc.virtualregistry.VirtualEnderRegistry;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
+import com.gregtechceu.gtceu.api.pipenet.PipeNet;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.common.capability.MedicalConditionTracker;
@@ -71,6 +73,7 @@ import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -112,7 +115,9 @@ public class ForgeCommonEventListener {
     @SubscribeEvent
     public static void registerEntityCapabilities(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof Player entity) {
-            final MedicalConditionTracker tracker = new MedicalConditionTracker(entity);
+            var tracker = new MedicalConditionTracker(entity);
+            LazyOptional<IMedicalConditionTracker> trackerCapability = LazyOptional.of(() -> tracker);
+            event.addListener(trackerCapability::invalidate);
             event.addCapability(GTCEu.id("medical_condition_tracker"), new ICapabilitySerializable<CompoundTag>() {
 
                 @Override
@@ -128,8 +133,7 @@ public class ForgeCommonEventListener {
                 @Override
                 public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> capability,
                                                                   @Nullable Direction arg) {
-                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability,
-                            LazyOptional.of(() -> tracker));
+                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability, trackerCapability);
                 }
             });
         }
@@ -199,6 +203,13 @@ public class ForgeCommonEventListener {
     }
 
     @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel serverLevel) {
+            PipeNet.onChunkLoaded(serverLevel, event.getChunk().getPos().toLong());
+        }
+    }
+
+    @SubscribeEvent
     public static void serverStarting(ServerStartingEvent event) {
         ServerLevel mainLevel = event.getServer().overworld();
         WorldIDSaveData.init(mainLevel);
@@ -214,6 +225,7 @@ public class ForgeCommonEventListener {
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }
+        GTRegistries.clearFrozenRegistry();
     }
 
     @SubscribeEvent

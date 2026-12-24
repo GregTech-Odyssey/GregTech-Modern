@@ -91,7 +91,7 @@ public final class GTRegistries {
     }
 
     private static final RegistryAccess BLANK = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
-    private static RegistryAccess FROZEN = BLANK;
+    private static volatile RegistryAccess FROZEN = BLANK;
 
     /**
      * You shouldn't call it, you should probably not even look at it just to be extra safe
@@ -101,6 +101,10 @@ public final class GTRegistries {
     @ApiStatus.Internal
     public static void updateFrozenRegistry(RegistryAccess registryAccess) {
         FROZEN = registryAccess;
+    }
+
+    public static void clearFrozenRegistry() {
+        FROZEN = BLANK;
     }
 
     public static RegistryAccess builtinRegistry() {

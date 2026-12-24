@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.UsernameCache;
 
-import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
@@ -28,8 +28,8 @@ public abstract sealed class MachineOwner permits PlayerOwner, FTBOwner {
 
     private static Function<UUID, MachineOwner> machineOwnerGenerator;
     public static final UUID EMPTY = new UUID(0, 0);
-    protected static final Map<UUID, MachineOwner> MACHINE_OWNERS = new O2OOpenCacheHashMap<>();
-    protected static final Map<UUID, PlayerOwner> PLAYER_OWNERS = new O2OOpenCacheHashMap<>();
+    protected static final Map<UUID, MachineOwner> MACHINE_OWNERS = new ConcurrentHashMap<>();
+    protected static final Map<UUID, PlayerOwner> PLAYER_OWNERS = new ConcurrentHashMap<>();
     @NotNull
     protected final UUID playerUUID;
 

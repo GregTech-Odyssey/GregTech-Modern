@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import appeng.api.stacks.AEKeyType;
 import appeng.api.storage.StorageAccess;
+import com.suried.gtoutils.level.LoadedChunks;
 import org.jetbrains.annotations.Nullable;
 
 public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
@@ -35,7 +36,12 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
     }
 
     private BlockEntity set(Level level, BlockPos pos, Direction direction) {
-        var blockEntity = level.getBlockEntity(pos.relative(direction));
+        var neighbor = pos.relative(direction);
+        if (LoadedChunks.chunk(level, neighbor) == null) {
+            remove(direction);
+            return null;
+        }
+        var blockEntity = level.getBlockEntity(neighbor);
         setCache(direction, blockEntity == null ? NULL : blockEntity);
         if (blockEntity == null) {
             var t = targets[direction.ordinal()];

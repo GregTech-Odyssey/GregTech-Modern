@@ -19,7 +19,6 @@ import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import javax.annotation.Nullable;
@@ -48,6 +47,7 @@ public abstract class LevelMixin implements LevelAccessor {
     @Nullable
     @Overwrite
     public BlockEntity getBlockEntity(BlockPos pos) {
+        if (isOutsideBuildHeight(pos)) return null;
         int chunkX = pos.getX() >> 4;
         int chunkZ = pos.getZ() >> 4;
         var async = Thread.currentThread() != this.thread;
@@ -64,6 +64,7 @@ public abstract class LevelMixin implements LevelAccessor {
      */
     @Overwrite
     public @NotNull BlockState getBlockState(BlockPos pos) {
+        if (isOutsideBuildHeight(pos)) return Blocks.VOID_AIR.defaultBlockState();
         int chunkX = pos.getX() >> 4;
         int chunkZ = pos.getZ() >> 4;
         LevelChunkSection[] sections = null;
@@ -84,11 +85,6 @@ public abstract class LevelMixin implements LevelAccessor {
         } else {
             return LoadedChunks.UNLOADED;
         }
-    }
-
-    @Redirect(method = "getFluidState", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;isOutsideBuildHeight(Lnet/minecraft/core/BlockPos;)Z"))
-    private boolean skipTest(Level world, BlockPos pos) {
-        return false;
     }
 
     @Inject(method = "markAndNotifyBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;setBlocksDirty(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V"))
