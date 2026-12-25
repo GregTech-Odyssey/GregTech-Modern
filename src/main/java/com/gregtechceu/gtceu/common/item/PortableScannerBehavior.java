@@ -21,6 +21,7 @@ import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.data.GTSoundEntries;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.prospecting.SPacketProspectBedrockFluid;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
 
 import net.minecraft.ChatFormatting;
@@ -42,11 +43,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fluids.FluidStack;
 
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import javax.annotation.Nonnull;
@@ -107,16 +108,18 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
         var pos = context.getClickedPos();
         var stack = context.getItemInHand();
         if (!level.isClientSide() && !level.isEmptyBlock(pos) && player != null) {
-            List<Component> list = new ArrayList<>();
+            var list = new ScanResult();
             int energyCost = addScannerInfo(player, level, pos, getMode(stack), list);
             if (player.isCreative()) {
                 energyCost = 0;
             }
-            if (energyCost > 0 && !drainEnergy(stack, energyCost, true)) {
+            if (energyCost > 0 && (!drainEnergy(stack, energyCost, true) || !drainEnergy(stack, energyCost, false))) {
                 player.sendSystemMessage(NOT_ENOUGH_ENERGY);
                 return InteractionResult.CONSUME;
             }
-            drainEnergy(stack, energyCost, false);
+            if (list.fluid != null) {
+                dispatchBedrockFluid(player, level, pos, list.fluid);
+            }
             for (var line : list) {
                 player.sendSystemMessage(line);
             }
@@ -161,6 +164,18 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
             return DisplayMode.SHOW_ALL;
         }
         return DisplayMode.values()[tag.getInt("Mode") % DisplayMode.values().length];
+    }
+
+    private static final class ScanResult extends ObjectArrayList<Component> {
+
+        ProspectorMode.FluidInfo fluid;
+    }
+
+    private static void dispatchBedrockFluid(Player player, Level level, BlockPos pos, ProspectorMode.FluidInfo fluidInfo) {
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectBedrockFluid(level.dimension(), pos, fluidInfo), serverPlayer);
+        TeamProspectingService.onBedrockFluidDiscovered(serverPlayer, level.dimension(),
+                pos.getX() >> 4, pos.getZ() >> 4, fluidInfo);
     }
 
     public int addScannerInfo(Player player, Level level, BlockPos pos, DisplayMode mode, List<Component> list) {
@@ -290,9 +305,11 @@ public class PortableScannerBehavior implements IInteractionItem, IAddInformatio
                 if (definition != null) {
                     FluidStack stack = new FluidStack(definition.fluid(), entry.operationsRemaining());
                     double fluidPercent = stack.getAmount() * 100.0 / BedrockVeinEntry.MAX_OPERATIONS;
-                    var fluidInfo = ProspectorMode.FluidInfo.fromVeinWorldEntry(entry);
-                    var packet = new SPacketProspectBedrockFluid(level.dimension(), pos, fluidInfo);
-                    GTNetwork.NETWORK.sendToPlayer(packet, (ServerPlayer) player);
+                    var fluidInfo = ProspectorMode.FluidInfo.fromVeinWorldEntry(entry, serverLevel.getGameTime());
+                    if (fluidInfo != null) {
+                        if (list instanceof ScanResult result) result.fluid = fluidInfo;
+                        else dispatchBedrockFluid(player, level, pos, fluidInfo);
+                    }
                     if (player.isCreative()) {
                         list.add(Tips.stat(Component.translatable(BEDROCK_FLUID_AMOUNT_KEY, Component.translatable(stack.getTranslationKey()).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(entry.yield())).withStyle(ChatFormatting.GOLD), Component.literal(String.valueOf(fluidPercent)).withStyle(ChatFormatting.YELLOW))));
                     } else {

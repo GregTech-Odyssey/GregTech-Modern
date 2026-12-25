@@ -4,13 +4,13 @@ import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.BedrockOreRenderLayer;
-import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
@@ -27,19 +27,25 @@ public class BedrockOreCache {
      * changed.
      */
     public void addBedrockOre(ResourceKey<Level> dim, int chunkX, int chunkZ, ProspectorMode.OreInfo[] ores) {
+        if (ores.length == 0) return;
         ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-        ProspectorMode.OreInfo[] previous = bedrockOreCache.put(dim, pos, ores);
+        var previous = bedrockOreCache.get(dim, pos);
+        if (previous != null && previous[0].observedAt() > ores[0].observedAt()) return;
+        bedrockOreCache.put(dim, pos, ores);
         addMarker(pos, ores, dim);
-        // The map caches the colour of every highlighted region; different materials need those hashes dropped.
-        if (previous != null && !sameMaterials(previous, ores)) {
+        // 首次写入或矿物/数值变化时标记待刷新，由客户端 tick 末尾合并刷新地图高亮
+        if (previous == null || !sameEntry(previous, ores)) {
             GroupingMapRenderer.markRefreshPending();
         }
     }
 
-    private static boolean sameMaterials(ProspectorMode.OreInfo[] a, ProspectorMode.OreInfo[] b) {
+    private static boolean sameEntry(ProspectorMode.OreInfo[] a, ProspectorMode.OreInfo[] b) {
         if (a.length != b.length) return false;
         for (int i = 0; i < a.length; i++) {
-            if (a[i].material() != b[i].material() || a[i].weight() != b[i].weight()) return false;
+            if (a[i].material() != b[i].material() || a[i].weight() != b[i].weight() ||
+                    a[i].yield() != b[i].yield() || a[i].left() != b[i].left()) {
+                return false;
+            }
         }
         return true;
     }
@@ -56,16 +62,19 @@ public class BedrockOreCache {
      */
     public void fromNbt(CompoundTag nbt) {
         var bedrockOreList = nbt.getList("bedrock_ore_veins", Tag.TAG_COMPOUND);
-        for (var bedrockOreTagRaw : bedrockOreList) {
-            if (!(bedrockOreTagRaw instanceof CompoundTag tag)) continue;
-            if (!tag.contains("vein")) continue;
-            var vein = GTUtil.getResourceLocation(tag.getString("vein"));
+        for (int i = 0; i < bedrockOreList.size(); i++) {
+            var tag = bedrockOreList.getCompound(i);
+            if (!tag.contains("pos", Tag.TAG_LONG) || !tag.contains("yield", Tag.TAG_INT) || !tag.contains("left", Tag.TAG_INT)) continue;
+            var dimId = ResourceLocation.tryParse(tag.getString("dim"));
+            if (dimId == null || dimId.getPath().isEmpty()) continue;
+            var vein = ResourceLocation.tryParse(tag.getString("vein"));
+            if (vein == null || vein.getPath().isEmpty()) continue;
             var definition = GTRegistries.BEDROCK_ORE_DEFINITIONS.get(vein);
             if (definition == null) continue;
-            ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION,
-                    GTUtil.getResourceLocation(tag.getString("dim")));
+            ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, dimId);
             ChunkPos pos = new ChunkPos(tag.getLong("pos"));
-            var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"));
+            var ores = ProspectorMode.OreInfo.entriesOf(definition, vein, tag.getInt("yield"), tag.getInt("left"), tag.getLong("observedAt"));
+            if (ores.length == 0) continue;
             bedrockOreCache.put(dim, pos, ores);
             addMarker(pos, ores, dim);
         }
@@ -84,6 +93,7 @@ public class BedrockOreCache {
                 tag.putString("vein", ores[0].vein().toString());
                 tag.putInt("yield", ores[0].yield());
                 tag.putInt("left", ores[0].left());
+                tag.putLong("observedAt", ores[0].observedAt());
                 bedrockOreList.add(tag);
             }
         }

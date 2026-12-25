@@ -1,9 +1,11 @@
 package com.gregtechceu.gtceu.integration.map.cache;
 
+import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
 
@@ -41,11 +43,26 @@ public class DimensionCache {
     }
 
     public void fromNBT(CompoundTag tag, boolean isClient) {
+        int skipped = 0;
         for (String gridPos : tag.getAllKeys()) {
+            if (isClient) {
+                for (Tag entry : tag.getList(gridPos, Tag.TAG_COMPOUND)) {
+                    var vein = GeneratedVeinMetadata.CLIENT_CODEC.parse(NbtOps.INSTANCE, entry).result().orElse(null);
+                    if (vein == null) {
+                        skipped++;
+                        continue;
+                    }
+                    var grid = cache.computeIfAbsent(new GridPos(vein.center()), k -> new GridCache());
+                    if (vein.depleted()) grid.getVeins().remove(vein);
+                    grid.addVein(vein);
+                }
+                continue;
+            }
             String[] split = gridPos.split(",");
             GridPos key = new GridPos(Integer.parseInt(split[0]), Integer.parseInt(split[1]));
             cache.computeIfAbsent(key, k -> new GridCache()).fromNBT(tag.getList(gridPos, Tag.TAG_COMPOUND), isClient);
         }
+        if (skipped > 0) GTCEu.LOGGER.warn("Skipped {} invalid ore veins in client map cache", skipped);
     }
 
     public List<GeneratedVeinMetadata> getNearbyVeins(BlockPos pos, int blockRadius) {

@@ -9,6 +9,7 @@ import com.gregtechceu.gtceu.common.network.packets.prospecting.SPacketProspectO
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.cache.DimensionCache;
 import com.gregtechceu.gtceu.integration.map.cache.WorldCache;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -86,7 +87,7 @@ public class ServerCache extends WorldCache {
             }
         }
 
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectByOreMaterial(ResourceKey<Level> dim, Material material, BlockPos origin, ServerPlayer player,
@@ -99,7 +100,7 @@ public class ServerCache extends WorldCache {
                 foundVeins.add(nearbyVein);
             }
         }
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectByDepositName(ResourceKey<Level> dim, String depositName, BlockPos origin, ServerPlayer player,
@@ -112,18 +113,21 @@ public class ServerCache extends WorldCache {
                 foundVeins.add(nearbyVein);
             }
         }
-        GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        sendProspectedVeins(dim, foundVeins, player);
     }
 
     public void prospectAllInChunk(ResourceKey<Level> dim, ChunkPos pos, ServerPlayer player) {
-        List<GeneratedVeinMetadata> nearbyVeins = cache.get(dim).getVeinsInChunk(pos);
-        List<GeneratedVeinMetadata> foundVeins = new ArrayList<>();
-        for (GeneratedVeinMetadata nearbyVein : nearbyVeins) {
-            if (cache.containsKey(dim)) {
-                foundVeins.add(nearbyVein);
-            }
-        }
+        DimensionCache dimCache = cache.get(dim);
+        if (dimCache == null) return;
+        List<GeneratedVeinMetadata> foundVeins = dimCache.getVeinsInChunk(pos);
+        sendProspectedVeins(dim, foundVeins, player);
+    }
+
+    private static void sendProspectedVeins(ResourceKey<Level> dim, List<GeneratedVeinMetadata> foundVeins,
+                                            ServerPlayer player) {
+        if (foundVeins.isEmpty()) return;
         GTNetwork.NETWORK.sendToPlayer(new SPacketProspectOre(dim, foundVeins), player);
+        TeamProspectingService.onOreVeinsDiscovered(player, dim, foundVeins);
     }
 
     public void removeAllInChunk(ResourceKey<Level> dim, ChunkPos pos) {

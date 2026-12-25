@@ -59,12 +59,21 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein) {
+        return addVein(dim, gridX, gridZ, vein, true);
+    }
+
+    /** 静默合入队友共享或历史补发的普通矿脉：不发逐条聊天通知，保留已有本地条目的个人枯竭标记。 */
+    public boolean addVeinSilent(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein) {
+        return addVein(dim, gridX, gridZ, vein, false);
+    }
+
+    private boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein, boolean notify) {
+        boolean added = super.addVein(dim, gridX, gridZ, vein);
         GenericMapRenderer renderer = GroupingMapRenderer.getInstance();
-        if (renderer != null) {
+        if (renderer != null && (added || notify)) {
             renderer.addMarker(OreRenderLayer.getName(vein).getString(), dim, vein, OreRenderLayer.getId(vein));
         }
-        boolean added = super.addVein(dim, gridX, gridZ, vein);
-        if (added) {
+        if (added && notify) {
             notifyNewVeins(vein);
         }
         return added;
