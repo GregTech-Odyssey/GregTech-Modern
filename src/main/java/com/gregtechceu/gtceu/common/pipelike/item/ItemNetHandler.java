@@ -429,7 +429,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             allowed = Math.min(allowed, stockLimit.missing(neighbourHandler, key));
             if (allowed <= 0) return 0;
         }
-        long inserted = arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic) :
+        long inserted = arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic, probe >= 0 ? null : providedReservations) :
                 insertOverRobotArm(neighbourHandler, arm, key, amount, simulate, allowed, maxPerPeriod, atomic);
         // 只复用本轮无出口规则、可按任意较小数量插入的直接库存。自定义处理器仍按实际份额模拟。
         if (probe >= 0 && inserted > 0 && arm == null && pipeCover == null && !routePath.hasFilters()) {
@@ -452,6 +452,10 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic) {
+        return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic, providedReservations);
+    }
+
+    private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic, @Nullable KeyTransfer.Reservations reservations) {
         if (atomic) {
             if (allowed < amount || amount > Integer.MAX_VALUE) return 0;
             if (maxPerPeriod > 0 && !(simulate ? ItemPipeBlockEntity.hasExactQuota(simulatedTransfers, simulatedIdlePeriods, maxPerPeriod, (int) amount) :
@@ -464,7 +468,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             ins = atomic ? KeyTransfer.transferBundle(stockSource, handler, key, n) : KeyTransfer.transferKey(stockSource, handler, key, n, transferOrigin);
         } else if (atomic || transferOrigin != null || providedReservations != null || (simulate && maxPerPeriod > 0)) {
             // 轮询探测只查容量，实际模拟分配才在各子仓预留。出口机械臂也可能把普通分配转换成整批。
-            var reservations = providedReservations != null ? providedReservations : simulate && maxPerPeriod > 0 ? simulatedInserts : null;
+            reservations = reservations != null ? reservations : simulate && maxPerPeriod > 0 ? simulatedInserts : null;
             ins = handler.insertRouted(key, n, simulate, atomic, transferOrigin, reservations);
         } else {
             ins = handler.insert(key, n, simulate);
