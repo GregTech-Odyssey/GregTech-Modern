@@ -201,9 +201,11 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
             currentItemPipeNet = itemPipeBlock.getWorldPipeNet(serverLevel).getNetFromPos(getBlockPos(), getPipeLongPos());
             if (currentItemPipeNet != null) {
                 this.currentItemPipeNet = new WeakReference<>(currentItemPipeNet);
+                return currentItemPipeNet;
             }
         }
-        return this.currentItemPipeNet.get();
+        currentItemPipeNet.clear();
+        return null;
     }
 
     // 各入口面共享同一管道的额度。模拟只读取当前周期的投影，不能用反复探测累积额度。
