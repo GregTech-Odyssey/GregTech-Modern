@@ -44,6 +44,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
     public final StackInventory storage;
     private final long[] take;
     private final ItemStack[] undo;
+    private int contentVersion;
 
     public NotifiableStackInventory(MetaMachine machine, StackInventory storage, IO handlerIO, IO capabilityIO) {
         super(machine, handlerIO);
@@ -56,6 +57,17 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     public NotifiableStackInventory(MetaMachine machine, int slots, IO handlerIO, IO capabilityIO) {
         this(machine, new StackInventory(slots), handlerIO, capabilityIO);
+    }
+
+    @Override
+    public void onContentsChanged() {
+        contentVersion++;
+        super.onContentsChanged();
+    }
+
+    @Override
+    public int inputVersion(AEKeyType type) {
+        return contentVersion;
     }
 
     @Override

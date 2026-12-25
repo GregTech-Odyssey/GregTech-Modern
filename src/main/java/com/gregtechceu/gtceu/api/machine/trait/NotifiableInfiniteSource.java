@@ -67,6 +67,11 @@ public class NotifiableInfiniteSource<K extends AEKey> extends NotifiableContent
     }
 
     @Override
+    public int inputVersion(AEKeyType type) {
+        return config.version();
+    }
+
+    @Override
     public long available(AEKeyType type, KeyIngredient ingredient) {
         var c = config;
         int high = c.high();

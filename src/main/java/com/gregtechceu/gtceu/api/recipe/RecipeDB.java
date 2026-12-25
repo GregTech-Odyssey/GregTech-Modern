@@ -10,30 +10,45 @@ import java.util.function.Predicate;
 
 public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
 
-    RecipeSearcher<GTRecipeDefinition> searchContext = new RecipeSearcher<>();
-    private final UnitMatcher unitMatcher = new UnitMatcher();
-    private final MapMatcher mapMatcher = new MapMatcher();
+    private SearchContext searchContext = new SearchContext();
 
     public RecipeDB() {
         super();
+    }
+
+    void clearSearchContext() {
+        searchContext = new SearchContext();
+    }
+
+    // 匹配回调可能在同一配方库再次检索。每层独立保留遍历位置和匹配状态，按实际嵌套深度复用。
+    private SearchContext acquireContext() {
+        var ctx = searchContext;
+        while (ctx.unitMatcher.canHandle != null || ctx.mapMatcher.canHandle != null) {
+            if (ctx.nested == null) ctx.nested = new SearchContext();
+            ctx = ctx.nested;
+        }
+        return ctx;
     }
 
     public boolean search(RecipeHandlerUnit unit, IntLongMap map, BiPredicate<RecipeHandlerUnit, GTRecipeDefinition> canHandle) {
         if (unit != null && unit.isSearchEmpty(this, map)) return false;
         boolean matchedAny = false;
         if (rootBranch != null) {
-            var matcher = unitMatcher;
+            var ctx = acquireContext();
+            var matcher = ctx.unitMatcher;
             matcher.unit = unit;
             matcher.map = map;
             matcher.canHandle = canHandle;
             matcher.matchedAny = false;
-            searchContext.reset(maxSearchDepth, rootBranch, map, unit != null ? unit.searchKeys(map) : map.toIntArray(), matcher, null);
-            boolean found = searchContext.findAny() != null;
-            matchedAny = matcher.matchedAny;
-            matcher.unit = null;
-            matcher.map = null;
-            matcher.canHandle = null;
-            if (found) return true;
+            try {
+                ctx.searcher.reset(maxSearchDepth, rootBranch, map, unit != null ? unit.searchKeys(map) : map.toIntArray(), matcher, null);
+                if (ctx.searcher.findAny() != null) return true;
+                matchedAny = matcher.matchedAny;
+            } finally {
+                matcher.unit = null;
+                matcher.map = null;
+                matcher.canHandle = null;
+            }
         }
         if (!unindexedSerial.isEmpty()) {
             for (var recipe : unindexedSerial) {
@@ -48,14 +63,17 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
 
     public boolean search(IntLongMap map, Predicate<GTRecipeDefinition> canHandle) {
         if (rootBranch != null) {
-            var matcher = mapMatcher;
+            var ctx = acquireContext();
+            var matcher = ctx.mapMatcher;
             matcher.map = map;
             matcher.canHandle = canHandle;
-            searchContext.reset(maxSearchDepth, rootBranch, map, map.toIntArray(), matcher, null);
-            boolean found = searchContext.findAny() != null;
-            matcher.map = null;
-            matcher.canHandle = null;
-            if (found) return true;
+            try {
+                ctx.searcher.reset(maxSearchDepth, rootBranch, map, map.toIntArray(), matcher, null);
+                if (ctx.searcher.findAny() != null) return true;
+            } finally {
+                matcher.map = null;
+                matcher.canHandle = null;
+            }
         }
         if (!unindexedSerial.isEmpty()) {
             for (var recipe : unindexedSerial) {
@@ -96,6 +114,14 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
         super.finishBuild();
         if (unindexedSerial.isEmpty()) return;
         GTCEu.LOGGER.warn("Unindexed: {}", unindexedSerial);
+    }
+
+    private static final class SearchContext {
+
+        final RecipeSearcher<GTRecipeDefinition> searcher = new RecipeSearcher<>();
+        final UnitMatcher unitMatcher = new UnitMatcher();
+        final MapMatcher mapMatcher = new MapMatcher();
+        SearchContext nested;
     }
 
     private static final class UnitMatcher implements Predicate<GTRecipeDefinition> {

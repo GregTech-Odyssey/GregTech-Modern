@@ -251,6 +251,7 @@ public class RecipeHandlerUnit {
             }
             if (searchType == type && searchStamp == stamp && searchActiveMask == activeMask) return map;
         }
+        searchType = null;
         searchEmptyDb = null;
         searchKeys = null;
         map.clear();
@@ -319,7 +320,7 @@ public class RecipeHandlerUnit {
         p.begin(slots);
     }
 
-    // 输入规划只访问 [0, high) 的非空区间，但仍为全部仓记录 version 供提交前校验
+    // 输入规划只访问 [0, high)，空仓仍记录版本。负偏移表示该仓在规划时已关闭。
     private void beginInputPlan(PlanScratch p) {
         var items = itemStores;
         var fluids = fluidStores;
@@ -330,21 +331,33 @@ public class RecipeHandlerUnit {
         var versions = p.itemVersions;
         int slots = 0;
         for (int h = 0; h < itemCount; h++) {
+            if (!itemHandlers[h].isActive()) {
+                offsets[h] = -1;
+                continue;
+            }
             var inv = items[h];
             offsets[h] = slots;
             if (inv != null) {
                 versions[h] = inv.version();
                 slots += inv.high();
+            } else {
+                versions[h] = itemHandlers[h].inputVersion(AEKeyTypes.ITEMS);
             }
         }
         offsets = p.fluidOffsets;
         versions = p.fluidVersions;
         for (int h = 0; h < fluidCount; h++) {
+            if (!fluidHandlers[h].isActive()) {
+                offsets[h] = -1;
+                continue;
+            }
             var inv = fluids[h];
             offsets[h] = slots;
             if (inv != null) {
                 versions[h] = inv.version();
                 slots += inv.high();
+            } else {
+                versions[h] = fluidHandlers[h].inputVersion(AEKeyTypes.FLUIDS);
             }
         }
         p.begin(slots);
@@ -363,8 +376,8 @@ public class RecipeHandlerUnit {
             var ing = list.ingredient(i);
             byte flags = consume ? (byte) (fluidFlag | PlanScratch.FLAG_CONSUME) : fluidFlag;
             for (int h = 0; h < memberCount && need > 0; h++) {
+                if (offsets[h] < 0) continue;
                 var m = members[h];
-                if (!m.isActive()) continue;
                 if (consume && m.isNotConsumable()) continue;
                 if (emptyRecipe && m.isOnlyRecipe()) continue;
                 var inv = stores[h];
@@ -409,19 +422,10 @@ public class RecipeHandlerUnit {
     }
 
     private static long reserveUid(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, AEKey key, int uid, int entry, long need, byte flags) {
-        if (inv.hasIndex()) {
+        // 无标签原料也匹配同 UID 的带标签物品。存在多个候选时必须按槽序预留，与无索引仓一致。
+        if (inv.hasIndex() && !inv.hasTagged()) {
             int s = inv.indexOf(key);
-            if (!inv.hasTagged()) {
-                return s >= 0 ? take(p, member, offset + s, s, inv.amountAt(s), need, entry, flags) : 0;
-            }
-            long got = s >= 0 ? take(p, member, offset + s, s, inv.amountAt(s), need, entry, flags) : 0;
-            if (got >= need) return got;
-            for (int i = 0; i < high && got < need; i++) {
-                if (i == s) continue;
-                long a = inv.amountAt(i);
-                if (a > 0 && inv.uidAt(i) == uid) got += take(p, member, offset + i, i, a, need - got, entry, flags);
-            }
-            return got;
+            return s >= 0 ? take(p, member, offset + s, s, inv.amountAt(s), need, entry, flags) : 0;
         }
         long got = 0;
         for (int s = 0; s < high && got < need; s++) {
@@ -611,20 +615,23 @@ public class RecipeHandlerUnit {
         for (int h = 0; h < items.length; h++) {
             var m = items[h];
             if (m.isLossyRollback() != lossy || stores[h] != null || !hasLogs(p, h, false)) continue;
-            if (!m.commitInput(p, h, AEKeyTypes.ITEMS)) {
+            if (!m.isActive() || m.inputVersion(AEKeyTypes.ITEMS) != p.itemVersions[h] || !m.commitInput(p, h, AEKeyTypes.ITEMS)) {
                 rollback(p, lossy, h - 1, -1);
                 return false;
             }
+            // 实扣会改变版本，后续校验仍需覆盖只作催化剂的仓和其他成员触发的变更。
+            p.itemVersions[h] = m.inputVersion(AEKeyTypes.ITEMS);
         }
         var fluids = fluidHandlers;
         stores = fluidStores;
         for (int h = 0; h < fluids.length; h++) {
             var m = fluids[h];
             if (m.isLossyRollback() != lossy || stores[h] != null || !hasLogs(p, h, true)) continue;
-            if (!m.commitInput(p, h, AEKeyTypes.FLUIDS)) {
+            if (!m.isActive() || m.inputVersion(AEKeyTypes.FLUIDS) != p.fluidVersions[h] || !m.commitInput(p, h, AEKeyTypes.FLUIDS)) {
                 rollback(p, lossy, items.length - 1, h - 1);
                 return false;
             }
+            p.fluidVersions[h] = m.inputVersion(AEKeyTypes.FLUIDS);
         }
         return true;
     }
@@ -656,17 +663,19 @@ public class RecipeHandlerUnit {
         var versions = p.itemVersions;
         var members = itemHandlers;
         for (int h = 0; h < stores.length; h++) {
-            if (!members[h].isActive()) continue;
+            if (p.itemOffsets[h] < 0) continue;
+            if (!members[h].isActive()) return false;
             var inv = stores[h];
-            if (inv != null && inv.version() != versions[h]) return false;
+            if ((inv != null ? inv.version() : members[h].inputVersion(AEKeyTypes.ITEMS)) != versions[h]) return false;
         }
         stores = fluidStores;
         versions = p.fluidVersions;
         members = fluidHandlers;
         for (int h = 0; h < stores.length; h++) {
-            if (!members[h].isActive()) continue;
+            if (p.fluidOffsets[h] < 0) continue;
+            if (!members[h].isActive()) return false;
             var inv = stores[h];
-            if (inv != null && inv.version() != versions[h]) return false;
+            if ((inv != null ? inv.version() : members[h].inputVersion(AEKeyTypes.FLUIDS)) != versions[h]) return false;
         }
         return true;
     }
@@ -1086,7 +1095,7 @@ public class RecipeHandlerUnit {
             long need = amount;
             for (int h = 0; h < members.length && need > 0; h++) {
                 var m = members[h];
-                if (!m.isActive() || m.isNotConsumable() || m.isOnlyRecipe()) continue;
+                if (offsets[h] < 0 || m.isNotConsumable() || m.isOnlyRecipe()) continue;
                 var inv = stores[h];
                 if (inv != null) {
                     if (inv.high() == 0) continue;
@@ -1272,7 +1281,7 @@ public class RecipeHandlerUnit {
     }
 
     public boolean matchCircuit(int configuration) {
-        return getCircuit(false, configuration) >= 0;
+        return configuration >= 0 && configuration <= Circuits.MAX && getCircuit(false, configuration) >= 0;
     }
 
     public int getCircuit(boolean sum) {
@@ -1280,7 +1289,6 @@ public class RecipeHandlerUnit {
     }
 
     private int getCircuit(boolean sum, int wanted) {
-        if (wanted > Circuits.MAX) return -1;
         int circuit = 0;
         boolean found = false;
         int circuitUid = Circuits.uid();
