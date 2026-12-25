@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.SchedulerRegistry;
 import lombok.Getter;
@@ -32,7 +31,6 @@ public final class LaserPipeBlockEntity extends PipeBlockEntity<LaserPipeType, L
     private int ticksActive = 0;
     private int activeDuration = 0;
     @Getter
-    @SaveToDisk(defaultValue = "false")
     @SyncToClient
     private boolean active = false;
 
@@ -94,6 +92,8 @@ public final class LaserPipeBlockEntity extends PipeBlockEntity<LaserPipeType, L
         currentPipeNet = worldNet.getNetFromPos(getPipePos(), getPipeLongPos());
         if (currentPipeNet != null) {
             this.currentPipeNet = new WeakReference<>(currentPipeNet);
+        } else {
+            this.currentPipeNet.clear();
         }
         return currentPipeNet;
     }
@@ -118,6 +118,7 @@ public final class LaserPipeBlockEntity extends PipeBlockEntity<LaserPipeType, L
     }
 
     public boolean queueDisconnect() {
+        if (isRemoved()) return false;
         if (++this.ticksActive % activeDuration == 0) {
             this.ticksActive = 0;
             setActive(false, -1);

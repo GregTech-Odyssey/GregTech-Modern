@@ -137,6 +137,8 @@ public class PumpCover extends CoverBehavior implements IUICover, IControllable 
     public void setIo(IO io) {
         if (io == IO.IN || io == IO.OUT) {
             this.io = io;
+            subscriptionHandler.updateSubscription();
+            coverHolder.onChanged();
         }
     }
 

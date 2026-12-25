@@ -5,7 +5,10 @@ import com.gregtechceu.gtceu.api.cover.CoverDefinition;
 import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
-import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
+import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler.StockLimit;
+import com.gregtechceu.gtceu.api.transfer.key.KeyInventory;
+import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
+import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.UIElement;
@@ -18,8 +21,10 @@ import com.gregtechceu.gtceu.uiwidgets.cover.CoverUIs;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyVisitor;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import it.unimi.dsi.fastutil.objects.Reference2LongMaps;
@@ -53,6 +58,15 @@ public class RobotArmCover extends ConveyorCover {
     @SaveToDisk
     protected int globalTransferLimit;
     protected int itemsTransferBuffered;
+    private final StockLimit<AEItemKey> keepLimit = this::missing;
+    private Item countedItem;
+    private long countedAmount;
+    private final KeyVisitor countVariants = (key, amount) -> {
+        if (amount > 0 && key instanceof AEItemKey item && item.getItem() == countedItem) {
+            countedAmount = Keys.add(countedAmount, amount);
+        }
+        return false;
+    };
 
     public RobotArmCover(CoverDefinition definition, ICoverable coverHolder, Direction attachedSide, int tier, int maxTransferRate) {
         super(definition, coverHolder, attachedSide, tier, maxTransferRate);
@@ -65,9 +79,6 @@ public class RobotArmCover extends ConveyorCover {
 
     @Override
     protected int doTransferItems(IKeyHandler<AEItemKey> itemHandler, IKeyHandler<AEItemKey> myItemHandler, int maxTransferAmount) {
-        if (transferMode == TransferMode.KEEP_EXACT && coverHolder.holder() instanceof ItemPipeBlockEntity) {
-            return 0;
-        }
         return switch (transferMode) {
             case TRANSFER_ANY -> moveInventoryItems(itemHandler, myItemHandler, maxTransferAmount);
             case TRANSFER_EXACT -> doTransferExact(itemHandler, myItemHandler, maxTransferAmount);
@@ -76,9 +87,24 @@ public class RobotArmCover extends ConveyorCover {
     }
 
     protected int doTransferExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
+        if (KeyTransfer.storageIdentity(sourceInventory) == KeyTransfer.storageIdentity(targetInventory)) return 0;
+        long maxTotalTransferAmount = (long) maxTransferAmount + itemsTransferBuffered;
+        // 唯一可能有货的槽是首槽时，直接检查整批，省去按键汇总和遍历。
+        if (sourceInventory instanceof KeyInventory<AEItemKey> inventory && inventory.high() <= 1) {
+            if (inventory.high() == 0) return 0;
+            var key = inventory.keyAt(0);
+            int batch = getFilteredItemAmount(key);
+            if (batch <= 0 || inventory.amountAt(0) < batch) return 0;
+            if (maxTotalTransferAmount < batch) {
+                itemsTransferBuffered += maxTransferAmount;
+                return 0;
+            }
+            int moved = moveInventoryItemsExact(sourceInventory, targetInventory, key, batch);
+            if (moved > 0) itemsTransferBuffered = 0;
+            return Math.min(moved, maxTransferAmount);
+        }
         var sourceItemAmounts = countInventoryItems(sourceInventory);
         int itemsTransferred = 0;
-        long maxTotalTransferAmount = (long) maxTransferAmount + itemsTransferBuffered;
         boolean notEnoughTransferRate = false;
         for (var it = Reference2LongMaps.fastIterator(sourceItemAmounts); it.hasNext();) {
             var entry = it.next();
@@ -95,34 +121,39 @@ public class RobotArmCover extends ConveyorCover {
                 notEnoughTransferRate = true;
             }
         }
-        // if we didn't transfer anything because of too small transfer rate, buffer it
-        if (itemsTransferred == 0 && notEnoughTransferRate) {
-            itemsTransferBuffered += maxTransferAmount;
-        } else {
-            // otherwise, if transfer succeed, empty transfer buffer value
+        if (itemsTransferred > 0) {
             itemsTransferBuffered = 0;
+        } else if (notEnoughTransferRate) {
+            itemsTransferBuffered += maxTransferAmount;
         }
         return Math.min(itemsTransferred, maxTransferAmount);
     }
 
     protected int doKeepExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
-        var sourceItemAmounts = countInventoryItems(sourceInventory);
-        for (var it = Reference2LongMaps.fastIterator(sourceItemAmounts); it.hasNext();) {
-            var entry = it.next();
-            long missing = getFilteredItemAmount(entry.getKey()) - targetInventory.count(entry.getKey());
-            if (missing > 0) {
-                entry.setValue(Math.min(missing, entry.getLongValue()));
-            } else {
-                it.remove();
-            }
-        }
-        return moveInventoryItems(sourceInventory, targetInventory, sourceItemAmounts, maxTransferAmount);
+        if (maxTransferAmount <= 0) return 0;
+        return (int) targetInventory.stockFrom(sourceInventory, maxTransferAmount, keepLimit);
     }
 
-    private int getFilteredItemAmount(AEItemKey key) {
+    public long missing(IKeyHandler<AEItemKey> target, AEItemKey key) {
+        int want = getFilteredItemAmount(key);
+        return want > 0 ? want - countStored(target, key) : 0;
+    }
+
+    public long countStored(IKeyHandler<AEItemKey> target, AEItemKey key) {
+        if (!(filterHandler.getFilter() instanceof SimpleItemFilter simple && simple.isIgnoreNbt())) return target.count(key);
+        // getAvailableStacks() 的快照可能整刻复用，连续补货必须能看到本刻刚写入的物品。
+        countedItem = key.getItem();
+        countedAmount = 0;
+        target.forEachKey(countVariants);
+        return countedAmount;
+    }
+
+    public int getFilteredItemAmount(AEItemKey key) {
         if (!filterHandler.isFilterPresent()) return globalTransferLimit;
         ItemFilter filter = filterHandler.getFilter();
-        return filter.supportsAmounts() ? filter.testItemCount(key.getReadOnlyStack()) : globalTransferLimit;
+        var stack = key.getReadOnlyStack();
+        if (filter.supportsAmounts()) return filter.testItemCount(stack);
+        return filter.test(stack) ? globalTransferLimit : 0;
     }
 
     public int getBuffer() {

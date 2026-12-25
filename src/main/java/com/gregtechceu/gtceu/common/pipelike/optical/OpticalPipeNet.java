@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class OpticalPipeNet extends PipeNet<OpticalPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<OpticalRoutePath> netData = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<OpticalRoutePath[]> netData = new Long2ObjectOpenHashMap<>();
 
     public OpticalPipeNet(LevelPipeNet<OpticalPipeProperties, ? extends PipeNet<OpticalPipeProperties>> world) {
         super(world);
@@ -21,11 +21,17 @@ public final class OpticalPipeNet extends PipeNet<OpticalPipeProperties> {
 
     @Nullable
     public OpticalRoutePath getNetData(long pipePos, BlockPos pos, Direction facing) {
-        var path = netData.get(pipePos);
+        int side = facing == null ? 6 : facing.ordinal();
+        var routes = netData.get(pipePos);
+        var path = routes == null ? null : routes[side];
         if (path != null) return path;
         path = OpticalNetWalker.createNetData(this, pos, facing);
         if (path == null) return null;
-        netData.put(pipePos, path);
+        if (routes == null) {
+            routes = new OpticalRoutePath[7];
+            netData.put(pipePos, routes);
+        }
+        routes[side] = path;
         return path;
     }
 

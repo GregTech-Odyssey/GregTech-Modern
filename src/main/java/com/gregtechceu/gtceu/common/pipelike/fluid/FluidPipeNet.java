@@ -14,14 +14,16 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 public final class FluidPipeNet extends PipeNet<FluidPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<LoopIterator<FluidRoutePath>> netData = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<LoopIterator<FluidRoutePath>[]> netData = new Long2ObjectOpenHashMap<>();
 
     public FluidPipeNet(LevelPipeNet<FluidPipeProperties, ? extends PipeNet<FluidPipeProperties>> world) {
         super(world);
     }
 
     public LoopIterator<FluidRoutePath> getNetData(long pipePos, BlockPos pos, Direction facing) {
-        var data = netData.get(pipePos);
+        int side = facing == null ? 6 : facing.ordinal();
+        var routes = netData.get(pipePos);
+        var data = routes == null ? null : routes[side];
         if (data == null) {
             var datas = FluidNetWalker.createNetData(this, pos, facing);
             if (datas == null) {
@@ -29,7 +31,11 @@ public final class FluidPipeNet extends PipeNet<FluidPipeProperties> {
                 return LoopIterator.empty();
             }
             data = new LoopIterator<>(datas.toArray(new FluidRoutePath[0]));
-            netData.put(pipePos, data);
+            if (routes == null) {
+                routes = new LoopIterator[7];
+                netData.put(pipePos, routes);
+            }
+            routes[side] = data;
         }
         return data;
     }

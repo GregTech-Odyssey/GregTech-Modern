@@ -14,6 +14,7 @@ import appeng.api.storage.MEStorage;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * GT 内部 key 存储：调用方保证 amount > 0 且 key 类型等于 {@link #keyType()}；keyAt(i) 为 null 当且仅当 amountAt(i) 为 0。
@@ -25,6 +26,13 @@ public interface IKeyHandler<K extends AEKey> extends KeyTypedStorage, IKeyInven
     interface SlotReader<K extends AEKey, R> {
 
         R read(int index, @Nullable K key, long amount);
+    }
+
+    @FunctionalInterface
+    interface StockLimit<K extends AEKey> {
+
+        /** How many units may still be added to the actual destination, after resolving any routing handlers. */
+        long missing(IKeyHandler<K> target, K key);
     }
 
     AEKeyType keyType();
@@ -78,6 +86,44 @@ public interface IKeyHandler<K extends AEKey> extends KeyTypedStorage, IKeyInven
             if (amountAt(i) > 0 && keyAt(i) == key) left -= extract(i, key, left, simulate);
         }
         return amount - left;
+    }
+
+    /**
+     * Inserts an indivisible bundle into a single destination. Reject it if the full amount does not fit.
+     */
+    default long insertBundle(K key, long amount, boolean simulate) {
+        return insertRouted(key, amount, simulate, true, null, null);
+    }
+
+    /** 视图透传入口权限和批量限制，只有最终库存检查回流和同一次模拟中已经占用的空间。 */
+    default long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        var storage = origin != null || reservations != null ? KeyTransfer.storageIdentity(this) : null;
+        if (origin != null && KeyTransfer.containsStorage(origin, storage)) return 0;
+        if (!simulate && !atomic) return insert(key, amount, false);
+        int reserved = reservations == null ? 0 : reservations.reserved(storage);
+        long accepted = insert(key, amount + reserved, true) - reserved;
+        if (accepted <= 0 || (atomic && accepted != amount)) return 0;
+        if (!simulate) return insert(key, amount, false);
+        if (reservations != null) reservations.reserve(storage, (int) accepted);
+        return accepted;
+    }
+
+    /**
+     * Stocks this handler (or each logical destination for virtual distribution handlers) from {@code source},
+     * transferring at most {@code maxAmount} units in total so each destination holds at least
+     * {@code keepAmount.applyAsInt(key)} units of each key.
+     *
+     * @return total units transferred
+     */
+    default long stockFrom(IKeyHandler<K> source, long maxAmount, ToIntFunction<K> keepAmount) {
+        return stockFrom(source, maxAmount, (target, key) -> {
+            int want = keepAmount.applyAsInt(key);
+            return want > 0 ? want - target.count(key) : 0;
+        });
+    }
+
+    default long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
+        return KeyTransfer.stock(source, this, maxAmount, limit);
     }
 
     default IKeyHandler<K> unrestricted() {
