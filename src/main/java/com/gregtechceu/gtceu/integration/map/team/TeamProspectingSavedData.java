@@ -211,8 +211,8 @@ public final class TeamProspectingSavedData extends SavedData {
             for (int j = 0; j < dimList.size(); j++) {
                 CompoundTag dimTag = dimList.getCompound(j);
                 String dimStr = dimTag.getString(KEY_DIM);
-                ResourceLocation dimId = ResourceLocation.tryParse(dimStr);
-                if (dimId == null || dimStr.isEmpty()) {
+                ResourceLocation dimId = parseId(dimStr);
+                if (dimId == null) {
                     GTCEu.LOGGER.warn("Skipping team {} dimension entry with invalid dimension id '{}'", teamId, dimStr);
                     continue;
                 }
@@ -242,8 +242,8 @@ public final class TeamProspectingSavedData extends SavedData {
             CompoundTag tag = list.getCompound(i);
             String idStr = tag.getString(KEY_ID);
             String defStr = tag.getString(KEY_DEF);
-            ResourceLocation id = idStr.isEmpty() ? null : ResourceLocation.tryParse(idStr);
-            ResourceLocation defId = defStr.isEmpty() ? null : ResourceLocation.tryParse(defStr);
+            ResourceLocation id = parseId(idStr);
+            ResourceLocation defId = parseId(defStr);
             if (id == null || defId == null || !tag.contains(KEY_CHUNK, Tag.TAG_LONG) || !tag.contains(KEY_CENTER, Tag.TAG_LONG)) {
                 GTCEu.LOGGER.warn("Skipping malformed team ore vein record for team {} in {} (id='{}', def='{}')",
                         teamId, dimId, idStr, defStr);
@@ -258,7 +258,7 @@ public final class TeamProspectingSavedData extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag tag = list.getCompound(i);
             String defStr = tag.getString(KEY_DEF);
-            ResourceLocation defId = defStr.isEmpty() ? null : ResourceLocation.tryParse(defStr);
+            ResourceLocation defId = parseId(defStr);
             if (defId == null || !tag.contains(KEY_CHUNK, Tag.TAG_LONG) ||
                     !tag.contains(KEY_YIELD, Tag.TAG_INT) || !tag.contains(KEY_LEFT, Tag.TAG_INT)) {
                 GTCEu.LOGGER.warn("Skipping malformed team {} record for team {} in {} (def='{}')",
@@ -267,6 +267,12 @@ public final class TeamProspectingSavedData extends SavedData {
             }
             out.put(tag.getLong(KEY_CHUNK), new BedrockRecord(defId, tag.getInt(KEY_YIELD), tag.getInt(KEY_LEFT), tag.getLong(KEY_OBSERVED_AT)));
         }
+    }
+
+    @Nullable
+    private static ResourceLocation parseId(String value) {
+        ResourceLocation id = ResourceLocation.tryParse(value);
+        return id == null || id.getPath().isEmpty() ? null : id;
     }
 
     @Nullable

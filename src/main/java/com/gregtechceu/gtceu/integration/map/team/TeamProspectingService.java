@@ -130,8 +130,12 @@ public final class TeamProspectingService {
 
     static void onTeamDeleted(UUID teamId) {
         TeamProspectingCoordinator active = coordinator;
-        if (active == null) return;
-        active.onTeamDeleted(teamId);
+        if (active != null) {
+            active.onTeamDeleted(teamId);
+        } else if (activeServer != null) {
+            // 单人重进存档后，房主可能在再次开放局域网前解散原队伍。
+            TeamProspectingSavedData.get(activeServer).removeTeam(teamId);
+        }
     }
 
     public static void onOreVeinsDiscovered(ServerPlayer discoverer, ResourceKey<Level> dimension,
