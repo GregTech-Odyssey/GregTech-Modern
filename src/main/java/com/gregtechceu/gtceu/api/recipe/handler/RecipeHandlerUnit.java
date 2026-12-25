@@ -567,7 +567,22 @@ public class RecipeHandlerUnit {
     public boolean planInputs(GTRecipe recipe, PlanScratch p, long scale, boolean rolled) {
         beginInputPlan(p);
         boolean emptyRecipe = recipe == GTRecipe.EMPTY;
-        return planInputList(p, recipe.itemInputs, itemHandlers, itemStores, p.itemOffsets, AEKeyTypes.ITEMS, rolled ? p.itemNeed : null, (byte) 0, scale, emptyRecipe) &&
+        var items = recipe.itemInputs;
+        if (itemStores.length == 1 && items.size() == 1 && recipe.fluidInputs.isEmpty() && !emptyRecipe &&
+                items.isConsumable(0) && itemStores[0] != null && (Object) items.ingredient(0) instanceof AEItemKey key) {
+            long need = rolled ? p.itemNeed[0] : items.effective(0, scale);
+            if (need <= 0) return true;
+            if (p.itemOffsets[0] < 0 || itemHandlers[0].isNotConsumable()) return false;
+            var inv = itemStores[0];
+            // 单项输入没有更早的预留。先看首槽，避免后面的无标签键抢先，跨槽仍按原顺序预留。
+            if (inv.high() > 0 && inv.amountAt(0) >= need && (key.hasTag() ? inv.rawKeyAt(0) == key : inv.uidAt(0) == key.uid)) {
+                p.addReserved(0, need);
+                p.log(0, 0, 0, need, PlanScratch.FLAG_CONSUME);
+                return true;
+            }
+            return reserveArray(p, 0, 0, inv, items.ingredient(0), 0, need, PlanScratch.FLAG_CONSUME) == need;
+        }
+        return planInputList(p, items, itemHandlers, itemStores, p.itemOffsets, AEKeyTypes.ITEMS, rolled ? p.itemNeed : null, (byte) 0, scale, emptyRecipe) &&
                 planInputList(p, recipe.fluidInputs, fluidHandlers, fluidStores, p.fluidOffsets, AEKeyTypes.FLUIDS, rolled ? p.fluidNeed : null, PlanScratch.FLAG_FLUID, scale, emptyRecipe);
     }
 
