@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.api.machine.trait;
 
+import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
@@ -22,17 +23,32 @@ public class NotifiableComputationContainer extends NotifiableRecipeHandlerTrait
 
     @Override
     public long requestCWU(long cwu, boolean simulate) {
-        if (call) return 0;
+        return ComputationContext.request(this, cwu, simulate);
+    }
+
+    @Override
+    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
+        if (cwu <= 0) return 0;
+        if (call) {
+            context.markCycleHit();
+            return 0;
+        }
         call = true;
         var result = 0L;
         if (transmitter) {
             if (machine instanceof IMultiPart part) {
                 for (IMultiController controller : part.getControllers()) {
-                    if (!controller.isFormed()) {
-                        continue;
-                    }
+                    if (!controller.isFormed()) continue;
                     if (controller instanceof IOpticalComputationProvider provider) {
-                        result += provider.requestCWU(cwu, simulate);
+                        long remaining = cwu - result;
+                        long provided = provider.requestCWU(remaining, simulate, context);
+                        if (provided > 0) {
+                            if (provided >= remaining) {
+                                result = cwu;
+                                break;
+                            }
+                            result += provided;
+                        }
                     }
                 }
             }
@@ -40,7 +56,7 @@ public class NotifiableComputationContainer extends NotifiableRecipeHandlerTrait
             // Ask the attached Transmitter hatch, if it exists
             IOpticalComputationProvider provider = getOpticalNetProvider();
             if (provider != null) {
-                result = provider.requestCWU(cwu, simulate);
+                result = provider.requestCWU(cwu, simulate, context);
             }
         }
         call = false;

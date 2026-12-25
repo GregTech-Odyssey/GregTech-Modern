@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.common.machine.multiblock.electric.research;
 
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.IHPCAComponentHatch;
 import com.gregtechceu.gtceu.api.capability.IHPCAComputationProvider;
 import com.gregtechceu.gtceu.api.capability.IHPCACoolantProvider;
@@ -147,8 +148,13 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     @Override
     public long requestCWU(long cwu, boolean simulate) {
-        if (!overheated && isWorkingEnabled() && getRecipeLogic().isWorking()) {
-            return hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate);
+        return ComputationContext.request(this, cwu, simulate);
+    }
+
+    @Override
+    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
+        if (cwu > 0 && !overheated && isWorkingEnabled() && getRecipeLogic().isWorking()) {
+            return hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate, context);
         }
         return 0;
     }
@@ -299,7 +305,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
         /**
          * How much CWU/t is currently allocated for this tick.
          */
-        private int lastTimeStamp;
+        private int lastTimeStamp = Integer.MIN_VALUE;
         private long allocatedCWUt;
         private long maxCWUt;
         private long upkeepEUt;
@@ -337,6 +343,8 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
             coolantProviders.clear();
             computationProviders.clear();
             numBridges = 0;
+            lastTimeStamp = Integer.MIN_VALUE;
+            allocatedCWUt = 0;
             cachedCWUt = 0;
             maxCWUt = 0;
             cachedEUt = 0;
@@ -465,15 +473,29 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * Allocate computation on a given request. Allocates for one tick.
          */
         public long allocateCWUt(int timer, long cwu, boolean simulate) {
+            return allocateCWUt(timer, cwu, simulate, null);
+        }
+
+        /**
+         * Context-aware allocation: simulated queries never mutate rollover or live allocation fields.
+         */
+        public long allocateCWUt(int timer, long cwu, boolean simulate, @Nullable ComputationContext context) {
+            if (cwu <= 0) return 0;
+            if (simulate) {
+                long allocated = lastTimeStamp == timer ? allocatedCWUt : 0;
+                long available = maxCWUt - allocated;
+                if (available <= 0) return 0;
+                return context != null ? context.simulateAllocate(this, available, cwu) : Math.min(cwu, available);
+            }
             if (lastTimeStamp != timer) {
                 lastTimeStamp = timer;
                 cachedCWUt = allocatedCWUt;
                 allocatedCWUt = 0;
             }
-            long toAllocate = Math.min(cwu, maxCWUt - allocatedCWUt);
-            if (!simulate) {
-                this.allocatedCWUt += toAllocate;
-            }
+            long available = maxCWUt - allocatedCWUt;
+            if (available <= 0) return 0;
+            long toAllocate = Math.min(cwu, available);
+            this.allocatedCWUt += toAllocate;
             return toAllocate;
         }
 

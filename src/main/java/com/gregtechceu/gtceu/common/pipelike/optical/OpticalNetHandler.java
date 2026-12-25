@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.common.pipelike.optical;
 
+import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.IDataAccessHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
 import com.gregtechceu.gtceu.api.capability.IOpticalDataAccessHatch;
@@ -52,9 +53,15 @@ public final class OpticalNetHandler implements IDataAccessHatch, IOpticalComput
 
     @Override
     public long requestCWU(long cwu, boolean simulate) {
+        return ComputationContext.request(this, cwu, simulate);
+    }
+
+    @Override
+    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
+        if (cwu <= 0) return 0;
         IOpticalComputationProvider provider = getComputationProvider();
         if (provider == null) return 0;
-        long provided = provider.requestCWU(cwu, simulate);
+        long provided = provider.requestCWU(cwu, simulate, context);
         if (!simulate && provided > 0) setPipesActive();
         return provided;
     }
