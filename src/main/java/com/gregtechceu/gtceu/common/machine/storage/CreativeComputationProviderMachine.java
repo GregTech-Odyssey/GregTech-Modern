@@ -115,7 +115,8 @@ public class CreativeComputationProviderMachine extends MetaMachine implements I
 
     @Override
     public long requestCWU(long cwu, boolean simulate) {
-        long requestedCWUt = active ? Math.min(cwu, maxCWUt) : 0;
+        if (cwu <= 0 || !active) return 0;
+        long requestedCWUt = Math.min(cwu, maxCWUt);
         if (!simulate) {
             this.requestedCWUPerSec += requestedCWUt;
         }
