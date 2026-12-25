@@ -20,7 +20,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 public class NetworkSwitchMachine extends DataMachine implements IOpticalComputationProvider {
 
     private boolean call;
-    // 本 tick 已确认耗尽（或不可桥接）的前缀游标；仅由实扣推进，结构变动或跨 tick 失效
+    // 仅跳过本刻已确认耗尽的前缀。缺电、暂停、暂时不可桥接或遇环时仍需重试。
     private int lastRequestTick = Integer.MIN_VALUE;
     private int activeProviderIndex;
 
@@ -74,14 +74,21 @@ public class NetworkSwitchMachine extends DataMachine implements IOpticalComputa
 
     @Override
     public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
-        if (cwu <= 0 || !getRecipeLogic().isWorking()) return 0;
+        if (cwu <= 0) return 0;
+        if (!getRecipeLogic().isWorking()) {
+            context.markUnavailable();
+            return 0;
+        }
         if (call) {
             context.markCycleHit();
             return 0;
         }
         var providers = computationProviderList.providers;
         int len = providers.length;
-        if (len == 0) return 0;
+        if (len == 0) {
+            context.markUnavailable();
+            return 0;
+        }
         int tick = getOffsetTimer();
         int start;
         if (simulate) {
@@ -96,28 +103,31 @@ public class NetworkSwitchMachine extends DataMachine implements IOpticalComputa
         }
         if (start >= len) return 0;
         call = true;
-        long result = 0;
-        int entryCycles = context.cycleHits();
-        for (int i = start; i < len; i++) {
-            var provider = providers[i];
-            int beforeCycles = context.cycleHits();
-            long remaining = cwu - result;
-            long provided = provider.canBridge() ? provider.requestCWU(remaining, simulate, context) : 0;
-            if (provided > 0) {
-                if (provided >= remaining) {
-                    result = cwu;
-                    break;
+        try {
+            long result = 0;
+            int entryCycles = context.cycleHits();
+            for (int i = start; i < len; i++) {
+                var provider = providers[i];
+                if (!provider.canBridge()) {
+                    context.markUnavailable();
+                    continue;
                 }
-                result += provided;
-            } else if (!simulate && i == activeProviderIndex && context.cycleHits() == beforeCycles) {
-                // 仅在无环回阻断且实扣返回 0 时推进游标，避免误跳过创造源或环路支路
-                activeProviderIndex = i + 1;
+                int blocked = context.blockedPaths();
+                long remaining = cwu - result;
+                long provided = provider.requestCWU(remaining, simulate, context);
+                if (provided > 0) {
+                    if (provided >= remaining) return cwu;
+                    result += provided;
+                } else if (!simulate && i == activeProviderIndex && context.blockedPaths() == blocked) {
+                    activeProviderIndex = i + 1;
+                }
             }
+            if (simulate && result == 0 && context.cycleHits() == entryCycles) {
+                context.markSimulatedSaturated(this);
+            }
+            return result;
+        } finally {
+            call = false;
         }
-        call = false;
-        if (simulate && result == 0 && context.cycleHits() == entryCycles) {
-            context.markSimulatedSaturated(this);
-        }
-        return result;
     }
 }

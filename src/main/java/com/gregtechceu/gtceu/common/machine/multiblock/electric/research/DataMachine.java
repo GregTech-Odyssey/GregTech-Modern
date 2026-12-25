@@ -115,6 +115,7 @@ abstract class DataMachine extends WorkableElectricMultiblockMachine {
     }
 
     public void tick() {
+        if (!isWorkingEnabled()) return;
         if (useEnergy(energyUsage, false)) {
             getRecipeLogic().setStatus(RecipeLogic.WORKING);
         } else {

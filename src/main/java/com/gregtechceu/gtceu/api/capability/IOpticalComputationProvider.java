@@ -14,10 +14,13 @@ public interface IOpticalComputationProvider {
 
     /**
      * Context-aware variant sharing cycle detection and per-simulation state across a traversal.
-     * Implementations that do not override this fall back to {@link #requestCWU(long, boolean)}.
+     * Call {@link ComputationContext#markUnavailable()} for a temporary rejection.
+     * Legacy providers do not distinguish a temporary rejection from exhaustion.
      */
     default long requestCWU(long cwu, boolean simulate, ComputationContext context) {
-        return requestCWU(cwu, simulate);
+        long provided = requestCWU(cwu, simulate);
+        if (!simulate && provided == 0) context.markUnavailable();
+        return provided;
     }
 
     default boolean canBridge() {

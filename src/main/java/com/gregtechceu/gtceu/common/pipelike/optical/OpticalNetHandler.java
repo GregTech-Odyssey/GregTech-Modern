@@ -60,7 +60,10 @@ public final class OpticalNetHandler implements IDataAccessHatch, IOpticalComput
     public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
         if (cwu <= 0) return 0;
         IOpticalComputationProvider provider = getComputationProvider();
-        if (provider == null) return 0;
+        if (provider == null) {
+            context.markUnavailable();
+            return 0;
+        }
         long provided = provider.requestCWU(cwu, simulate, context);
         if (!simulate && provided > 0) setPipesActive();
         return provided;

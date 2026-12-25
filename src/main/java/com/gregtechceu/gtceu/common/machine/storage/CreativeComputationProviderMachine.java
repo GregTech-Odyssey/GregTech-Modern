@@ -1,7 +1,6 @@
 package com.gregtechceu.gtceu.common.machine.storage;
 
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
-import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.GTCapability;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -122,11 +121,6 @@ public class CreativeComputationProviderMachine extends MetaMachine implements I
             this.requestedCWUPerSec += requestedCWUt;
         }
         return requestedCWUt;
-    }
-
-    @Override
-    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
-        return requestCWU(cwu, simulate);
     }
 
     public void setActive(boolean active) {

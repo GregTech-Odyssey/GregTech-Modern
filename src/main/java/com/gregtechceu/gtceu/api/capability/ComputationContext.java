@@ -22,6 +22,7 @@ public final class ComputationContext {
     private long firstAllocated;
     private boolean simulate;
     private int cycleHits;
+    private int unavailableSources;
     private ComputationContext previous;
 
     private ComputationContext() {}
@@ -68,6 +69,16 @@ public final class ComputationContext {
         cycleHits++;
     }
 
+    /** A zero result caused by a missing or inactive source may change before the tick ends. */
+    public void markUnavailable() {
+        unavailableSources++;
+    }
+
+    /** A change during a real request means its zero result cannot be cached for the tick. */
+    public int blockedPaths() {
+        return cycleHits + unavailableSources;
+    }
+
     /** Returns whether {@code aggregator} already yielded zero CWU in this simulation. */
     public boolean isSimulatedSaturated(Object aggregator) {
         return !simulatedSaturated.isEmpty() && simulatedSaturated.contains(aggregator);
@@ -108,6 +119,7 @@ public final class ComputationContext {
     private void reset(boolean simulate, ComputationContext previous) {
         this.simulate = simulate;
         this.cycleHits = 0;
+        this.unavailableSources = 0;
         this.previous = previous;
     }
 

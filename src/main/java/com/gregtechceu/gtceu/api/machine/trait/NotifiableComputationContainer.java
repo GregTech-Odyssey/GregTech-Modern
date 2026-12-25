@@ -34,33 +34,32 @@ public class NotifiableComputationContainer extends NotifiableRecipeHandlerTrait
             return 0;
         }
         call = true;
-        var result = 0L;
-        if (transmitter) {
+        try {
+            if (!transmitter) {
+                var provider = getOpticalNetProvider();
+                if (provider != null) return provider.requestCWU(cwu, simulate, context);
+                context.markUnavailable();
+                return 0;
+            }
+            long result = 0;
+            boolean connected = false;
             if (machine instanceof IMultiPart part) {
                 for (IMultiController controller : part.getControllers()) {
                     if (!controller.isFormed()) continue;
                     if (controller instanceof IOpticalComputationProvider provider) {
+                        connected = true;
                         long remaining = cwu - result;
                         long provided = provider.requestCWU(remaining, simulate, context);
-                        if (provided > 0) {
-                            if (provided >= remaining) {
-                                result = cwu;
-                                break;
-                            }
-                            result += provided;
-                        }
+                        if (provided >= remaining) return cwu;
+                        if (provided > 0) result += provided;
                     }
                 }
             }
-        } else {
-            // Ask the attached Transmitter hatch, if it exists
-            IOpticalComputationProvider provider = getOpticalNetProvider();
-            if (provider != null) {
-                result = provider.requestCWU(cwu, simulate, context);
-            }
+            if (!connected) context.markUnavailable();
+            return result;
+        } finally {
+            call = false;
         }
-        call = false;
-        return result;
     }
 
     @Override

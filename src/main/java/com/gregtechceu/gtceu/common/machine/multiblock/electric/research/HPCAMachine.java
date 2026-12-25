@@ -153,10 +153,12 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     @Override
     public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
-        if (cwu > 0 && !overheated && isWorkingEnabled() && getRecipeLogic().isWorking()) {
-            return hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate, context);
+        if (cwu <= 0) return 0;
+        if (overheated || !isWorkingEnabled() || !getRecipeLogic().isWorking()) {
+            context.markUnavailable();
+            return 0;
         }
-        return 0;
+        return hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate, context);
     }
 
     @Override
@@ -166,7 +168,8 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     public void tick() {
         if (isWorkingEnabled()) {
-            long energyToConsume = hpcaHandler.getCurrentEUt();
+            hpcaHandler.tick(getOffsetTimer());
+            long energyToConsume = hpcaHandler.cachedEUt;
             if (useEnergy(energyToConsume, false)) {
                 getRecipeLogic().setStatus(RecipeLogic.WORKING);
             } else {
@@ -181,7 +184,6 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
                 temperature += temperatureChange;
             }
             updateOverheatState();
-            hpcaHandler.tick(getOffsetTimer());
         } else {
             temperature = Math.max(IDLE_TEMPERATURE, temperature - 0.25);
             updateOverheatState();
@@ -353,7 +355,12 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
         }
 
         public void tick(int timer) {
-            cachedEUt = getCurrentEUt();
+            // 本刻的首次实扣可能先于机器 tick。能耗和发热都只结算已结束的上一刻。
+            rollover(timer);
+            cachedEUt = energyFor(cachedCWUt);
+        }
+
+        private void rollover(int timer) {
             if (lastTimeStamp != timer) {
                 lastTimeStamp = timer;
                 cachedCWUt = allocatedCWUt;
@@ -362,7 +369,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
         }
 
         private double calculateTemperatureChange(HPCAMachine machine, boolean forceCoolWithActive) {
-            return calculateTemperatureChange(machine, null, forceCoolWithActive);
+            return calculateTemperatureChange(machine, null, forceCoolWithActive, cachedCWUt);
         }
 
         /**
@@ -374,17 +381,17 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * @return The temperature change, can be positive or negative.
          */
         public double calculateTemperatureChange(IKeyHandler<AEFluidKey> coolantTank, boolean forceCoolWithActive) {
-            return calculateTemperatureChange(null, coolantTank, forceCoolWithActive);
+            return calculateTemperatureChange(null, coolantTank, forceCoolWithActive, allocatedCWUt);
         }
 
         private double calculateTemperatureChange(@Nullable HPCAMachine machine, @Nullable IKeyHandler<AEFluidKey> coolantTank,
-                                                  boolean forceCoolWithActive) {
+                                                  boolean forceCoolWithActive, long load) {
             // calculate temperature increase
             long maxCWUt = Math.max(1, this.maxCWUt); // avoids dividing by 0 and the behavior is no different
             int maxCoolingDemand = getMaxCoolingDemand();
             // temperature increase is proportional to the amount of actively used computation
             // a * (b / c)
-            int temperatureIncrease = (int) Math.round(1.0 * maxCoolingDemand * allocatedCWUt / maxCWUt);
+            int temperatureIncrease = (int) Math.round(1.0 * maxCoolingDemand * load / maxCWUt);
             // calculate temperature decrease
             long maxPassiveCooling = 0;
             long maxActiveCooling = 0;
@@ -487,11 +494,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
                 if (available <= 0) return 0;
                 return context != null ? context.simulateAllocate(this, available, cwu) : Math.min(cwu, available);
             }
-            if (lastTimeStamp != timer) {
-                lastTimeStamp = timer;
-                cachedCWUt = allocatedCWUt;
-                allocatedCWUt = 0;
-            }
+            rollover(timer);
             long available = maxCWUt - allocatedCWUt;
             if (available <= 0) return 0;
             long toAllocate = Math.min(cwu, available);
@@ -503,6 +506,10 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * The current EU/t this HPCA should use, considering passive drain, current computation, etc..
          */
         public long getCurrentEUt() {
+            return energyFor(allocatedCWUt);
+        }
+
+        private long energyFor(long load) {
             long maximumCWUt = Math.max(1, maxCWUt); // behavior is no different setting this to 1 if it is 0
             long maximumEUt = this.maximumEUt;
             long upkeepEUt = this.upkeepEUt;
@@ -511,7 +518,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
             }
             // energy draw is proportional to the amount of actively used computation
             // a + c(b - a) / d
-            return upkeepEUt + ((maximumEUt - upkeepEUt) * allocatedCWUt / maximumCWUt);
+            return upkeepEUt + ((maximumEUt - upkeepEUt) * load / maximumCWUt);
         }
 
         /**
