@@ -67,6 +67,13 @@ public final class KeyTransfer {
             return total;
         }
 
+        /** Records a prechecked share only for the first route to this storage in the current simulation. */
+        public boolean reserveFirst(Object storage, int amount) {
+            if (reserved(storage) != 0) return false;
+            reserve(storage, amount);
+            return true;
+        }
+
         void reserve(Object storage, int amount) {
             remaining -= amount;
             if (remaining <= 0) return;

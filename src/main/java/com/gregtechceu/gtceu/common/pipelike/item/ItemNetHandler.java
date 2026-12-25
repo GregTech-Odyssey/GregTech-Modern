@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.ICoverable;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
+import com.gregtechceu.gtceu.api.transfer.forge.ForgeItemView;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyInventory;
 import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
@@ -17,6 +18,10 @@ import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraftforge.items.wrapper.InvWrapper;
 
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeySet;
@@ -46,6 +51,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     private long[] sortScores;
     private int[] capacities;
     private int[] allocations;
+    private Object[] probedStores;
 
     public ItemNetHandler(ItemPipeNet net, ItemPipeBlockEntity pipe, Direction facing) {
         this.net = net;
@@ -267,6 +273,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             sortScores = new long[len];
             capacities = new int[len];
             allocations = new int[len];
+            probedStores = new Object[len];
         }
     }
 
@@ -284,7 +291,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             int count = Keys.saturatedInt(total);
             for (var inv : array) {
                 if (shouldSkipRoute(inv)) continue;
-                int ins = (int) insert(inv, key, count, true, true);
+                int ins = (int) insert(inv, key, count, true, true, false, simulate ? n : -1);
                 if (ins <= 0) continue;
                 int score = didTransferTo(inv);
                 routes[n] = inv;
@@ -297,7 +304,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             if (n == 0) return 0;
             if (!simulate && min > 0) decrementBy(array, min);
             if (n == 1) {
-                int ins = (int) insert(routes[0], key, caps[0], simulate);
+                int ins = insertShare(0, key, caps[0], simulate);
                 if (!simulate && ins > 0) transferTo(routes[0], ins);
                 return ins;
             }
@@ -330,7 +337,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             int inserted = 0;
             for (int i = 0; i < n; i++) {
                 if (amounts[i] <= 0) continue;
-                int ins = (int) insert(routes[i], key, amounts[i], simulate);
+                int ins = insertShare(i, key, amounts[i], simulate);
                 amounts[i] = ins;
                 inserted += ins;
                 if (!simulate && ins > 0) transferTo(routes[i], ins);
@@ -347,7 +354,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             for (int j = 0; left > 0 && j < pending; j++) {
                 int i = (int) scores[j];
                 int extra = Math.min(left, caps[i] - amounts[i]);
-                int ins = (int) insert(routes[i], key, extra, simulate);
+                int ins = insertShare(i, key, extra, simulate);
                 if (ins <= 0) continue;
                 if (!simulate) transferTo(routes[i], ins);
                 inserted += ins;
@@ -356,7 +363,25 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             return inserted;
         } finally {
             Arrays.fill(routes, 0, n, null);
+            if (simulate) Arrays.fill(probedStores, 0, n, null);
         }
+    }
+
+    private int insertShare(int i, AEItemKey key, int amount, boolean simulate) {
+        var route = sortRoutes[i];
+        if (!simulate || probedStores[i] == null) return (int) insert(route, key, amount, simulate);
+        // 额度按分配顺序消耗。同一库存的其他面和前一组路线可能已经占用了部分容量。
+        int remaining = maxPerPeriod(route) - simulatedTransfers;
+        if (remaining <= 0) return 0;
+        int moved = Math.min(amount, remaining);
+        if (!simulatedInserts.reserveFirst(probedStores[i], moved)) return (int) insert(route, key, amount, true);
+        simulatedTransfers += moved;
+        simulatedIdlePeriods = 0;
+        return moved;
+    }
+
+    private static int maxPerPeriod(ItemRoutePath route) {
+        return (int) (route.getProperties().getTransferRate() * 64 + 0.5);
     }
 
     public long insert(ItemRoutePath handler, AEItemKey key, long amount, boolean simulate) {
@@ -368,8 +393,12 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private long insert(ItemRoutePath routePath, AEItemKey key, long amount, boolean simulate, boolean ignoreLimit, boolean atomic) {
+        return insert(routePath, key, amount, simulate, ignoreLimit, atomic, -1);
+    }
+
+    private long insert(ItemRoutePath routePath, AEItemKey key, long amount, boolean simulate, boolean ignoreLimit, boolean atomic, int probe) {
         if (amount <= 0) return 0;
-        int maxPerPeriod = ignoreLimit ? 0 : (int) (routePath.getProperties().getTransferRate() * 64 + 0.5);
+        int maxPerPeriod = ignoreLimit ? 0 : maxPerPeriod(routePath);
         int remaining = ignoreLimit ? 0 : maxPerPeriod - (simulate ? simulatedTransfers : pipe.getTransferredItems());
         if ((!ignoreLimit && remaining <= 0) || !routePath.matchesFilters(key)) return 0;
         CoverBehavior pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
@@ -393,8 +422,19 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             allowed = Math.min(allowed, stockLimit.missing(neighbourHandler, key));
             if (allowed <= 0) return 0;
         }
-        return arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic) :
+        long inserted = arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic) :
                 insertOverRobotArm(neighbourHandler, arm, key, amount, simulate, allowed, maxPerPeriod, atomic);
+        // 只复用本轮无出口规则、可按任意较小数量插入的直接库存。自定义处理器仍按实际份额模拟。
+        if (probe >= 0 && inserted > 0 && arm == null && pipeCover == null && !routePath.hasFilters()) {
+            if (neighbourHandler instanceof KeyInventory<?>) {
+                probedStores[probe] = neighbourHandler;
+            } else if (neighbourHandler instanceof ForgeItemView view && view.getHandler().getClass() == InvWrapper.class) {
+                var store = ((InvWrapper) view.getHandler()).getInv();
+                var type = store.getClass();
+                if (type == BarrelBlockEntity.class || type == ChestBlockEntity.class || type == SimpleContainer.class) probedStores[probe] = store;
+            }
+        }
+        return inserted;
     }
 
     @Nullable
