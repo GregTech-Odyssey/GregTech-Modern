@@ -21,7 +21,7 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     private final int total;
     private int lastMember;
     @Nullable
-    private IKeyHandler<K> unrestricted;
+    private KeyHandlerList<K> unrestricted;
     private KeyCounter availableStacksCache;
 
     @SuppressWarnings("unchecked")
@@ -60,18 +60,19 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     @Override
     @SuppressWarnings("unchecked")
     public IKeyHandler<K> unrestricted() {
-        var u = unrestricted;
-        if (u == null) {
-            boolean same = true;
+        // 多方块重组时代理会换仓。只有底层成员未变才能复用退料目标，避免退回原控制器。
+        var cached = unrestricted == null ? this : unrestricted;
+        for (int i = 0; i < handlers.length; i++) {
+            var member = handlers[i].unrestricted();
+            if (member == cached.handlers[i]) continue;
             IKeyHandler<K>[] raw = new IKeyHandler[handlers.length];
-            for (int i = 0; i < handlers.length; i++) {
-                raw[i] = handlers[i].unrestricted();
-                if (raw[i] != handlers[i]) same = false;
-            }
-            u = same ? this : new KeyHandlerList<>(type, raw);
-            unrestricted = u;
+            System.arraycopy(cached.handlers, 0, raw, 0, i);
+            raw[i] = member;
+            for (int j = i + 1; j < handlers.length; j++) raw[j] = handlers[j].unrestricted();
+            unrestricted = new KeyHandlerList<>(type, raw);
+            return unrestricted;
         }
-        return u;
+        return cached;
     }
 
     @Override
@@ -182,6 +183,18 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        long left = amount;
+        for (var h : handlers) {
+            long inserted = h.insertRouted(key, left, simulate, atomic, origin, reservations);
+            if (atomic && inserted > 0) return inserted;
+            left -= inserted;
+            if (left == 0) break;
+        }
+        return amount - left;
+    }
+
+    @Override
     public long extract(K key, long amount, boolean simulate) {
         long left = amount;
         for (var h : handlers) {
@@ -189,6 +202,16 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
             left -= h.extract(key, left, simulate);
         }
         return amount - left;
+    }
+
+    @Override
+    public long count(K key) {
+        long total = 0;
+        for (var h : handlers) {
+            long a = h.count(key);
+            total = total + a < 0 ? Long.MAX_VALUE : total + a;
+        }
+        return total;
     }
 
     @Override
