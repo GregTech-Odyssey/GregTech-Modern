@@ -44,6 +44,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
     public final StackInventory storage;
     private final long[] take;
     private final ItemStack[] undo;
+    private int contentVersion;
 
     public NotifiableStackInventory(MetaMachine machine, StackInventory storage, IO handlerIO, IO capabilityIO) {
         super(machine, handlerIO);
@@ -59,6 +60,17 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
     }
 
     @Override
+    public void onContentsChanged() {
+        contentVersion++;
+        super.onContentsChanged();
+    }
+
+    @Override
+    public int inputVersion(AEKeyType type) {
+        return contentVersion;
+    }
+
+    @Override
     public IItemHandler forgeItemHandler() {
         return new ForgeStackAdapter(storage, this::canCapInput, this::canCapOutput);
     }
@@ -70,6 +82,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public long available(AEKeyType type, KeyIngredient ingredient) {
+        if (isEmpty()) return 0;
         long total = 0;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty() && KeyIngredient.acceptsStack(ingredient, stack)) total += stack.getCount();
@@ -79,6 +92,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public long reserveInput(PlanScratch plan, int member, AEKeyType type, int entry, KeyIngredient ingredient, long need, boolean consume) {
+        if (isEmpty()) return 0;
         long got = 0;
         for (int s = 0; s < storage.size && got < need; s++) {
             var stack = storage.stacks[s];
@@ -128,7 +142,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public boolean forEachKey(AEKeyType type, KeyVisitor visitor) {
-        if (type != AEKeyTypes.ITEMS) return false;
+        if (type != AEKeyTypes.ITEMS || isEmpty()) return false;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty() && visitor.visit(AEItemKey.of(stack), stack.getCount())) return true;
         }
@@ -137,6 +151,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public void fillSearchMap(@NotNull GTRecipeType type, @NotNull IntLongMap map) {
+        if (isEmpty()) return;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty()) type.convertKey(AEItemKey.of(stack), stack.getCount(), map);
         }

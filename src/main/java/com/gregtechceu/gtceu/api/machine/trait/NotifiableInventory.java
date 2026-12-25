@@ -201,8 +201,8 @@ public class NotifiableInventory<K extends AEKey> extends NotifiableContentHandl
 
     @Override
     public void fillSearchMap(@NotNull GTRecipeType type, @NotNull IntLongMap map) {
-        int size = storage.size();
-        for (int i = 0; i < size; i++) {
+        int high = storage.high();
+        for (int i = 0; i < high; i++) {
             long amount = storage.amountAt(i);
             if (amount > 0) type.convertKey(storage.rawKeyAt(i), amount, map);
         }
@@ -305,6 +305,7 @@ public class NotifiableInventory<K extends AEKey> extends NotifiableContentHandl
 
     private boolean voidable(K key) {
         if (storage.indexOf(key) >= 0) return true;
+        if (storage.high() < storage.size() && storage.unrestrictedEmpty(key)) return true;
         for (int i = 0, size = storage.size(); i < size; i++) {
             if (storage.amountAt(i) == 0 && storage.acceptsEmpty(i, key)) return true;
         }
