@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler.StockLimit;
+import com.gregtechceu.gtceu.api.transfer.key.KeyInventory;
 import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
@@ -87,9 +88,23 @@ public class RobotArmCover extends ConveyorCover {
 
     protected int doTransferExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
         if (KeyTransfer.storageIdentity(sourceInventory) == KeyTransfer.storageIdentity(targetInventory)) return 0;
+        long maxTotalTransferAmount = (long) maxTransferAmount + itemsTransferBuffered;
+        // 唯一可能有货的槽是首槽时，直接检查整批，省去按键汇总和遍历。
+        if (sourceInventory instanceof KeyInventory<AEItemKey> inventory && inventory.high() <= 1) {
+            if (inventory.high() == 0) return 0;
+            var key = inventory.keyAt(0);
+            int batch = getFilteredItemAmount(key);
+            if (batch <= 0 || inventory.amountAt(0) < batch) return 0;
+            if (maxTotalTransferAmount < batch) {
+                itemsTransferBuffered += maxTransferAmount;
+                return 0;
+            }
+            int moved = moveInventoryItemsExact(sourceInventory, targetInventory, key, batch);
+            if (moved > 0) itemsTransferBuffered = 0;
+            return Math.min(moved, maxTransferAmount);
+        }
         var sourceItemAmounts = countInventoryItems(sourceInventory);
         int itemsTransferred = 0;
-        long maxTotalTransferAmount = (long) maxTransferAmount + itemsTransferBuffered;
         boolean notEnoughTransferRate = false;
         for (var it = Reference2LongMaps.fastIterator(sourceItemAmounts); it.hasNext();) {
             var entry = it.next();
@@ -106,12 +121,10 @@ public class RobotArmCover extends ConveyorCover {
                 notEnoughTransferRate = true;
             }
         }
-        // if we didn't transfer anything because of too small transfer rate, buffer it
-        if (itemsTransferred == 0 && notEnoughTransferRate) {
-            itemsTransferBuffered += maxTransferAmount;
-        } else {
-            // otherwise, if transfer succeed, empty transfer buffer value
+        if (itemsTransferred > 0) {
             itemsTransferBuffered = 0;
+        } else if (notEnoughTransferRate) {
+            itemsTransferBuffered += maxTransferAmount;
         }
         return Math.min(itemsTransferred, maxTransferAmount);
     }

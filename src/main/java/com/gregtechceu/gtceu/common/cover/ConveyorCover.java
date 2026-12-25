@@ -14,7 +14,6 @@ import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyHandlerView;
 import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
-import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.data.DistributionMode;
 import com.gregtechceu.gtceu.common.cover.data.ManualIOMode;
@@ -238,12 +237,12 @@ public class ConveyorCover extends CoverBehavior implements IUICover, IControlla
         }
         var counter = countScratch;
         inventory.getAvailableStacks(counter);
-        for (var entry : counter) {
-            long amount = entry.getLongValue();
-            if (amount > 0 && entry.getKey() instanceof AEItemKey key && itemKeyFilter.matches(key)) {
-                result.put(key, Keys.add(result.getLong(key), amount));
+        var counts = result;
+        counter.fastForEach((entryKey, amount) -> {
+            if (amount > 0 && entryKey instanceof AEItemKey key && itemKeyFilter.matches(key)) {
+                counts.put(key, amount);
             }
-        }
+        });
         counter.clear();
         return result;
     }
