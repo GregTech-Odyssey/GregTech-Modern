@@ -4,6 +4,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.storage.AEKeyFilter;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.ToIntFunction;
+
 public final class KeyTransfer {
 
     private KeyTransfer() {}
@@ -66,5 +68,66 @@ public final class KeyTransfer {
         long inserted = to.insert(key, extracted, false);
         if (inserted < extracted) from.unrestricted().insert(key, extracted - inserted, false);
         return inserted;
+    }
+
+    /**
+     * Stocks {@code target} from {@code source} up to {@code maxAmount} total units so {@code target} holds at least
+     * {@code keepAmount.applyAsInt(key)} units of each matching key present in {@code source}.
+     */
+    public static <K extends AEKey> long stock(IKeyHandler<K> source, IKeyHandler<K> target, long maxAmount, ToIntFunction<K> keepAmount) {
+        if (maxAmount <= 0 || source == target) return 0;
+        long left = maxAmount;
+        if (source.enumerateByKey()) {
+            var type = source.keyType();
+            for (var stack : source.getAvailableStacks()) {
+                long amount = stack.getLongValue();
+                if (amount <= 0 || stack.getKey().getType() != type) continue;
+                @SuppressWarnings("unchecked")
+                K key = (K) stack.getKey();
+                int want = keepAmount.applyAsInt(key);
+                if (want <= 0) continue;
+                long missing = want - target.count(key);
+                if (missing <= 0) continue;
+                left -= transferKey(source, target, key, Math.min(left, Math.min(missing, amount)));
+                if (left < 1) break;
+            }
+            return maxAmount - left;
+        }
+        K lastDoneKey = null;
+        int size = source.size();
+        for (int i = 0; i < size && left > 0; i++) {
+            long stored = source.amountAt(i);
+            if (stored <= 0) continue;
+            K key = source.keyAt(i);
+            if (key == lastDoneKey) continue;
+            int want = keepAmount.applyAsInt(key);
+            if (want <= 0) {
+                lastDoneKey = key;
+                continue;
+            }
+            long missing = want - target.count(key);
+            if (missing <= 0) {
+                lastDoneKey = key;
+                continue;
+            }
+            long toMove = Math.min(left, Math.min(missing, stored));
+            long accept = target.insert(key, toMove, true);
+            if (accept <= 0) {
+                lastDoneKey = key;
+                continue;
+            }
+            long extracted = source.extract(i, key, accept, false);
+            if (extracted <= 0) continue;
+            long inserted = target.insert(key, extracted, false);
+            if (inserted < extracted) {
+                var origin = source.unrestricted();
+                long back = origin.insert(i, key, extracted - inserted, false);
+                if (back < extracted - inserted) back += origin.insert(key, extracted - inserted - back, false);
+                if (back < extracted - inserted) inserted += target.insert(key, extracted - inserted - back, false);
+            }
+            left -= inserted;
+            if (inserted >= missing || inserted < extracted || accept < toMove) lastDoneKey = key;
+        }
+        return maxAmount - left;
     }
 }

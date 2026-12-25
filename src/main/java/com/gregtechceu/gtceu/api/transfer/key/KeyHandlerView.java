@@ -10,6 +10,7 @@ import appeng.api.storage.MEStorage;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 public class KeyHandlerView<K extends AEKey> implements IKeyHandler<K> {
 
@@ -131,6 +132,24 @@ public class KeyHandlerView<K extends AEKey> implements IKeyHandler<K> {
         if (!canInsert(key)) return 0;
         long n = limitInsert(-1, key, amount);
         return n > 0 ? delegate.insert(key, n, simulate) : 0;
+    }
+
+    @Override
+    public final long insertBundle(K key, long amount, boolean simulate) {
+        if (!canInsert(key)) return 0;
+        long n = limitInsert(-1, key, amount);
+        return n >= amount && n > 0 ? delegate.insertBundle(key, amount, simulate) : 0;
+    }
+
+    @Override
+    public long stockFrom(IKeyHandler<K> source, long maxAmount, ToIntFunction<K> keepAmount) {
+        if (maxAmount <= 0 || !allowInsert) return 0;
+        return delegate.stockFrom(source, maxAmount, key -> canInsert(key) ? keepAmount.applyAsInt(key) : 0);
+    }
+
+    @Override
+    public long count(K key) {
+        return delegate.count(key);
     }
 
     @Override

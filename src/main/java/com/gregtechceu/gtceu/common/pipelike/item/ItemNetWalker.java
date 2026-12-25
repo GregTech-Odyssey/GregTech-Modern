@@ -50,6 +50,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
     private BlockPos sourcePipe;
     @Nullable
     private Direction facingToHandler;
+    private boolean isRestricted;
 
     private ItemNetWalker(ItemPipeNet world, BlockPos sourcePipe, int distance, List<ItemRoutePath> inventories,
                           ItemPipeProperties properties) {
@@ -67,6 +68,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         ItemNetWalker walker = new ItemNetWalker(pipeNet, nextPos, walkedBlocks, inventories, minProperties);
         walker.facingToHandler = facingToHandler;
         walker.sourcePipe = sourcePipe;
+        walker.isRestricted = isRestricted;
         walker.filters.addAll(filters);
         List<Predicate<ItemStack>> moreFilters = nextFilters.get(facingToNextPos);
         if (moreFilters != null && !moreFilters.isEmpty()) {
@@ -89,6 +91,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         }
         nextFilters.clear();
         ItemPipeProperties pipeProperties = pipeTile.getNodeData();
+        if (pipeTile.getPipeType().isRestrictive()) this.isRestricted = true;
         if (minProperties == null) {
             minProperties = pipeProperties;
         } else {
@@ -109,7 +112,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             if (moreFilters != null && !moreFilters.isEmpty()) {
                 filters.addAll(moreFilters);
             }
-            inventories.add(new ItemRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, filters));
+            inventories.add(new ItemRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, isRestricted, filters));
         }
     }
 

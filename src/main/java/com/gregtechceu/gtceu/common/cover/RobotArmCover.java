@@ -5,7 +5,6 @@ import com.gregtechceu.gtceu.api.cover.CoverDefinition;
 import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
-import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.UIElement;
@@ -26,6 +25,7 @@ import it.unimi.dsi.fastutil.objects.Reference2LongMaps;
 import lombok.Getter;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -53,6 +53,7 @@ public class RobotArmCover extends ConveyorCover {
     @SaveToDisk
     protected int globalTransferLimit;
     protected int itemsTransferBuffered;
+    private final ToIntFunction<AEItemKey> keepAmountProvider = this::getFilteredItemAmount;
 
     public RobotArmCover(CoverDefinition definition, ICoverable coverHolder, Direction attachedSide, int tier, int maxTransferRate) {
         super(definition, coverHolder, attachedSide, tier, maxTransferRate);
@@ -65,9 +66,6 @@ public class RobotArmCover extends ConveyorCover {
 
     @Override
     protected int doTransferItems(IKeyHandler<AEItemKey> itemHandler, IKeyHandler<AEItemKey> myItemHandler, int maxTransferAmount) {
-        if (transferMode == TransferMode.KEEP_EXACT && coverHolder.holder() instanceof ItemPipeBlockEntity) {
-            return 0;
-        }
         return switch (transferMode) {
             case TRANSFER_ANY -> moveInventoryItems(itemHandler, myItemHandler, maxTransferAmount);
             case TRANSFER_EXACT -> doTransferExact(itemHandler, myItemHandler, maxTransferAmount);
@@ -106,23 +104,16 @@ public class RobotArmCover extends ConveyorCover {
     }
 
     protected int doKeepExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
-        var sourceItemAmounts = countInventoryItems(sourceInventory);
-        for (var it = Reference2LongMaps.fastIterator(sourceItemAmounts); it.hasNext();) {
-            var entry = it.next();
-            long missing = getFilteredItemAmount(entry.getKey()) - targetInventory.count(entry.getKey());
-            if (missing > 0) {
-                entry.setValue(Math.min(missing, entry.getLongValue()));
-            } else {
-                it.remove();
-            }
-        }
-        return moveInventoryItems(sourceInventory, targetInventory, sourceItemAmounts, maxTransferAmount);
+        if (maxTransferAmount <= 0) return 0;
+        return (int) targetInventory.stockFrom(sourceInventory, maxTransferAmount, keepAmountProvider);
     }
 
-    private int getFilteredItemAmount(AEItemKey key) {
+    public int getFilteredItemAmount(AEItemKey key) {
         if (!filterHandler.isFilterPresent()) return globalTransferLimit;
         ItemFilter filter = filterHandler.getFilter();
-        return filter.supportsAmounts() ? filter.testItemCount(key.getReadOnlyStack()) : globalTransferLimit;
+        var stack = key.getReadOnlyStack();
+        if (filter.supportsAmounts()) return filter.testItemCount(stack);
+        return filter.test(stack) ? globalTransferLimit : 0;
     }
 
     public int getBuffer() {

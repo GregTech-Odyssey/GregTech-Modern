@@ -14,6 +14,7 @@ import appeng.api.storage.MEStorage;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * GT 内部 key 存储：调用方保证 amount > 0 且 key 类型等于 {@link #keyType()}；keyAt(i) 为 null 当且仅当 amountAt(i) 为 0。
@@ -78,6 +79,25 @@ public interface IKeyHandler<K extends AEKey> extends KeyTypedStorage, IKeyInven
             if (amountAt(i) > 0 && keyAt(i) == key) left -= extract(i, key, left, simulate);
         }
         return amount - left;
+    }
+
+    /**
+     * Inserts up to {@code amount} of {@code key} as an indivisible logical bundle without splitting across
+     * multiple underlying destinations. Single-inventory handlers default to {@link #insert(AEKey, long, boolean)}.
+     */
+    default long insertBundle(K key, long amount, boolean simulate) {
+        return insert(key, amount, simulate);
+    }
+
+    /**
+     * Stocks this handler (or each logical destination for virtual distribution handlers) from {@code source},
+     * transferring at most {@code maxAmount} units in total so each destination holds at least
+     * {@code keepAmount.applyAsInt(key)} units of each key.
+     *
+     * @return total units transferred
+     */
+    default long stockFrom(IKeyHandler<K> source, long maxAmount, ToIntFunction<K> keepAmount) {
+        return KeyTransfer.stock(source, this, maxAmount, keepAmount);
     }
 
     default IKeyHandler<K> unrestricted() {

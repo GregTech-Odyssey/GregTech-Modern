@@ -192,6 +192,16 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public long count(K key) {
+        long total = 0;
+        for (var h : handlers) {
+            long a = h.count(key);
+            total = total + a < 0 ? Long.MAX_VALUE : total + a;
+        }
+        return total;
+    }
+
+    @Override
     public long insertKey(AEKey what, long amount, Actionable mode) {
         return amount > 0 && what.getType() == type ? insert((K) what, amount, mode == Actionable.SIMULATE) : 0;
     }
