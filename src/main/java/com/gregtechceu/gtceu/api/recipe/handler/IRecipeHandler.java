@@ -68,8 +68,8 @@ public interface IRecipeHandler extends IFilteredHandler {
     default boolean forEachKey(AEKeyType type, KeyVisitor visitor) {
         var inv = storage(type);
         if (inv == null) return false;
-        int size = inv.size();
-        for (int i = 0; i < size; i++) {
+        int high = inv.high();
+        for (int i = 0; i < high; i++) {
             long amount = inv.amountAt(i);
             if (amount > 0 && visitor.visit(inv.rawKeyAt(i), amount)) return true;
         }

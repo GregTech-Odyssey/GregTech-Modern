@@ -19,21 +19,30 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
     }
 
     public boolean search(RecipeHandlerUnit unit, IntLongMap map, BiPredicate<RecipeHandlerUnit, GTRecipeDefinition> canHandle) {
+        if (unit != null && unit.isSearchEmpty(this, map)) return false;
+        boolean matchedAny = false;
         if (rootBranch != null) {
             var matcher = unitMatcher;
             matcher.unit = unit;
             matcher.map = map;
             matcher.canHandle = canHandle;
+            matcher.matchedAny = false;
             searchContext.reset(maxSearchDepth, rootBranch, map, unit != null ? unit.searchKeys(map) : map.toIntArray(), matcher, null);
-            if (searchContext.findAny() != null) {
-                return true;
-            }
+            boolean found = searchContext.findAny() != null;
+            matchedAny = matcher.matchedAny;
+            matcher.unit = null;
+            matcher.map = null;
+            matcher.canHandle = null;
+            if (found) return true;
         }
         if (!unindexedSerial.isEmpty()) {
             for (var recipe : unindexedSerial) {
                 if (canHandle.test(unit, recipe)) return true;
             }
+            return false;
         }
+        // 仅在无未索引配方且没有任何配方通过原料初筛时缓存空结果，避免把缺电/输出满/外部条件失败误缓存
+        if (!matchedAny && unit != null) unit.markSearchEmpty(this, map);
         return false;
     }
 
@@ -43,9 +52,10 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
             matcher.map = map;
             matcher.canHandle = canHandle;
             searchContext.reset(maxSearchDepth, rootBranch, map, map.toIntArray(), matcher, null);
-            if (searchContext.findAny() != null) {
-                return true;
-            }
+            boolean found = searchContext.findAny() != null;
+            matcher.map = null;
+            matcher.canHandle = null;
+            if (found) return true;
         }
         if (!unindexedSerial.isEmpty()) {
             for (var recipe : unindexedSerial) {
@@ -93,10 +103,13 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
         RecipeHandlerUnit unit;
         IntLongMap map;
         BiPredicate<RecipeHandlerUnit, GTRecipeDefinition> canHandle;
+        boolean matchedAny;
 
         @Override
         public boolean test(GTRecipeDefinition r) {
-            return r.container.match(map) && canHandle.test(unit, r);
+            if (!r.container.match(map)) return false;
+            matchedAny = true;
+            return canHandle.test(unit, r);
         }
     }
 

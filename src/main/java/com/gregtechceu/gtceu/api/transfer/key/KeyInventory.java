@@ -60,10 +60,10 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
     private AEKey[] locked;
     @Getter
     private Runnable onChanged = GTUtil.NOOP;
-    private boolean isEmpty;
-    private boolean emptyChanged = true;
     private int version;
     private int high;
+    // 保守记录是否存在带 NBT 标签的在槽键；仅在整仓清空（high 归零）或全量覆写时复位
+    private boolean hasTagged;
     private final AvailableStacksCache availableStacksCache;
 
     private KeyInventory(AEKeyType type, int size, long slotLimit, boolean stackLimited, boolean growable) {
@@ -188,6 +188,29 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
 
     public int version() {
         return version;
+    }
+
+    /** Returns one past the highest occupied slot index, or {@code 0} when empty. */
+    public int high() {
+        return high;
+    }
+
+    /** Returns whether {@link #indexOf(AEKey)} is backed by an O(1) unique-key index. */
+    public boolean hasIndex() {
+        return index != null;
+    }
+
+    /**
+     * Returns whether any occupied slot may hold a key with NBT tag data.
+     * When {@code false}, all occupied slots hold untagged keys.
+     */
+    public boolean hasTagged() {
+        return hasTagged;
+    }
+
+    /** Returns whether any empty slot can accept {@code key} without per-slot lock checks. */
+    public boolean unrestrictedEmpty(AEKey key) {
+        return locked == null && key.getType() == type && (filter == null || filter.matches(key));
     }
 
     @ApiStatus.Internal
@@ -436,15 +459,30 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         return filter == null || filter.matches(key);
     }
 
+    private static boolean hasTag(AEKey key) {
+        if (key instanceof AEItemKey item) return item.hasTag();
+        if (key instanceof AEFluidKey fluid) return fluid.hasTag();
+        return false;
+    }
+
     private void writeKey(int slot, AEKey key) {
+        // 先标记 hasTagged，避免残留同键复写提前返回时漏记标签状态
+        if (!hasTagged && hasTag(key)) hasTagged = true;
         var old = keys[slot];
-        if (old == key) return;
+        var idx = index;
+        if (old == key) {
+            if (idx != null) {
+                int prev = idx.put(key, slot);
+                if (prev >= 0 && prev != slot && amounts[prev] != 0) index = null;
+            }
+            return;
+        }
         keys[slot] = key;
         uids[slot] = key.getUid();
-        var idx = index;
         if (idx != null) {
             if (old != null && idx.getInt(old) == slot) idx.removeInt(old);
-            idx.put(key, slot);
+            int prev = idx.put(key, slot);
+            if (prev >= 0 && prev != slot && amounts[prev] != 0) index = null;
         }
     }
 
@@ -464,7 +502,8 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         if (uniqueKeys && (growable || keys.length >= INDEX_THRESHOLD)) {
             var idx = new AEKeyIntMap<>(keys.length);
             idx.defaultReturnValue(-1);
-            for (int i = 0; i < keys.length; i++) {
+            int h = high;
+            for (int i = 0; i < h; i++) {
                 if (amounts[i] != 0 && idx.put(keys[i], i) >= 0) {
                     // Enabling anti-clog must leave existing duplicate stacks accessible.
                     index = null;
@@ -521,6 +560,7 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         int h = high;
         while (h > 0 && a[h - 1] == 0) h--;
         high = h;
+        if (h == 0) hasTagged = false;
     }
 
     @ApiStatus.Internal
@@ -529,7 +569,6 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         changed = true;
         onChanged.run();
         availableStacksCache.markAsDirty();
-        emptyChanged = true;
     }
 
     @Override
@@ -595,25 +634,14 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
 
     @Override
     public boolean isEmpty() {
-        if (emptyChanged) {
-            emptyChanged = false;
-            isEmpty = updateEmpty();
-        }
-        return isEmpty;
-    }
-
-    private boolean updateEmpty() {
-        for (long a : amounts) {
-            if (a != 0) {
-                return false;
-            }
-        }
-        return true;
+        return high == 0;
     }
 
     public void clear() {
-        Arrays.fill(amounts, 0);
+        if (high > 0) Arrays.fill(amounts, 0, high, 0L);
         high = 0;
+        hasTagged = false;
+        if (index == null && uniqueKeys) rebuildIndex();
         markAll();
         notifyChanged();
     }
@@ -622,6 +650,7 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         if (growable && other.keys.length > keys.length) grow(other.keys.length);
         int n = Math.min(other.keys.length, keys.length);
         int h = 0;
+        hasTagged = false;
         for (int i = 0; i < n; i++) {
             if (other.amounts[i] > 0 && other.keys[i].getType() == type) {
                 writeKey(i, other.keys[i]);
@@ -642,7 +671,8 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
     @Override
     public void writeBuffer(LogicalSide side, @NotNull FriendlyByteBuf buf) {
         buf.writeVarInt(keys.length);
-        for (int i = 0; i < keys.length; i++) {
+        int h = high;
+        for (int i = 0; i < h; i++) {
             if (amounts[i] > 0) {
                 buf.writeVarInt(i + 1);
                 AEKey.writeKey(buf, keys[i]);
@@ -659,6 +689,7 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         if (growable && size > keys.length && size <= 1 << 16) grow(size);
         Arrays.fill(amounts, 0);
         high = 0;
+        hasTagged = false;
         int s;
         while ((s = buf.readVarInt()) != 0) {
             var key = AEKey.readKey(buf);
@@ -671,14 +702,14 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         version++;
         onChanged.run();
         availableStacksCache.markAsDirty();
-        emptyChanged = true;
     }
 
     @Override
     public @NotNull Object writeValue(@NotNull ValueOps ops) {
         int count = 0;
-        for (long a : amounts) {
-            if (a > 0) count++;
+        int h = high;
+        for (int i = 0; i < h; i++) {
+            if (amounts[i] > 0) count++;
         }
         if (count == 0 && uniqueKeys == defaultUniqueKeys) return ops.createNull();
         return ops.createByteArray(KeyInventoryCodec.encode(this, MAGIC | FLAG_COMPACT | (uniqueKeys ? FLAG_UNIQUE : 0), count));
@@ -688,6 +719,7 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
     public void readValue(@NotNull Object data, @NotNull ValueOps ops) {
         Arrays.fill(amounts, 0);
         high = 0;
+        hasTagged = false;
         if (ops.isByteArray(data)) {
             byte[] bytes = ops.getByteArray(data);
             int header = bytes.length >= 4 ? (bytes[0] & 0xFF) << 24 | (bytes[1] & 0xFF) << 16 | (bytes[2] & 0xFF) << 8 | bytes[3] & 0xFF : 0;
@@ -706,7 +738,6 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         markAll();
         version++;
         availableStacksCache.markAsDirty();
-        emptyChanged = true;
     }
 
     private static boolean isCompactKeyMap(@NotNull ValueOps ops, @NotNull Object data) {

@@ -69,8 +69,8 @@ public class NotifiableInfiniteSource<K extends AEKey> extends NotifiableContent
     @Override
     public long available(AEKeyType type, KeyIngredient ingredient) {
         var c = config;
-        int size = c.size();
-        for (int i = 0; i < size; i++) {
+        int high = c.high();
+        for (int i = 0; i < high; i++) {
             if (c.amountAt(i) > 0 && KeyIngredient.accepts(ingredient, c.uidAt(i), c.rawKeyAt(i))) return Long.MAX_VALUE;
         }
         return 0;
@@ -84,7 +84,8 @@ public class NotifiableInfiniteSource<K extends AEKey> extends NotifiableContent
     @Override
     public boolean forEachKey(AEKeyType type, KeyVisitor visitor) {
         if (type != config.keyType()) return false;
-        for (int i = 0; i < config.size(); i++) {
+        int high = config.high();
+        for (int i = 0; i < high; i++) {
             if (config.amountAt(i) > 0 && visitor.visit(config.rawKeyAt(i), Long.MAX_VALUE)) return true;
         }
         return false;
@@ -92,7 +93,8 @@ public class NotifiableInfiniteSource<K extends AEKey> extends NotifiableContent
 
     @Override
     public void fillSearchMap(@NotNull GTRecipeType type, @NotNull IntLongMap map) {
-        for (int i = 0; i < config.size(); i++) {
+        int high = config.high();
+        for (int i = 0; i < high; i++) {
             if (config.amountAt(i) > 0) type.convertKey(config.rawKeyAt(i), Integer.MAX_VALUE, map);
         }
     }

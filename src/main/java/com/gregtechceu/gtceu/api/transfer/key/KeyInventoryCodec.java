@@ -47,8 +47,8 @@ final class KeyInventoryCodec {
             AEKeyIntMap<AEKey> map = null;
             int tableSize = 0;
             int prev = -1;
-            int size = inv.size();
-            for (int i = 0; i < size; i++) {
+            int high = inv.high();
+            for (int i = 0; i < high; i++) {
                 long amount = inv.amountAt(i);
                 if (amount <= 0) continue;
                 var key = inv.rawKeyAt(i);

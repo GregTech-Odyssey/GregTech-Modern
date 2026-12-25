@@ -70,6 +70,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public long available(AEKeyType type, KeyIngredient ingredient) {
+        if (isEmpty()) return 0;
         long total = 0;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty() && KeyIngredient.acceptsStack(ingredient, stack)) total += stack.getCount();
@@ -79,6 +80,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public long reserveInput(PlanScratch plan, int member, AEKeyType type, int entry, KeyIngredient ingredient, long need, boolean consume) {
+        if (isEmpty()) return 0;
         long got = 0;
         for (int s = 0; s < storage.size && got < need; s++) {
             var stack = storage.stacks[s];
@@ -128,7 +130,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public boolean forEachKey(AEKeyType type, KeyVisitor visitor) {
-        if (type != AEKeyTypes.ITEMS) return false;
+        if (type != AEKeyTypes.ITEMS || isEmpty()) return false;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty() && visitor.visit(AEItemKey.of(stack), stack.getCount())) return true;
         }
@@ -137,6 +139,7 @@ public class NotifiableStackInventory extends NotifiableContentHandler implement
 
     @Override
     public void fillSearchMap(@NotNull GTRecipeType type, @NotNull IntLongMap map) {
+        if (isEmpty()) return;
         for (var stack : storage.stacks) {
             if (!stack.isEmpty()) type.convertKey(AEItemKey.of(stack), stack.getCount(), map);
         }

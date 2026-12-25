@@ -55,7 +55,9 @@ final class OverlapParallel extends OverlapBound implements KeyVisitor {
     }
 
     private void scan(KeyInventory<?> inv, long active) {
-        for (int s = 0, n = inv.size(); s < n; s++) {
+        int high = inv.high();
+        if (high == 0) return;
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a <= 0) continue;
             long mask = maskOf(inv.uidAt(s), inv.rawKeyAt(s), active);
