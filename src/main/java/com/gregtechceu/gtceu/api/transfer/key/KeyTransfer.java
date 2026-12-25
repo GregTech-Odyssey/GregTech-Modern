@@ -1,7 +1,13 @@
 package com.gregtechceu.gtceu.api.transfer.key;
 
+import com.gregtechceu.gtceu.api.transfer.forge.ForgeItemView;
+import com.gregtechceu.gtceu.api.transfer.forge.ForgeStackAdapter;
+
+import net.minecraftforge.items.wrapper.InvWrapper;
+
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.AEKeyFilter;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.ToIntFunction;
@@ -9,6 +15,65 @@ import java.util.function.ToIntFunction;
 public final class KeyTransfer {
 
     private KeyTransfer() {}
+
+    /** 不同侧面可能各有一个视图。只按底层存储身份合并，保留同一方块的独立分面库存。 */
+    public static Object storageIdentity(IKeyHandler<?> handler) {
+        while (handler instanceof KeyHandlerView<?> view) handler = view.getDelegate();
+        var raw = handler instanceof KeyHandlerList<?> ? handler : handler.unrestricted();
+        if (raw instanceof KeyHandlerList<?> list && list.handlers().length == 1) return storageIdentity(list.handlers()[0]);
+        if (raw instanceof ForgeItemView view) {
+            var items = view.getHandler();
+            if (items instanceof ForgeStackAdapter adapter) return adapter.getInventory();
+            return items.getClass() == InvWrapper.class ? ((InvWrapper) items).getInv() : items;
+        }
+        if (raw instanceof MEStorageKeyView<?> view) {
+            var storage = view.getStorage();
+            return storage instanceof IKeyHandler<?> nested ? storageIdentity(nested) : storage;
+        }
+        return raw;
+    }
+
+    // 同一机器不同面可能分别构造组合视图，只有实际落到来源成员的写入才算回流。
+    static boolean containsStorage(Object origin, Object destination) {
+        if (origin == destination) return true;
+        if (origin instanceof KeyHandlerList<?> list) {
+            for (var member : list.handlers()) {
+                if (containsStorage(storageIdentity(member), destination)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 一次管网模拟只处理一种键。按实际接收的子库存预留容量，模拟结束后释放引用。 */
+    public static final class Reservations {
+
+        private Reference2IntOpenHashMap<Object> amounts;
+        private long remaining;
+
+        public void begin(long amount) {
+            remaining = amount;
+        }
+
+        public void clear() {
+            remaining = 0;
+            if (amounts != null) amounts.clear();
+        }
+
+        public int reserved(Object storage) {
+            if (amounts == null || amounts.isEmpty()) return 0;
+            if (!(storage instanceof KeyHandlerList<?> list)) return amounts.getInt(storage);
+            int total = 0;
+            for (var member : list.handlers()) total += reserved(storageIdentity(member));
+            return total;
+        }
+
+        void reserve(Object storage, int amount) {
+            remaining -= amount;
+            if (remaining <= 0) return;
+            if (amounts == null) amounts = new Reference2IntOpenHashMap<>(4);
+            amounts.addTo(storage, amount);
+        }
+    }
 
     public static <K extends AEKey> long transfer(IKeyHandler<K> from, IKeyHandler<K> to, long maxAmount) {
         return transfer(from, to, maxAmount, null);
@@ -58,14 +123,32 @@ public final class KeyTransfer {
         return inserted;
     }
 
+    public static <K extends AEKey> long transferBundle(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount) {
+        if (amount <= 0 || from.extract(key, amount, true) != amount) return 0;
+        var origin = storageIdentity(from);
+        if (to.insertRouted(key, amount, true, true, origin, null) != amount) return 0;
+        long extracted = from.extract(key, amount, false);
+        if (extracted != amount) {
+            if (extracted > 0) from.unrestricted().insert(key, extracted, false);
+            return 0;
+        }
+        long inserted = to.insertRouted(key, amount, false, true, origin, null);
+        if (inserted < amount) from.unrestricted().insert(key, amount - inserted, false);
+        return inserted;
+    }
+
     public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount) {
+        return transferKey(from, to, key, amount, null);
+    }
+
+    public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount, @Nullable Object origin) {
         long want = from.extract(key, amount, true);
         if (want <= 0) return 0;
-        long accept = to.insert(key, want, true);
+        long accept = origin == null ? to.insert(key, want, true) : to.insertRouted(key, want, true, false, origin, null);
         if (accept <= 0) return 0;
         long extracted = from.extract(key, accept, false);
         if (extracted <= 0) return 0;
-        long inserted = to.insert(key, extracted, false);
+        long inserted = origin == null ? to.insert(key, extracted, false) : to.insertRouted(key, extracted, false, false, origin, null);
         if (inserted < extracted) from.unrestricted().insert(key, extracted - inserted, false);
         return inserted;
     }
@@ -75,7 +158,13 @@ public final class KeyTransfer {
      * {@code keepAmount.applyAsInt(key)} units of each matching key present in {@code source}.
      */
     public static <K extends AEKey> long stock(IKeyHandler<K> source, IKeyHandler<K> target, long maxAmount, ToIntFunction<K> keepAmount) {
-        if (maxAmount <= 0 || source == target) return 0;
+        return target.stockFrom(source, maxAmount, keepAmount);
+    }
+
+    static <K extends AEKey> long stock(IKeyHandler<K> source, IKeyHandler<K> target, long maxAmount, IKeyHandler.StockLimit<K> limit) {
+        if (maxAmount <= 0) return 0;
+        var sourceStorage = storageIdentity(source);
+        if (sourceStorage == storageIdentity(target)) return 0;
         long left = maxAmount;
         if (source.enumerateByKey()) {
             var type = source.keyType();
@@ -84,11 +173,9 @@ public final class KeyTransfer {
                 if (amount <= 0 || stack.getKey().getType() != type) continue;
                 @SuppressWarnings("unchecked")
                 K key = (K) stack.getKey();
-                int want = keepAmount.applyAsInt(key);
-                if (want <= 0) continue;
-                long missing = want - target.count(key);
+                long missing = limit.missing(target, key);
                 if (missing <= 0) continue;
-                left -= transferKey(source, target, key, Math.min(left, Math.min(missing, amount)));
+                left -= transferKey(source, target, key, Math.min(left, Math.min(missing, amount)), sourceStorage);
                 if (left < 1) break;
             }
             return maxAmount - left;
@@ -100,30 +187,25 @@ public final class KeyTransfer {
             if (stored <= 0) continue;
             K key = source.keyAt(i);
             if (key == lastDoneKey) continue;
-            int want = keepAmount.applyAsInt(key);
-            if (want <= 0) {
-                lastDoneKey = key;
-                continue;
-            }
-            long missing = want - target.count(key);
+            long missing = limit.missing(target, key);
             if (missing <= 0) {
                 lastDoneKey = key;
                 continue;
             }
             long toMove = Math.min(left, Math.min(missing, stored));
-            long accept = target.insert(key, toMove, true);
+            long accept = target.insertRouted(key, toMove, true, false, sourceStorage, null);
             if (accept <= 0) {
                 lastDoneKey = key;
                 continue;
             }
             long extracted = source.extract(i, key, accept, false);
             if (extracted <= 0) continue;
-            long inserted = target.insert(key, extracted, false);
+            long inserted = target.insertRouted(key, extracted, false, false, sourceStorage, null);
             if (inserted < extracted) {
                 var origin = source.unrestricted();
                 long back = origin.insert(i, key, extracted - inserted, false);
                 if (back < extracted - inserted) back += origin.insert(key, extracted - inserted - back, false);
-                if (back < extracted - inserted) inserted += target.insert(key, extracted - inserted - back, false);
+                if (back < extracted - inserted) inserted += target.insertRouted(key, extracted - inserted - back, false, false, sourceStorage, null);
             }
             left -= inserted;
             if (inserted >= missing || inserted < extracted || accept < toMove) lastDoneKey = key;

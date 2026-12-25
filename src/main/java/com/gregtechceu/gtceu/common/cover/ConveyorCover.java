@@ -215,17 +215,7 @@ public class ConveyorCover extends CoverBehavior implements IUICover, IControlla
     }
 
     protected static int moveInventoryItemsExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, AEItemKey key, long total) {
-        if (total <= 0 || sourceInventory.extract(key, total, true) != total || targetInventory.insertBundle(key, total, true) != total) {
-            return 0;
-        }
-        long extracted = sourceInventory.extract(key, total, false);
-        if (extracted != total) {
-            if (extracted > 0) sourceInventory.unrestricted().insert(key, extracted, false);
-            return 0;
-        }
-        long inserted = targetInventory.insertBundle(key, total, false);
-        if (inserted < total) sourceInventory.unrestricted().insert(key, total - inserted, false);
-        return (int) inserted;
+        return (int) KeyTransfer.transferBundle(sourceInventory, targetInventory, key, total);
     }
 
     protected int moveInventoryItems(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, Reference2LongMap<AEItemKey> itemAmounts, int maxTransferAmount) {

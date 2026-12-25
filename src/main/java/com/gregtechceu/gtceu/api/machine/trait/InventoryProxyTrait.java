@@ -20,7 +20,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.function.ToIntFunction;
 
 public class InventoryProxyTrait<K extends AEKey> extends MachineTrait implements IKeyHandler<K>, ICapabilityTrait {
 
@@ -119,15 +118,15 @@ public class InventoryProxyTrait<K extends AEKey> extends MachineTrait implement
     }
 
     @Override
-    public long insertBundle(K key, long amount, boolean simulate) {
+    public long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         var p = proxy;
-        return p != null && canCapInput() ? p.insertBundle(key, amount, simulate) : 0;
+        return p != null && canCapInput() ? p.insertRouted(key, amount, simulate, atomic, origin, reservations) : 0;
     }
 
     @Override
-    public long stockFrom(IKeyHandler<K> source, long maxAmount, ToIntFunction<K> keepAmount) {
+    public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
         var p = proxy;
-        return p != null && canCapInput() ? p.stockFrom(source, maxAmount, keepAmount) : 0;
+        return p != null && canCapInput() ? p.stockFrom(source, maxAmount, limit) : 0;
     }
 
     @Override

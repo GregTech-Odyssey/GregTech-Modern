@@ -5,6 +5,9 @@ import com.gregtechceu.gtceu.api.cover.CoverDefinition;
 import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
+import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler.StockLimit;
+import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
+import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.UIElement;
@@ -17,15 +20,16 @@ import com.gregtechceu.gtceu.uiwidgets.cover.CoverUIs;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.KeyVisitor;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import it.unimi.dsi.fastutil.objects.Reference2LongMaps;
 import lombok.Getter;
 
 import java.util.List;
-import java.util.function.ToIntFunction;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -53,7 +57,15 @@ public class RobotArmCover extends ConveyorCover {
     @SaveToDisk
     protected int globalTransferLimit;
     protected int itemsTransferBuffered;
-    private final ToIntFunction<AEItemKey> keepAmountProvider = this::getFilteredItemAmount;
+    private final StockLimit<AEItemKey> keepLimit = this::missing;
+    private Item countedItem;
+    private long countedAmount;
+    private final KeyVisitor countVariants = (key, amount) -> {
+        if (amount > 0 && key instanceof AEItemKey item && item.getItem() == countedItem) {
+            countedAmount = Keys.add(countedAmount, amount);
+        }
+        return false;
+    };
 
     public RobotArmCover(CoverDefinition definition, ICoverable coverHolder, Direction attachedSide, int tier, int maxTransferRate) {
         super(definition, coverHolder, attachedSide, tier, maxTransferRate);
@@ -74,6 +86,7 @@ public class RobotArmCover extends ConveyorCover {
     }
 
     protected int doTransferExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
+        if (KeyTransfer.storageIdentity(sourceInventory) == KeyTransfer.storageIdentity(targetInventory)) return 0;
         var sourceItemAmounts = countInventoryItems(sourceInventory);
         int itemsTransferred = 0;
         long maxTotalTransferAmount = (long) maxTransferAmount + itemsTransferBuffered;
@@ -105,7 +118,21 @@ public class RobotArmCover extends ConveyorCover {
 
     protected int doKeepExact(IKeyHandler<AEItemKey> sourceInventory, IKeyHandler<AEItemKey> targetInventory, int maxTransferAmount) {
         if (maxTransferAmount <= 0) return 0;
-        return (int) targetInventory.stockFrom(sourceInventory, maxTransferAmount, keepAmountProvider);
+        return (int) targetInventory.stockFrom(sourceInventory, maxTransferAmount, keepLimit);
+    }
+
+    public long missing(IKeyHandler<AEItemKey> target, AEItemKey key) {
+        int want = getFilteredItemAmount(key);
+        return want > 0 ? want - countStored(target, key) : 0;
+    }
+
+    public long countStored(IKeyHandler<AEItemKey> target, AEItemKey key) {
+        if (!(filterHandler.getFilter() instanceof SimpleItemFilter simple && simple.isIgnoreNbt())) return target.count(key);
+        // getAvailableStacks() 的快照可能整刻复用，连续补货必须能看到本刻刚写入的物品。
+        countedItem = key.getItem();
+        countedAmount = 0;
+        target.forEachKey(countVariants);
+        return countedAmount;
     }
 
     public int getFilteredItemAmount(AEItemKey key) {

@@ -3,11 +3,10 @@ package com.gregtechceu.gtceu.common.pipelike.item;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.ICoverable;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
-import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
-import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyInventory;
+import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.ConveyorCover;
@@ -15,25 +14,18 @@ import com.gregtechceu.gtceu.common.cover.ItemFilterCover;
 import com.gregtechceu.gtceu.common.cover.RobotArmCover;
 import com.gregtechceu.gtceu.common.cover.data.DistributionMode;
 import com.gregtechceu.gtceu.common.cover.data.FilterMode;
-import com.gregtechceu.gtceu.utils.FacingPos;
+import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 
 import net.minecraft.core.Direction;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKeySet;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
-import com.gto.fastcollection.fastutil.O2IOpenCacheHashMap;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.Iterator;
-import java.util.function.ToIntFunction;
 
 public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
 
@@ -42,11 +34,18 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     private final ItemPipeBlockEntity pipe;
     @Getter
     private final Direction facing;
-    private final O2IOpenCacheHashMap<FacingPos> simulatedTransfersGlobalRoundRobin = new O2IOpenCacheHashMap<>();
-    private int simulatedTransfers = 0;
+    private int simulatedTransfers;
+    private long simulatedIdlePeriods;
+    private KeyTransfer.Reservations simulatedInserts;
     private final KeyInventory<AEItemKey> testHandler = KeyInventory.items(1, Long.MAX_VALUE, false);
-    private ItemRoutePath[] sortRoutes = new ItemRoutePath[0];
-    private int[] sortScores = new int[0];
+    private IKeyHandler<AEItemKey> stockSource;
+    private Object transferOrigin;
+    private AEKeySet<AEItemKey> stockKeys;
+    private StockLimit<AEItemKey> stockLimit;
+    private ItemRoutePath[] sortRoutes;
+    private long[] sortScores;
+    private int[] capacities;
+    private int[] allocations;
 
     public ItemNetHandler(ItemPipeNet net, ItemPipeBlockEntity pipe, Direction facing) {
         this.net = net;
@@ -58,120 +57,124 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         this.net = net;
     }
 
-    private void copyTransferred() {
-        simulatedTransfers = pipe.getTransferredItems();
-        simulatedTransfersGlobalRoundRobin.clear();
-        simulatedTransfersGlobalRoundRobin.putAll(pipe.getTransferred());
-    }
-
     @Override
     public long insert(AEItemKey key, long amount, boolean simulate) {
-        return handleInsert(key, amount, simulate, false);
+        return handleInsert(key, amount, simulate, false, null, null);
     }
 
     @Override
-    public long insertBundle(AEItemKey key, long amount, boolean simulate) {
-        return handleInsert(key, amount, simulate, true);
+    public long insertRouted(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        return handleInsert(key, amount, simulate, atomic, null, origin);
     }
 
     @Override
-    public long stockFrom(IKeyHandler<AEItemKey> source, long maxAmount, ToIntFunction<AEItemKey> keepAmount) {
-        if (maxAmount <= 0 || (!source.enumerateByKey() && source.isEmpty()) || !pipe.isWorkingEnabled()) return 0;
+    public long stockFrom(IKeyHandler<AEItemKey> source, long maxAmount, StockLimit<AEItemKey> limit) {
+        if (maxAmount <= 0 || !pipe.isWorkingEnabled() || (!source.enumerateByKey() && source.isEmpty())) return 0;
         pipe.checkNetwork();
-        if (net == null || pipe.isInValid() || pipe.isBlocked(facing) || net.isTransferringItem()) {
-            return 0;
-        }
-        net.setTransferringItem(true);
+        if (net == null || pipe.isInValid() || (facing != null && pipe.isBlocked(facing)) || net.isTransferringItem()) return 0;
+
+        var network = net;
+        network.setTransferringItem(true);
         try {
-            CoverBehavior pipeCover = pipe.getCoverContainer().getCoverAtSide(facing);
-            CoverBehavior tileCover = getCoverOnNeighbour(facing);
-            // abort if there are two conveyors
+            var pipeCover = facing == null ? null : pipe.getCoverContainer().getCoverAtSide(facing);
+            var tileCover = getCoverOnNeighbour(facing);
             if (pipeCover instanceof ConveyorCover && tileCover instanceof ConveyorCover) return 0;
-
-            var routes = net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL);
-            if (routes.length == 0) return 0;
-            long remaining = maxAmount;
-            var level = net.getLevel();
-            for (var routePath : routes) {
-                if (remaining <= 0) break;
-                if (shouldSkipRoute(routePath)) continue;
-                long routeAllowed = checkTransferable(routePath.getProperties().getTransferRate(), remaining, false);
-                if (routeAllowed <= 0) continue;
-
-                IKeyHandler<AEItemKey> neighbourHandler = routePath.getHandler(level);
-                if (neighbourHandler == null) continue;
-
-                CoverBehavior destPipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
-                IKeyHandler<AEItemKey> coverCheck = null;
-                if (destPipeCover != null) {
-                    var wrapped = destPipeCover.getItemHandlerCap(testHandler);
-                    if (wrapped == null) continue;
-                    if (wrapped != testHandler) coverCheck = wrapped;
-                }
-                ToIntFunction<AEItemKey> routeKeep;
-                if (coverCheck == null && !routePath.hasFilters()) {
-                    routeKeep = keepAmount;
-                } else {
-                    var finalCover = coverCheck;
-                    routeKeep = key -> getRouteKeepAmount(key, finalCover, routePath, keepAmount);
-                }
-                long moved = neighbourHandler.stockFrom(source, routeAllowed, routeKeep);
-                if (moved > 0) {
-                    transfer(false, Keys.saturatedInt(moved));
-                    remaining -= moved;
-                }
+            var mode = distributionMode(pipeCover, tileCover);
+            stockSource = source;
+            transferOrigin = KeyTransfer.storageIdentity(source);
+            stockLimit = limit;
+            var pos = pipe.getPipePos();
+            long id = pipe.getPipeLongPos();
+            if (mode != DistributionMode.ROUND_ROBIN_PRIO) {
+                return stockRoutes(network.getNetData(id, pos, facing, ItemRoutePathSet.FULL), tileCover, mode, maxAmount);
             }
-            return maxAmount - remaining;
+            // 所有物品先尝试普通路线，剩下的额度才允许交给加固管道。
+            long moved = stockRoutes(network.getNetData(id, pos, facing, ItemRoutePathSet.NONRESTRICTED), tileCover, mode, maxAmount);
+            if (moved < maxAmount) {
+                moved += stockRoutes(network.getNetData(id, pos, facing, ItemRoutePathSet.RESTRICTED), tileCover, mode, maxAmount - moved);
+            }
+            return moved;
         } finally {
-            net.setTransferringItem(false);
+            stockSource = null;
+            transferOrigin = null;
+            if (stockKeys != null) stockKeys.clear();
+            stockLimit = null;
+            network.setTransferringItem(false);
         }
     }
 
-    private int getRouteKeepAmount(AEItemKey key, @Nullable IKeyHandler<AEItemKey> destPipeCoverHandler, ItemRoutePath routePath, ToIntFunction<AEItemKey> keepAmount) {
-        int want = keepAmount.applyAsInt(key);
-        if (want <= 0 || !routePath.matchesFilters(key)) return 0;
-        if (destPipeCoverHandler != null) {
-            testHandler.set(0, key, 1);
-            boolean allowed = destPipeCoverHandler.extract(0, key, 1, true) > 0;
-            testHandler.set(0, null, 0);
-            if (!allowed) return 0;
+    private long stockRoutes(ItemRoutePath[] routes, @Nullable CoverBehavior tileCover, DistributionMode mode, long amount) {
+        if (routes.length == 0) return 0;
+        long left = amount;
+        if (stockSource.enumerateByKey()) {
+            for (var entry : stockSource.getAvailableStacks()) {
+                if (entry.getLongValue() <= 0 || !(entry.getKey() instanceof AEItemKey key)) continue;
+                left -= stockKey(routes, tileCover, mode, key, left);
+                if (left == 0) break;
+            }
+        } else {
+            // stockKey 按键从所有可提取槽合计。每组只处理一次，同键跨槽不能重复触发出口整批。
+            if (stockKeys == null) stockKeys = new AEKeySet<>(4);
+            var seen = stockKeys;
+            seen.clear();
+            int size = stockSource.size();
+            for (int i = 0; i < size && left > 0; i++) {
+                if (stockSource.amountAt(i) <= 0) continue;
+                var key = stockSource.keyAt(i);
+                if (seen.add(key)) left -= stockKey(routes, tileCover, mode, key, left);
+            }
         }
-        return want;
+        return amount - left;
     }
 
-    private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic) {
+    private long stockKey(ItemRoutePath[] routes, @Nullable CoverBehavior tileCover, DistributionMode mode, AEItemKey key, long amount) {
+        if (!checkImportCover(tileCover, false, key)) return 0;
+        // 按键合并多个来源槽，用实际可提取量轮询。探测只检查目标，落到具体出口后才从来源扣料。
+        long available = stockSource.extract(key, amount, true);
+        if (available <= 0) return 0;
+        return mode == DistributionMode.INSERT_FIRST ? insertOrdered(routes, key, available, false, false) :
+                insertRoundRobin(routes, key, available, false, false);
+    }
+
+    private static DistributionMode distributionMode(@Nullable CoverBehavior pipeCover, @Nullable CoverBehavior tileCover) {
+        if (pipeCover instanceof ConveyorCover conveyor && conveyor.getIo() == IO.IN) return conveyor.getDistributionMode();
+        if (tileCover instanceof ConveyorCover conveyor && conveyor.getIo() == IO.OUT) return conveyor.getDistributionMode();
+        return DistributionMode.INSERT_FIRST;
+    }
+
+    private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable DistributionMode mode, @Nullable Object origin) {
         if (amount <= 0) return 0;
         // a paused pipe accepts nothing, no matter whether a machine or the net itself inserts
         if (!pipe.isWorkingEnabled()) return 0;
         pipe.checkNetwork();
-        if (net == null || pipe.isInValid() || pipe.isBlocked(facing) || net.isTransferringItem()) {
+        if (net == null || pipe.isInValid() || (facing != null && pipe.isBlocked(facing)) || net.isTransferringItem()) {
             return 0;
         }
-        net.setTransferringItem(true);
+        var network = net;
+        network.setTransferringItem(true);
         try {
-            if (simulate) copyTransferred();
-            else if (atomic) simulatedTransfers = pipe.getTransferredItems();
-            CoverBehavior pipeCover = pipe.getCoverContainer().getCoverAtSide(facing);
-            CoverBehavior tileCover = getCoverOnNeighbour(facing);
-            boolean pipeConveyor = pipeCover instanceof ConveyorCover;
-            boolean tileConveyor = tileCover instanceof ConveyorCover;
-            // abort if there are two conveyors
-            if (pipeConveyor && tileConveyor) return 0;
-            if (tileCover != null && !checkImportCover(tileCover, false, key)) return 0;
-            if (!pipeConveyor && !tileConveyor) return insertOrdered(net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL), key, amount, simulate, atomic);
-            ConveyorCover conveyor = (ConveyorCover) (pipeConveyor ? pipeCover : tileCover);
-            if (conveyor.getIo() == (pipeConveyor ? IO.IN : IO.OUT)) {
-                var mode = conveyor.getDistributionMode();
-                if (mode == DistributionMode.ROUND_ROBIN_GLOBAL) {
-                    return insertRoundRobin(net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL), key, amount, simulate, atomic);
-                }
-                if (mode == DistributionMode.ROUND_ROBIN_PRIO) {
-                    return insertRoundRobinNoRestrictive(key, amount, simulate, atomic);
+            transferOrigin = origin;
+            if (simulate) {
+                simulatedTransfers = pipe.getProjectedTransferredItems();
+                simulatedIdlePeriods = pipe.getProjectedIdlePeriods();
+                if (!atomic) {
+                    if (simulatedInserts == null) simulatedInserts = new KeyTransfer.Reservations();
+                    simulatedInserts.begin(amount);
                 }
             }
-            return insertOrdered(net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL), key, amount, simulate, atomic);
+            CoverBehavior pipeCover = facing == null ? null : pipe.getCoverContainer().getCoverAtSide(facing);
+            CoverBehavior tileCover = getCoverOnNeighbour(facing);
+            if (pipeCover instanceof ConveyorCover && tileCover instanceof ConveyorCover) return 0;
+            if (!checkImportCover(tileCover, false, key)) return 0;
+            if (mode == null) mode = distributionMode(pipeCover, tileCover);
+            if (mode == DistributionMode.ROUND_ROBIN_PRIO) return insertRoundRobinNoRestrictive(key, amount, simulate, atomic);
+            var routes = network.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL);
+            if (mode == DistributionMode.ROUND_ROBIN_GLOBAL) return insertRoundRobin(routes, key, amount, simulate, atomic);
+            return insertOrdered(routes, key, amount, simulate, atomic);
         } finally {
-            net.setTransferringItem(false);
+            transferOrigin = null;
+            if (simulate && simulatedInserts != null) simulatedInserts.clear();
+            network.setTransferringItem(false);
         }
     }
 
@@ -188,19 +191,16 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public long insertFirst(AEItemKey key, long amount, boolean simulate) {
-        return insertOrdered(net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL), key, amount, simulate, false);
+        return handleInsert(key, amount, simulate, false, DistributionMode.INSERT_FIRST, null);
     }
 
     public long insertRoundRobin(AEItemKey key, long amount, boolean simulate, boolean global) {
-        if (global) {
-            return insertRoundRobin(net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing, ItemRoutePathSet.FULL), key, amount, simulate, false);
-        }
-        return insertRoundRobinNoRestrictive(key, amount, simulate, false);
+        return handleInsert(key, amount, simulate, false, global ? DistributionMode.ROUND_ROBIN_GLOBAL : DistributionMode.ROUND_ROBIN_PRIO, null);
     }
 
     private long insertOrdered(ItemRoutePath[] routes, AEItemKey key, long amount, boolean simulate, boolean atomic) {
         if (routes.length == 0) return 0;
-        if (atomic) return insertOrderedAtomic(routes, null, routes.length, key, amount, simulate, false);
+        if (atomic) return insertOrderedAtomic(routes, null, key, amount, simulate);
         long left = amount;
         for (var inv : routes) {
             if (shouldSkipRoute(inv)) continue;
@@ -210,25 +210,16 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         return amount - left;
     }
 
-    private long insertOrderedAtomic(ItemRoutePath[] routes, @Nullable int[] scores, int len, AEItemKey key, long amount, boolean simulate, boolean trackFairness) {
-        for (int i = 0; i < len; i++) {
-            var inv = routes[i];
+    private long insertOrderedAtomic(ItemRoutePath[] routes, long @Nullable [] order, AEItemKey key, long amount, boolean simulate) {
+        for (int i = 0; i < routes.length; i++) {
+            var inv = routes[order == null ? i : (int) order[i]];
             if (shouldSkipRoute(inv)) continue;
-            // 探测失败会累计 simulatedTransfers，按路线回滚避免扣减后续候选路径吞吐
-            int savedSim = simulatedTransfers;
-            if (insert(inv, key, amount, true) != amount) {
-                simulatedTransfers = savedSim;
-                continue;
-            }
-            if (simulate) {
-                if (trackFairness) transferTo(inv, true, Keys.saturatedInt(amount));
-                return amount;
-            }
-            simulatedTransfers = savedSim;
-            long ins = insert(inv, key, amount, false);
-            if (trackFairness && ins > 0) {
-                if (scores != null && scores[i] > 0) decrementBy(scores[i]);
-                transferTo(inv, false, Keys.saturatedInt(ins));
+            long ins = insert(inv, key, amount, simulate, false, true);
+            if (ins <= 0) continue;
+            if (order != null && !simulate) {
+                int score = (int) (order[i] >>> 32);
+                if (score > 0) decrementBy(routes, score);
+                transferTo(inv, Keys.saturatedInt(ins));
             }
             return ins;
         }
@@ -254,7 +245,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         int len = routes.length;
         if (len == 0) return 0;
         if (atomic) {
-            if (len == 1) return insertOrderedAtomic(routes, null, 1, key, amount, simulate, false);
+            if (len == 1) return insertOrderedAtomic(routes, null, key, amount, simulate);
             return insertRoundRobinAtomic(routes, len, key, amount, simulate);
         }
         if (len == 1) return shouldSkipRoute(routes[0]) ? 0 : insert(routes[0], key, amount, simulate);
@@ -262,124 +253,110 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private long insertRoundRobinAtomic(ItemRoutePath[] routes, int len, AEItemKey key, long amount, boolean simulate) {
-        if (sortRoutes.length < len) {
+        ensureRouteCapacity(len);
+        var order = sortScores;
+        // 高 32 位为已传输量，低 32 位为原路由序号。同分时保留原路由优先级。
+        for (int i = 0; i < len; i++) order[i] = ((long) didTransferTo(routes[i]) << 32) | i;
+        Arrays.sort(order, 0, len);
+        return insertOrderedAtomic(routes, order, key, amount, simulate);
+    }
+
+    private void ensureRouteCapacity(int len) {
+        if (sortRoutes == null || sortRoutes.length < len) {
             sortRoutes = new ItemRoutePath[len];
-            sortScores = new int[len];
-        }
-        var buf = sortRoutes;
-        var scores = sortScores;
-        // 稳定插入排序按已传输总量升序排列，平票时保留原管道路由优先级顺序
-        for (int i = 0; i < len; i++) {
-            var route = routes[i];
-            int score = didTransferTo(route, simulate);
-            int j = i;
-            while (j > 0 && scores[j - 1] > score) {
-                buf[j] = buf[j - 1];
-                scores[j] = scores[j - 1];
-                j--;
-            }
-            buf[j] = route;
-            scores[j] = score;
-        }
-        try {
-            return insertOrderedAtomic(buf, scores, len, key, amount, simulate, true);
-        } finally {
-            Arrays.fill(buf, 0, len, null);
+            sortScores = new long[len];
+            capacities = new int[len];
+            allocations = new int[len];
         }
     }
 
     private long insertToHandlersEnhanced(ItemRoutePath[] array, AEItemKey key, long total, boolean simulate) {
-        var transferred = new ObjectArrayList<EnhancedRoundRobinData>(array.length);
-        var steps = new IntArrayList(array.length);
-        int min = Integer.MAX_VALUE;
-        int count = Keys.saturatedInt(total);
-        // find inventories that are not full and get the amount that was inserted in total
-        for (var inv : array) {
-            if (shouldSkipRoute(inv)) continue;
-            int ins = (int) insert(inv, key, count, true, true);
-            if (ins <= 0) continue;
-            int didTransfer = didTransferTo(inv, simulate);
-            EnhancedRoundRobinData data = new EnhancedRoundRobinData(inv, ins, didTransfer);
-            transferred.add(data);
-            min = Math.min(min, didTransfer);
-            if (!steps.contains(didTransfer)) {
-                steps.add(didTransfer);
+        ensureRouteCapacity(array.length);
+        var routes = sortRoutes;
+        var scores = sortScores;
+        var caps = capacities;
+        var amounts = allocations;
+        int n = 0;
+        try {
+            long capacity = 0;
+            int max = 0;
+            int min = Integer.MAX_VALUE;
+            int count = Keys.saturatedInt(total);
+            for (var inv : array) {
+                if (shouldSkipRoute(inv)) continue;
+                int ins = (int) insert(inv, key, count, true, true);
+                if (ins <= 0) continue;
+                int score = didTransferTo(inv);
+                routes[n] = inv;
+                caps[n] = ins;
+                scores[n++] = score;
+                min = Math.min(min, score);
+                max = Math.max(max, score);
+                capacity += ins;
             }
-        }
-        if (transferred.isEmpty() || steps.isEmpty()) return 0;
-        if (!simulate && min > 0 && min < Integer.MAX_VALUE) {
-            decrementBy(min);
-        }
-        if (transferred.size() == 1) {
-            var only = transferred.getFirst();
-            int ins = (int) insert(only.routePath, key, Math.min(count, only.maxInsertable), simulate);
-            if (ins > 0) transferTo(only.routePath, simulate, ins);
-            return ins;
-        }
-        transferred.sort(Comparator.comparingInt(data -> data.transferred));
-        steps.sort(Integer::compare);
-        if (transferred.getFirst().transferred != steps.getInt(0)) {
-            return 0;
-        }
-        int amount = count;
-        int c = amount / transferred.size();
-        int m = amount % transferred.size();
-        var transferredCopy = new ObjectArrayList<>(transferred);
-        int nextStep = steps.removeInt(0);
-        // equally distribute items over all inventories
-        // it takes into account how much was inserted in total
-        // f.e. if inv1 has 2 inserted and inv2 has 6 inserted, it will first try to insert 4 into inv1 so that both
-        // have 6 and then it will distribute the rest equally
-        outer:
-        while (amount > 0 && !transferredCopy.isEmpty()) {
-            Iterator<EnhancedRoundRobinData> iterator = transferredCopy.listIterator(0);
-            while (iterator.hasNext()) {
-                EnhancedRoundRobinData data = iterator.next();
-                if (nextStep >= 0 && data.transferred >= nextStep) break;
-                int toInsert;
-                if (nextStep <= 0) {
-                    if (amount <= m) {
-                        // break outer;
-                        toInsert = 1;
-                    } else {
-                        toInsert = Math.min(c, amount);
+            if (n == 0) return 0;
+            if (!simulate && min > 0) decrementBy(array, min);
+            if (n == 1) {
+                int ins = (int) insert(routes[0], key, caps[0], simulate);
+                if (!simulate && ins > 0) transferTo(routes[0], ins);
+                return ins;
+            }
+            // 找到容量限制下能共同达到的最高累计传输量，再按路由顺序分配余数。
+            long low = min;
+            long high = (long) max + count;
+            if (capacity > count) {
+                while (low < high) {
+                    long mid = (low + high + 1) >>> 1;
+                    long needed = 0;
+                    for (int i = 0; i < n; i++) {
+                        if (mid > scores[i]) needed += Math.min(mid - scores[i], caps[i]);
+                        if (needed > count) break;
                     }
-                } else {
-                    toInsert = Math.min(amount, nextStep - data.transferred);
-                }
-                if (data.toTransfer + toInsert >= data.maxInsertable) {
-                    data.toTransfer = data.maxInsertable;
-                    iterator.remove();
-                } else {
-                    data.toTransfer += toInsert;
-                }
-                data.transferred += toInsert;
-                if ((amount -= toInsert) == 0) {
-                    break outer;
+                    if (needed <= count) low = mid;
+                    else high = mid - 1;
                 }
             }
-            for (EnhancedRoundRobinData data : transferredCopy) {
-                if (data.transferred < nextStep) continue outer;
+            int remaining = count;
+            for (int i = 0; i < n; i++) {
+                amounts[i] = capacity <= count ? caps[i] : Math.clamp(low - scores[i], 0, caps[i]);
+                remaining -= amounts[i];
             }
-            if (steps.isEmpty()) {
-                if (nextStep >= 0) {
-                    c = amount / transferredCopy.size();
-                    m = amount % transferredCopy.size();
-                    nextStep = -1;
+            for (int i = 0; remaining > 0 && i < n; i++) {
+                if (amounts[i] < caps[i] && scores[i] + amounts[i] == low) {
+                    amounts[i]++;
+                    remaining--;
                 }
-            } else {
-                nextStep = steps.removeInt(0);
             }
+            int inserted = 0;
+            for (int i = 0; i < n; i++) {
+                if (amounts[i] <= 0) continue;
+                int ins = (int) insert(routes[i], key, amounts[i], simulate);
+                amounts[i] = ins;
+                inserted += ins;
+                if (!simulate && ins > 0) transferTo(routes[i], ins);
+            }
+            // 共享限速或整批要求可能使某一路送不满。余量先交给同组仍能接收的路线。
+            int left = (int) Math.min(count, capacity) - inserted;
+            if (left == 0) return inserted;
+            // 均分后不够一批的出口会拒收。按本次实收后的累计量重排，否则总是第一个出口拿到整批。
+            int pending = 0;
+            for (int i = 0; i < n; i++) {
+                if (amounts[i] < caps[i]) scores[pending++] = ((scores[i] + amounts[i]) << 32) | i;
+            }
+            Arrays.sort(scores, 0, pending);
+            for (int j = 0; left > 0 && j < pending; j++) {
+                int i = (int) scores[j];
+                int extra = Math.min(left, caps[i] - amounts[i]);
+                int ins = (int) insert(routes[i], key, extra, simulate);
+                if (ins <= 0) continue;
+                if (!simulate) transferTo(routes[i], ins);
+                inserted += ins;
+                left -= ins;
+            }
+            return inserted;
+        } finally {
+            Arrays.fill(routes, 0, n, null);
         }
-        long inserted = 0;
-        // finally actually insert the item
-        for (EnhancedRoundRobinData data : transferred) {
-            if (data.toTransfer <= 0) continue;
-            int ins = (int) insert(data.routePath, key, data.toTransfer, simulate);
-            inserted += ins;
-            if (ins > 0) transferTo(data.routePath, simulate, ins);
-        }
-        return inserted;
     }
 
     public long insert(ItemRoutePath handler, AEItemKey key, long amount, boolean simulate) {
@@ -387,106 +364,112 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public long insert(ItemRoutePath routePath, AEItemKey key, long amount, boolean simulate, boolean ignoreLimit) {
+        return insert(routePath, key, amount, simulate, ignoreLimit, false);
+    }
+
+    private long insert(ItemRoutePath routePath, AEItemKey key, long amount, boolean simulate, boolean ignoreLimit, boolean atomic) {
         if (amount <= 0) return 0;
-        long allowed = ignoreLimit ? amount : checkTransferable(routePath.getProperties().getTransferRate(), amount, simulate);
-        if (allowed == 0 || !routePath.matchesFilters(key)) {
-            return 0;
-        }
+        int maxPerPeriod = ignoreLimit ? 0 : (int) (routePath.getProperties().getTransferRate() * 64 + 0.5);
+        int remaining = ignoreLimit ? 0 : maxPerPeriod - (simulate ? simulatedTransfers : pipe.getTransferredItems());
+        if ((!ignoreLimit && remaining <= 0) || !routePath.matchesFilters(key)) return 0;
         CoverBehavior pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
-        CoverBehavior tileCover = getCoverOnNeighbour(routePath.getTargetFacing());
+        var arm = getOutputArm(routePath, pipeCover);
+        // 仅整批可借用完整空闲周期。先保留覆盖板、补货缺口与容量限制，再按最终批量检查额度。
+        boolean exact = atomic || (arm != null && arm.getTransferMode() == TransferMode.TRANSFER_EXACT);
+        long allowed = ignoreLimit || exact ? amount : Math.min(amount, remaining);
         if (pipeCover != null) {
             testHandler.set(0, key, amount);
-            var itemHandler = pipeCover.getItemHandlerCap(testHandler);
-            if (itemHandler == null || (itemHandler != testHandler && (allowed = itemHandler.extract(0, key, allowed, true)) <= 0)) {
+            try {
+                var itemHandler = pipeCover.getItemHandlerCap(testHandler);
+                if (itemHandler == null || (itemHandler != testHandler && (allowed = itemHandler.extract(0, key, allowed, true)) <= 0)) return 0;
+            } finally {
                 testHandler.set(0, null, 0);
-                return 0;
             }
-            testHandler.set(0, null, 0);
         }
         IKeyHandler<AEItemKey> neighbourHandler = routePath.getHandler(net.getLevel());
         if (neighbourHandler == null) return 0;
-        if (pipeCover instanceof RobotArmCover robotArm && robotArm.getIo() == IO.OUT) {
-            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, ignoreLimit);
+        if (stockLimit != null) {
+            if (KeyTransfer.storageIdentity(neighbourHandler) == transferOrigin) return 0;
+            allowed = Math.min(allowed, stockLimit.missing(neighbourHandler, key));
+            if (allowed <= 0) return 0;
         }
-        if (tileCover instanceof RobotArmCover robotArm && robotArm.getIo() == IO.IN) {
-            return insertOverRobotArm(neighbourHandler, robotArm, key, amount, simulate, allowed, ignoreLimit);
-        }
-        return insert(neighbourHandler, key, amount, simulate, allowed, ignoreLimit);
+        return arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic) :
+                insertOverRobotArm(neighbourHandler, arm, key, amount, simulate, allowed, maxPerPeriod, atomic);
     }
 
-    private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
-        long ins = handler.insert(key, Math.min(allowed, amount), simulate);
-        if (!ignoreLimit) transfer(simulate, Keys.saturatedInt(ins));
+    @Nullable
+    private static RobotArmCover getOutputArm(ItemRoutePath route, @Nullable CoverBehavior pipeCover) {
+        if (pipeCover instanceof RobotArmCover arm && arm.getIo() == IO.OUT) return arm;
+        var tileCover = getCoverOnNeighbour(route.getTargetPipe(), route.getTargetFacing());
+        return tileCover instanceof RobotArmCover arm && arm.getIo() == IO.IN ? arm : null;
+    }
+
+    private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic) {
+        if (atomic) {
+            if (allowed < amount || amount > Integer.MAX_VALUE) return 0;
+            if (maxPerPeriod > 0 && !(simulate ? ItemPipeBlockEntity.hasExactQuota(simulatedTransfers, simulatedIdlePeriods, maxPerPeriod, (int) amount) :
+                    pipe.canTransferExact(maxPerPeriod, (int) amount)))
+                return 0;
+        }
+        long n = Math.min(allowed, amount);
+        long ins;
+        if (!simulate && stockSource != null) {
+            ins = atomic ? KeyTransfer.transferBundle(stockSource, handler, key, n) : KeyTransfer.transferKey(stockSource, handler, key, n, transferOrigin);
+        } else if (atomic || transferOrigin != null || (simulate && maxPerPeriod > 0)) {
+            // 轮询探测只查容量，实际模拟分配才在各子仓预留。出口机械臂也可能把普通分配转换成整批。
+            ins = handler.insertRouted(key, n, simulate, atomic, transferOrigin, simulate && maxPerPeriod > 0 ? simulatedInserts : null);
+        } else {
+            ins = handler.insert(key, n, simulate);
+        }
+        if (ins > 0 && maxPerPeriod > 0) {
+            int moved = (int) ins;
+            if (simulate) {
+                simulatedTransfers = atomic ? ItemPipeBlockEntity.settleExactTransferred(simulatedTransfers, moved, maxPerPeriod) : simulatedTransfers + moved;
+                simulatedIdlePeriods = 0;
+            } else if (atomic) {
+                pipe.addTransferredItemsExact(moved, maxPerPeriod);
+            } else {
+                pipe.addTransferredItems(moved);
+            }
+        }
         return ins;
     }
 
     @Nullable
     public CoverBehavior getCoverOnNeighbour(Direction handlerFacing) {
-        ICoverable coverable = GTCapabilityHelper.getCoverable(pipe.getNeighborBlockEntity(handlerFacing), handlerFacing.getOpposite());
+        return handlerFacing == null ? null : getCoverOnNeighbour(pipe, handlerFacing);
+    }
+
+    @Nullable
+    private static CoverBehavior getCoverOnNeighbour(ItemPipeBlockEntity target, Direction handlerFacing) {
+        ICoverable coverable = GTCapabilityHelper.getCoverable(target.getNeighborBlockEntity(handlerFacing), handlerFacing.getOpposite());
         if (coverable == null) return null;
         return coverable.getCoverAtSide(handlerFacing.getOpposite());
     }
 
     public long insertOverRobotArm(IKeyHandler<AEItemKey> handler, RobotArmCover arm, AEItemKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
-        int rate = arm.getFilterHandler().getFilter().testItemCount(Keys.displayStack(key));
-        long count;
+        return insertOverRobotArm(handler, arm, key, amount, simulate, allowed, ignoreLimit ? 0 : Keys.saturatedInt(allowed), false);
+    }
+
+    private long insertOverRobotArm(IKeyHandler<AEItemKey> handler, RobotArmCover arm, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic) {
         switch (arm.getTransferMode()) {
             case TRANSFER_ANY:
-                return insert(handler, key, amount, simulate, allowed, ignoreLimit);
+                return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic);
             case KEEP_EXACT:
-                if (arm.getFilterHandler().getFilter().supportsAmounts()) {
-                    count = rate - countStack(handler, key, arm);
-                } else {
-                    count = rate;
-                }
-                if (count <= 0) return 0;
-                count = Math.min(allowed, Math.min(amount, count));
-                return insert(handler, key, amount, simulate, count, ignoreLimit);
+                long missing = arm.missing(handler, key);
+                if (simulate && maxPerPeriod > 0 && simulatedInserts != null) missing -= simulatedInserts.reserved(KeyTransfer.storageIdentity(handler));
+                if (missing <= 0) return 0;
+                return insert(handler, key, amount, simulate, Math.min(allowed, missing), maxPerPeriod, atomic);
             case TRANSFER_EXACT:
-                long max = allowed + arm.getBuffer();
-                count = Math.min(max, Math.min(rate, amount));
-                if (count < rate) {
-                    arm.buffer(Keys.saturatedInt(allowed));
-                    return 0;
-                } else {
-                    arm.clearBuffer();
-                }
-                if (insert(handler, key, amount, true, count, ignoreLimit) != count) {
-                    return 0;
-                }
-                return insert(handler, key, amount, simulate, count, ignoreLimit);
+                int rate = arm.getFilteredItemAmount(key);
+                if (rate <= 0 || amount < rate || allowed < rate || (atomic && rate != amount)) return 0;
+                return insert(handler, key, rate, simulate, allowed, maxPerPeriod, true);
         }
         return 0;
     }
 
     public static long countStack(IKeyHandler<AEItemKey> handler, AEItemKey key, RobotArmCover arm) {
-        if (arm == null) return 0;
-        long count = 0;
-        ItemFilter filter = arm.getFilterHandler().getFilter();
-        boolean ignoreNBT = filter instanceof SimpleItemFilter simple && simple.isIgnoreNbt();
-        int size = handler.size();
-        for (int i = 0; i < size; i++) {
-            long stored = handler.amountAt(i);
-            if (stored <= 0) continue;
-            AEItemKey slot = handler.keyAt(i);
-            if (ignoreNBT && slot.getItem() != key.getItem()) continue;
-            else if (slot != key) continue;
-            if (filter.test(Keys.displayStack(slot))) {
-                count += stored;
-            }
-        }
-        return count;
-    }
-
-    private int checkTransferable(float rate, long amount, boolean simulate) {
-        int max = (int) ((rate * 64) + 0.5);
-        if (simulate) return (int) Math.max(0, Math.min(max - simulatedTransfers, amount));
-        else return (int) Math.max(0, Math.min(max - pipe.getTransferredItems(), amount));
-    }
-
-    private void transfer(boolean simulate, int amount) {
-        if (simulate) simulatedTransfers += amount;
-        else pipe.addTransferredItems(amount);
+        return arm == null ? 0 : arm.countStored(handler, key);
     }
 
     @Override
@@ -564,42 +547,22 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         return true;
     }
 
-    private void transferTo(ItemRoutePath handler, boolean simulate, int amount) {
-        if (simulate) {
-            simulatedTransfersGlobalRoundRobin.addTo(handler.toFacingPos(), amount);
-        } else {
-            pipe.getTransferred().addTo(handler.toFacingPos(), amount);
-        }
+    private void transferTo(ItemRoutePath handler, int amount) {
+        pipe.getTransferred().addTo(handler.toFacingPos(), amount);
     }
 
-    private int didTransferTo(ItemRoutePath handler, boolean simulate) {
-        if (simulate) {
-            return simulatedTransfersGlobalRoundRobin.getOrDefault(handler.toFacingPos(), 0);
-        } else {
-            return pipe.getTransferred().getOrDefault(handler.toFacingPos(), 0);
-        }
+    private int didTransferTo(ItemRoutePath handler) {
+        return pipe.getTransferred().getOrDefault(handler.toFacingPos(), 0);
     }
 
-    private void decrementBy(int amount) {
-        for (ObjectIterator<Object2IntMap.Entry<FacingPos>> it = pipe.getTransferred().object2IntEntrySet().fastIterator(); it.hasNext();) {
-            var entry = it.next();
-            int next = entry.getIntValue() - amount;
-            if (next <= 0) it.remove();
-            else entry.setValue(next);
-        }
-    }
-
-    private static class EnhancedRoundRobinData {
-
-        private final ItemRoutePath routePath;
-        private final int maxInsertable;
-        private int transferred;
-        private int toTransfer = 0;
-
-        private EnhancedRoundRobinData(ItemRoutePath routePath, int maxInsertable, int transferred) {
-            this.maxInsertable = maxInsertable;
-            this.transferred = transferred;
-            this.routePath = routePath;
+    // 仅归一化当前轮询组，不能清除另一组的历史，否则溢出流量会反复选中同一出口。
+    private void decrementBy(ItemRoutePath[] routes, int amount) {
+        var counts = pipe.getTransferred();
+        for (var route : routes) {
+            var pos = route.toFacingPos();
+            int current = counts.getInt(pos);
+            if (current > amount) counts.put(pos, current - amount);
+            else if (current > 0) counts.removeInt(pos);
         }
     }
 }

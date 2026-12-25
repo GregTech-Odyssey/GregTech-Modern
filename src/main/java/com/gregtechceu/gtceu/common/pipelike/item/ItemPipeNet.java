@@ -20,7 +20,7 @@ import java.util.Comparator;
 public final class ItemPipeNet extends PipeNet<ItemPipeProperties> {
 
     private static final ItemRoutePath[] EMPTY_ROUTES = new ItemRoutePath[0];
-    private static final RouteSet EMPTY_ROUTE_SET = new RouteSet(LoopIterator.empty(), EMPTY_ROUTES, EMPTY_ROUTES);
+    private static final RouteSet EMPTY_ROUTE_SET = new RouteSet(new LoopIterator<>(EMPTY_ROUTES), EMPTY_ROUTES, EMPTY_ROUTES);
 
     // 按 (pipePos, entrySide) 缓存完整/非受限/受限三组路线，所有网络拓扑或邻居变更时整体清空
     private final Long2ObjectOpenHashMap<RouteSet[]> netData = new Long2ObjectOpenHashMap<>();
