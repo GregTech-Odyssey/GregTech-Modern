@@ -5,13 +5,6 @@ import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.machine.storage.CreativeChestMachine;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumChestMachine;
-import com.gregtechceu.gtceu.core.mixins.GuiGraphicsAccessor;
-import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
-import com.gregtechceu.gtceu.utils.FormattingUtil;
-
-import com.lowdragmc.lowdraglib.client.utils.RenderUtils;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
-import com.lowdragmc.lowdraglib.gui.texture.TransformTexture;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -27,9 +20,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import org.joml.Quaternionf;
 
 import static com.gregtechceu.gtceu.utils.GTMatrixUtils.*;
@@ -92,8 +83,17 @@ public class QuantumChestRenderer extends StorageMachineRenderer {
                     upwardFacingAngle(upwardFacing) + (upwardFacing.getAxis() == Direction.Axis.X ? Mth.PI : 0),
                     frontFacing.getStepX(), frontFacing.getStepY(), frontFacing.getStepZ());
             poseStack.translate(-.5, -.5, -.5);
-            renderChest(poseStack, buffer, frontFacing, machine.getStored(), machine.getStoredAmount(),
-                    tick, machine.getLockedItem(), machine instanceof CreativeChestMachine, machine.isVoiding());
+            var stored = machine.getStored();
+            var locked = machine.getLockedItem();
+            boolean creative = machine instanceof CreativeChestMachine;
+            // Subclasses such as wooden drawers position their contents on an opaque front.
+            if (getClass() == QuantumChestRenderer.class && distantItem(blockEntity) &&
+                    renderFlatItem(poseStack, buffer, stored.isEmpty() ? locked : stored, frontFacing, .5f, .5f, .5f, .6f)) {
+                renderStorageOverlay(poseStack, buffer, frontFacing, storageLabel(machine.getStoredAmount(), false,
+                        stored.isEmpty(), creative), creative, !locked.isEmpty(), machine.isVoiding());
+            } else {
+                renderChest(poseStack, buffer, frontFacing, stored, machine.getStoredAmount(), tick, locked, creative, machine.isVoiding());
+            }
             poseStack.popPose();
         }
         super.render(blockEntity, partialTicks, poseStack, buffer, combinedLight, combinedOverlay);
@@ -123,45 +123,8 @@ public class QuantumChestRenderer extends StorageMachineRenderer {
             poseStack.popPose();
         }
 
-        poseStack.pushPose();
-        RenderSystem.disableDepthTest();
-        poseStack.translate(frontFacing.getStepX() * -1 / 16f, frontFacing.getStepY() * -1 / 16f,
-                frontFacing.getStepZ() * -1 / 16f);
-        RenderUtils.moveToFace(poseStack, 0, 0, 0, frontFacing);
-        if (frontFacing.getAxis() == Direction.Axis.Y) {
-            RenderUtils.rotateToFace(poseStack, frontFacing,
-                    frontFacing == Direction.UP ? Direction.SOUTH : Direction.NORTH);
-        } else {
-            RenderUtils.rotateToFace(poseStack, frontFacing, null);
-        }
-        // Keep the overlay just in front of the recessed glass when testing its depth.
-        poseStack.translate(0, 0, 1f / 1024);
-        poseStack.scale(1f / 64, 1f / 64, 0);
-        poseStack.translate(-32, -32, 0);
-
-        var graphics = GuiGraphicsAccessor.create(Minecraft.getInstance(), poseStack,
-                MultiBufferSource.immediate(Tesselator.getInstance().getBuilder()));
-        if (!itemStack.isEmpty()) {
-            TransformTexture text;
-            if (isCreative) {
-                text = new TextTexture("∞").setDropShadow(false).scale(3.0f);
-            } else {
-                var amount = stored.isEmpty() ? "*" : FormattingUtil.formatNumberReadable(storedAmount, false);
-                text = new TextTexture(amount).setDropShadow(false);
-            }
-            text.draw(graphics, 0, 0, 0, 24, 64, 28);
-        }
-        if (!locked.isEmpty() || isVoiding) {
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            if (!locked.isEmpty()) WidgetIcons.ACCESS_PRIVATE.draw(graphics, 0, 0, 40, 40, 16, 16);
-            if (isVoiding) WidgetIcons.VOID_OVERFLOW.draw(graphics, 0, 0, 40, 24, 16, 16);
-            RenderSystem.disableBlend();
-        }
-        RenderSystem.enableDepthTest();
-        poseStack.popPose();
+        renderStorageOverlay(poseStack, buffer, frontFacing, itemStack.isEmpty() ? null :
+                storageLabel(storedAmount, false, stored.isEmpty(), isCreative), isCreative, !locked.isEmpty(), isVoiding);
     }
 
     @OnlyIn(Dist.CLIENT)

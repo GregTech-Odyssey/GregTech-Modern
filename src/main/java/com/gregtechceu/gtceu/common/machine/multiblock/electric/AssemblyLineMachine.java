@@ -4,8 +4,8 @@ import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IAssemblyLine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.ParamKey;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PortKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructurePortKey;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.content.ContentList;
@@ -31,9 +31,9 @@ import java.util.*;
 
 public class AssemblyLineMachine extends WorkableElectricMultiblockMachine implements IAssemblyLine {
 
-    public static final PortKey SECTION_IN = PortKey.IN;
-    public static final PortKey SECTION_OUT = PortKey.OUT;
-    public static final ParamKey SECTIONS = ParamKey.of("gtceu.multiblock.assembly_line.sections", "gtceu.multiblock.assembly_line.sections.desc");
+    public static final StructurePortKey SECTION_IN = StructurePortKey.IN;
+    public static final StructurePortKey SECTION_OUT = StructurePortKey.OUT;
+    public static final StructureParameterKey SECTIONS = StructureParameterKey.of("gtceu.multiblock.assembly_line.sections", "gtceu.multiblock.assembly_line.sections.desc");
 
     private List<KeyInventory<AEItemKey>> itemStackTransfers = new ArrayList<>();
     private List<KeyInventory<AEFluidKey>> fluidStackTransfers = new ArrayList<>();

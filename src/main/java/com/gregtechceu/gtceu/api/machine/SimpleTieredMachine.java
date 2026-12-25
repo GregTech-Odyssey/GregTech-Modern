@@ -56,7 +56,7 @@ import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.gto.datasynclib.datastream.DataComponentMap;
 import com.mojang.blaze3d.MethodsReturnNonnullByDefault;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import it.unimi.dsi.fastutil.ints.Int2IntFunction;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceLinkedOpenHashMap;
@@ -153,7 +153,7 @@ public class SimpleTieredMachine extends WorkableTieredMachine implements IAutoO
         super.onLoad();
         if (!isRemote()) {
             if (getLevel() instanceof ServerLevel serverLevel) {
-                Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+                SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
             }
             updateBatterySubscription();
             exportItemSubs = exportItems.addChangedListener(this::updateAutoOutputSubscription);

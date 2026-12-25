@@ -191,7 +191,7 @@ public final class ControlPanel {
 
     public UIElement addSlot(Widget slot, Component label, @Nullable Supplier<Component> detail, Component... tooltips) {
         var text = UIElement.column(0).layout(l -> l.flex(1).gapAll(1)).addChild(Form.fieldLabel(label, tooltips));
-        if (detail != null) text.addChild(TextLine.of(LayoutStyle.AUTO, detail).bindClientColor(UITheme::textSecondary));
+        if (detail != null) text.addChild(TextLine.of(LayoutStyle.AUTO, detail).plain().bindClientColor(UITheme::textSecondary));
         return add(UIElement.centeredRow(SLOT_ROW_HEIGHT).addChildren(text, slot));
     }
 

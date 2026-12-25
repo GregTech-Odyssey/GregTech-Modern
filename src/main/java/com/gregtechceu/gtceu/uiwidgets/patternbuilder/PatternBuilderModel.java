@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.patternbuilder;
 
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 
 import com.lowdragmc.lowdraglib.utils.BlockInfo;
@@ -371,7 +371,7 @@ public final class PatternBuilderModel {
     final List<ModelAssembly.ExtraMinimum> extraMinimums;
     final List<ModelAssembly.Padding> paddings;
     final Map<GroupKey, Group> groupOf;
-    final Reference2ObjectOpenHashMap<TraceabilityPredicate, Item> fixedOf;
+    final Reference2ObjectOpenHashMap<StructureCellPredicate, Item> fixedOf;
     final Reference2ObjectOpenHashMap<Item, Fixed> fixedByItem;
     private final Function<ItemStack, Stock> stock;
     private final IntFunction<Component> sectionTitles;
@@ -380,7 +380,7 @@ public final class PatternBuilderModel {
     @Nullable
     private List<Input> inputs;
     @Nullable
-    private final List<TraceabilityPredicate> origin;
+    private final List<StructureCellPredicate> origin;
 
     private PatternBuilderModel(Builder builder, Function<ItemStack, Stock> stock) {
         this.stock = stock;
@@ -559,7 +559,7 @@ public final class PatternBuilderModel {
         reallocate();
     }
 
-    public boolean restore(List<TraceabilityPredicate> cells, IntComparator order, int[] sections, Item[] items) {
+    public boolean restore(List<StructureCellPredicate> cells, IntComparator order, int[] sections, Item[] items) {
         if (items.length != cells.size() || sections.length != cells.size()) return false;
         var tallies = new Reference2ObjectOpenHashMap<Group, Reference2IntOpenHashMap<Item>>();
         var lastFill = new Reference2IntOpenHashMap<Group>();
@@ -646,25 +646,25 @@ public final class PatternBuilderModel {
     }
 
     @Nullable
-    public List<TraceabilityPredicate> origin() {
+    public List<StructureCellPredicate> origin() {
         return origin;
     }
 
-    public Item[] assign(List<TraceabilityPredicate> cells, IntComparator order, @Nullable int[] layers, @Nullable int[] sections) {
+    public Item[] assign(List<StructureCellPredicate> cells, IntComparator order, @Nullable int[] layers, @Nullable int[] sections) {
         return ModelPlacement.assign(this, cells, order, layers, sections);
     }
 
     public void sort(Sort sort) {
-        var order = sort == Sort.NONE ? null : StockOrder.of(sort, stock);
+        var order = StockOrder.of(sort, stock);
         for (var group : groups) {
             group.sortedFills.clear();
             group.sortedFills.addAll(group.fills);
-            if (order != null) group.sortedFills.sort(order);
+            group.sortedFills.sort(order);
         }
         for (var role : roles) {
             role.candidates.clear();
             role.candidates.addAll(role.original);
-            if (order != null) role.candidates.sort(Comparator.comparing(candidate -> candidate.stack, order));
+            role.candidates.sort(Comparator.comparing(candidate -> candidate.stack, order));
             role.index();
         }
     }
@@ -673,7 +673,7 @@ public final class PatternBuilderModel {
 
         final ItemStack controller;
         final Reference2ObjectLinkedOpenHashMap<Item, Fixed> fixed = new Reference2ObjectLinkedOpenHashMap<>();
-        final Reference2ObjectOpenHashMap<TraceabilityPredicate, Item> fixedOf = new Reference2ObjectOpenHashMap<>();
+        final Reference2ObjectOpenHashMap<StructureCellPredicate, Item> fixedOf = new Reference2ObjectOpenHashMap<>();
         final LinkedHashMap<GroupKey, Group> groups = new LinkedHashMap<>();
         IntFunction<Component> sectionTitles = section -> Component.empty();
         final Map<Object, RoleDraft> roles = new LinkedHashMap<>();
@@ -682,7 +682,7 @@ public final class PatternBuilderModel {
         final List<Preplaced> preplaced = new ArrayList<>();
         private final RoleNames names = new RoleNames();
         @Nullable
-        List<TraceabilityPredicate> origin;
+        List<StructureCellPredicate> origin;
 
         private Builder(ItemStack controller) {
             this.controller = controller;
@@ -693,12 +693,12 @@ public final class PatternBuilderModel {
             return this;
         }
 
-        public Builder origin(List<TraceabilityPredicate> predicates) {
+        public Builder origin(List<StructureCellPredicate> predicates) {
             this.origin = List.copyOf(predicates);
             return this;
         }
 
-        public Builder preplace(TraceabilityPredicate predicate, Item item) {
+        public Builder preplace(StructureCellPredicate predicate, Item item) {
             preplaced.add(new Preplaced(predicate, item));
             return this;
         }
@@ -711,7 +711,7 @@ public final class PatternBuilderModel {
             return count;
         }
 
-        public Builder addCell(@Nullable BlockInfo shown, @Nullable TraceabilityPredicate predicate) {
+        public Builder addCell(@Nullable BlockInfo shown, @Nullable StructureCellPredicate predicate) {
             return addCell(shown, predicate, -1);
         }
 
@@ -720,11 +720,11 @@ public final class PatternBuilderModel {
             return this;
         }
 
-        public Builder addCell(@Nullable BlockInfo shown, @Nullable TraceabilityPredicate predicate, int layer) {
+        public Builder addCell(@Nullable BlockInfo shown, @Nullable StructureCellPredicate predicate, int layer) {
             return addCell(shown, predicate, layer, 0);
         }
 
-        public Builder addCell(@Nullable BlockInfo shown, @Nullable TraceabilityPredicate predicate, int layer, int section) {
+        public Builder addCell(@Nullable BlockInfo shown, @Nullable StructureCellPredicate predicate, int layer, int section) {
             if (predicate == null || shown == null) return this;
             var groupKey = new GroupKey(predicate, section);
             var shownItem = SimplePredicate.toItem(shown.getBlockState().getBlock());
@@ -800,7 +800,7 @@ public final class PatternBuilderModel {
             return model;
         }
 
-        private static List<SimplePredicate> simplePredicates(TraceabilityPredicate predicate) {
+        private static List<SimplePredicate> simplePredicates(StructureCellPredicate predicate) {
             var list = new ArrayList<SimplePredicate>(predicate.common.size() + predicate.limited.size());
             predicate.forEachSimple(list::add);
             return list;
@@ -817,9 +817,9 @@ public final class PatternBuilderModel {
         }
     }
 
-    record Preplaced(TraceabilityPredicate predicate, Item item) {}
+    record Preplaced(StructureCellPredicate predicate, Item item) {}
 
-    record GroupKey(TraceabilityPredicate predicate, int section) {}
+    record GroupKey(StructureCellPredicate predicate, int section) {}
 
     static final class RoleDraft {
 

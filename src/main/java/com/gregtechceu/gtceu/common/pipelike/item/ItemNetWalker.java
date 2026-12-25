@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Predicate;
 
 public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, ItemPipeProperties, ItemPipeNet> {
@@ -51,12 +50,13 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
 
     private ItemPipeProperties minProperties;
     private final List<ItemRoutePath> inventories;
-    private final List<Predicate<ItemStack>> filters = new ArrayList<>();
-    private final EnumMap<Direction, List<Predicate<ItemStack>>> nextFilters = new EnumMap<>(Direction.class);
-    private Reference2ObjectOpenHashMap<ItemPipeBlockEntity, Object> visitedStates;
+    private final ArrayList<Predicate<ItemStack>> filters = new ArrayList<>();
+    private final EnumMap<Direction, ArrayList<Predicate<ItemStack>>> nextFilters = new EnumMap<>(Direction.class);
+    private Reference2ObjectOpenHashMap<ItemPipeBlockEntity, RouteState> visitedStates;
     private BlockPos sourcePipe;
     @Nullable
     private Direction facingToHandler;
+    private boolean isRestricted;
 
     private ItemNetWalker(ItemPipeNet world, BlockPos sourcePipe, int distance, List<ItemRoutePath> inventories,
                           ItemPipeProperties properties) {
@@ -74,8 +74,9 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         ItemNetWalker walker = new ItemNetWalker(pipeNet, nextPos, walkedBlocks, inventories, minProperties);
         walker.facingToHandler = facingToHandler;
         walker.sourcePipe = sourcePipe;
+        walker.isRestricted = isRestricted;
         walker.filters.addAll(filters);
-        List<Predicate<ItemStack>> moreFilters = nextFilters.get(facingToNextPos);
+        ArrayList<Predicate<ItemStack>> moreFilters = nextFilters.get(facingToNextPos);
         if (moreFilters != null && !moreFilters.isEmpty()) {
             addUniqueFilters(walker.filters, moreFilters);
         }
@@ -94,63 +95,47 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
 
     @Override
     protected boolean revisitPipe(ItemPipeBlockEntity pipeTile, BlockPos pos) {
-        // 等长支路汇合时仅合并路径属性与过滤条件等价的路线
+        // 优先级取整后可能相同，受限与普通支路仍须分别保留
         return advanceAndRecordState(pipeTile);
     }
 
     private boolean advanceAndRecordState(ItemPipeBlockEntity pipeTile) {
-        for (List<Predicate<ItemStack>> pending : nextFilters.values()) {
+        for (ArrayList<Predicate<ItemStack>> pending : nextFilters.values()) {
             if (!pending.isEmpty()) {
                 addUniqueFilters(this.filters, pending);
             }
         }
         nextFilters.clear();
         ItemPipeProperties pipeProperties = pipeTile.getNodeData();
+        if (pipeTile.getPipeType().isRestrictive()) this.isRestricted = true;
         if (minProperties == null) {
             minProperties = pipeProperties;
         } else {
             minProperties = new ItemPipeProperties((minProperties.getPriority() + pipeProperties.getPriority()) / 2,
                     Math.min(minProperties.getTransferRate(), pipeProperties.getTransferRate()));
         }
-        return ((ItemNetWalker) root).recordState(pipeTile, minProperties, this.filters);
+        return ((ItemNetWalker) root).recordState(pipeTile, minProperties, isRestricted, this.filters);
     }
 
-    @SuppressWarnings("unchecked")
-    private boolean recordState(ItemPipeBlockEntity pipeTile, ItemPipeProperties properties, List<Predicate<ItemStack>> pathFilters) {
-        Object existing = visitedStates.get(pipeTile);
-        if (existing == null) {
-            visitedStates.put(pipeTile, new RouteState(properties, snapshotFilters(pathFilters)));
-            return true;
+    private boolean recordState(ItemPipeBlockEntity pipeTile, ItemPipeProperties properties, boolean restricted, ArrayList<Predicate<ItemStack>> pathFilters) {
+        var first = visitedStates.get(pipeTile);
+        for (var state = first; state != null; state = state.next) {
+            if (state.matches(properties, restricted, pathFilters)) return false;
         }
-        if (existing instanceof RouteState single) {
-            if (single.matches(properties, pathFilters)) return false;
-            var list = new ArrayList<RouteState>(2);
-            list.add(single);
-            list.add(new RouteState(properties, snapshotFilters(pathFilters)));
-            visitedStates.put(pipeTile, list);
-            return true;
-        }
-        var states = (ArrayList<RouteState>) existing;
-        for (int i = 0; i < states.size(); i++) {
-            if (states.get(i).matches(properties, pathFilters)) return false;
-        }
-        states.add(new RouteState(properties, snapshotFilters(pathFilters)));
+        // 同一条路线继续前进时会追加过滤器，汇合点只能保存快照。
+        var snapshot = pathFilters.isEmpty() ? EMPTY_FILTERS : pathFilters.toArray(EMPTY_FILTERS);
+        visitedStates.put(pipeTile, new RouteState(properties, restricted, snapshot, first));
         return true;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Predicate<ItemStack>[] snapshotFilters(List<Predicate<ItemStack>> pathFilters) {
-        return pathFilters.isEmpty() ? EMPTY_FILTERS : pathFilters.toArray(new Predicate[0]);
-    }
-
-    private static void addUniqueFilters(List<Predicate<ItemStack>> target, List<Predicate<ItemStack>> additions) {
+    private static void addUniqueFilters(ArrayList<Predicate<ItemStack>> target, ArrayList<Predicate<ItemStack>> additions) {
         for (int i = 0; i < additions.size(); i++) {
             var filter = additions.get(i);
             if (!containsFilter(target, filter)) target.add(filter);
         }
     }
 
-    private static boolean containsFilter(List<Predicate<ItemStack>> list, Predicate<ItemStack> candidate) {
+    private static boolean containsFilter(ArrayList<Predicate<ItemStack>> list, Predicate<ItemStack> candidate) {
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).equals(candidate)) return true;
         }
@@ -164,12 +149,12 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
             return;
         }
         if (GTCapabilityHelper.hasTarget(neighbourTile, faceToNeighbour.getOpposite(), AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
-            List<Predicate<ItemStack>> filters = new ArrayList<>(this.filters);
-            List<Predicate<ItemStack>> moreFilters = nextFilters.get(faceToNeighbour);
+            ArrayList<Predicate<ItemStack>> filters = new ArrayList<>(this.filters);
+            ArrayList<Predicate<ItemStack>> moreFilters = nextFilters.get(faceToNeighbour);
             if (moreFilters != null && !moreFilters.isEmpty()) {
                 addUniqueFilters(filters, moreFilters);
             }
-            inventories.add(new ItemRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, filters));
+            inventories.add(new ItemRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, isRestricted, filters));
         }
     }
 
@@ -178,7 +163,7 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
                                   Direction faceToNeighbour) {
         CoverBehavior thisCover = currentPipe.getCoverContainer().getCoverAtSide(faceToNeighbour);
         CoverBehavior neighbourCover = neighbourPipe.getCoverContainer().getCoverAtSide(faceToNeighbour.getOpposite());
-        List<Predicate<ItemStack>> filters = new ArrayList<>();
+        ArrayList<Predicate<ItemStack>> filters = new ArrayList<>();
         if (thisCover instanceof ShutterCover shutter) {
             filters.add(new ShutterFilter(shutter));
         } else if (thisCover instanceof ItemFilterCover itemFilterCover &&
@@ -205,10 +190,10 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         }
     }
 
-    private record RouteState(ItemPipeProperties properties, Predicate<ItemStack>[] filters) {
+    private record RouteState(ItemPipeProperties properties, boolean restricted, Predicate<ItemStack>[] filters, RouteState next) {
 
-        boolean matches(ItemPipeProperties otherProperties, List<Predicate<ItemStack>> otherFilters) {
-            if (!Objects.equals(properties, otherProperties) || filters.length != otherFilters.size()) return false;
+        boolean matches(ItemPipeProperties otherProperties, boolean otherRestricted, ArrayList<Predicate<ItemStack>> otherFilters) {
+            if (restricted != otherRestricted || !properties.equals(otherProperties) || filters.length != otherFilters.size()) return false;
             for (var filter : filters) {
                 if (!containsFilter(otherFilters, filter)) return false;
             }

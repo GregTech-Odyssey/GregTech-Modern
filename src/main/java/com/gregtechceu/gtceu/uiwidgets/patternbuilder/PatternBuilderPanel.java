@@ -320,10 +320,14 @@ public class PatternBuilderPanel extends UIElement implements ILocalUI {
         });
     }
 
-    private static Button favorite(ItemStack stack) {
+    private Button favorite(ItemStack stack) {
         var item = stack.getItem();
         var star = Button.icon(UITheme.switching(() -> PatternFavorites.isFavorite(item), WidgetIcons.FAVORITE_OFF, WidgetIcons.FAVORITE_ON))
-                .setOnClientClick(() -> PatternFavorites.toggle(item));
+                .setOnClientClick(() -> {
+                    PatternFavorites.toggle(item);
+                    model.sort(sort);
+                    popups.rebuild();
+                });
         star.tooltips(FAVORITE);
         return star;
     }

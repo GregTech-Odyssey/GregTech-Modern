@@ -2,12 +2,12 @@ package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.MachineProtocol;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.SizeControl;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureTree;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureComposition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSizeControl;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.uipro.ILocalUI;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.Level;
@@ -64,8 +64,8 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
     private static final int COLUMN = 104;
     private static final long[] STEPS = { 1, 4 };
 
-    private final Structure structure;
-    private final StructureTree tree;
+    private final StructureDefinition structure;
+    private final StructureComposition tree;
     private final int[] values;
     @Nullable
     private final boolean[] excluded;
@@ -74,23 +74,23 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
     private final Consumer<MultiblockMachineDefinition> onOpen;
     @Nullable
     private final TerminalModes demolish;
-    private final List<MachineProtocol> mounted = new ArrayList<>();
+    private final List<StructureConnection> mounted = new ArrayList<>();
     @Nullable
-    private Layout layout;
+    private StructureLayout layout;
     @Nullable
-    private Layout listed;
+    private StructureLayout listed;
     private int blocks;
     @Nullable
     private FlowView view;
     private final int viewWidth;
     private int viewMaxHeight;
 
-    public StructureConfigView(MultiblockMachineDefinition definition, Structure structure, int[] values, @Nullable boolean[] excluded,
+    public StructureConfigView(MultiblockMachineDefinition definition, StructureDefinition structure, int[] values, @Nullable boolean[] excluded,
                                Runnable onChange, @Nullable Consumer<MultiblockMachineDefinition> onOpen, int minWidth, int viewWidth, int viewHeight) {
         this(definition, structure, values, excluded, onChange, onOpen, minWidth, viewWidth, viewHeight, null);
     }
 
-    public StructureConfigView(MultiblockMachineDefinition definition, Structure structure, int[] values, @Nullable boolean[] excluded,
+    public StructureConfigView(MultiblockMachineDefinition definition, StructureDefinition structure, int[] values, @Nullable boolean[] excluded,
                                Runnable onChange, @Nullable Consumer<MultiblockMachineDefinition> onOpen, int minWidth, int viewWidth, int viewHeight,
                                @Nullable TerminalModes demolish) {
         this.demolish = demolish;
@@ -223,13 +223,13 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         return field;
     }
 
-    private UIElement controlField(int index, SizeControl control, int width) {
+    private UIElement controlField(int index, StructureSizeControl control, int width) {
         var field = NumberField.ofInt(width, () -> control.read(values), value -> setControl(control, value), () -> control.min(values), () -> control.max(values)).setSteps(STEPS);
         field.disabled(() -> !tree.active(index, values), INACTIVE);
         return field;
     }
 
-    private void setControl(SizeControl control, int value) {
+    private void setControl(StructureSizeControl control, int value) {
         var previous = values.clone();
         control.write(values, value);
         if (Arrays.equals(previous, values)) return;
@@ -237,7 +237,7 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         onChange.run();
     }
 
-    private ButtonGroup choices(int index, StructureTree.Node node) {
+    private ButtonGroup choices(int index, StructureComposition.Node node) {
         int offset = node.min() == 0 ? 1 : 0;
         var branches = node.children();
         var group = ButtonGroup.single(branches.length + offset,
@@ -252,7 +252,7 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         return nodeTitle(tree, index);
     }
 
-    public static Component nodeTitle(StructureTree tree, int index) {
+    public static Component nodeTitle(StructureComposition tree, int index) {
         if (index < 0 || index >= tree.nodes().length) return PART;
         var node = tree.nodes()[index];
         if (node.key() != null) return node.key().getName();
@@ -289,12 +289,12 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
     }
 
     @Nullable
-    public Layout currentLayout() {
+    public StructureLayout currentLayout() {
         return layout;
     }
 
     @Nullable
-    public Layout listLayout() {
+    public StructureLayout listLayout() {
         if (layout == null || excluded == null) return layout;
         if (listed == null) listed = layout.exclude(excluded);
         return listed;
@@ -316,7 +316,7 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         onChange.run();
     }
 
-    public static boolean[] defaultExcluded(StructureTree tree, int[] values) {
+    public static boolean[] defaultExcluded(StructureComposition tree, int[] values) {
         var nodes = tree.nodes();
         var excluded = new boolean[nodes.length];
         for (int i = 0; i < nodes.length; i++) {
@@ -358,7 +358,7 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         listed = null;
         blocks = 0;
         if (layout == null) return;
-        var placeable = new Reference2BooleanOpenHashMap<TraceabilityPredicate>();
+        var placeable = new Reference2BooleanOpenHashMap<StructureCellPredicate>();
         var cells = layout.cells();
         for (int i = 0; i < cells.size(); i++) {
             var predicate = cells.get(i).predicate();
@@ -373,7 +373,7 @@ public final class StructureConfigView extends UIElement implements ILocalUI {
         }
     }
 
-    private static boolean placeable(TraceabilityPredicate predicate) {
+    private static boolean placeable(StructureCellPredicate predicate) {
         var found = new boolean[1];
         predicate.forEachSimple(simple -> {
             if (simple != null && simple.candidates != null) found[0] = true;

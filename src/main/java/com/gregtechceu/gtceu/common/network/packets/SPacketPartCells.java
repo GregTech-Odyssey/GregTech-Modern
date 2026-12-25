@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.common.network.packets;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PartCells;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructurePartCells;
 import com.gregtechceu.gtceu.uiwidgets.structure.PartCellsOverlay;
 
 import com.lowdragmc.lowdraglib.networking.IHandlerContext;
@@ -10,11 +10,11 @@ import net.minecraft.network.FriendlyByteBuf;
 
 public class SPacketPartCells implements IPacket {
 
-    private PartCells.Result result;
+    private StructurePartCells.Result result;
 
     public SPacketPartCells() {}
 
-    public SPacketPartCells(PartCells.Result result) {
+    public SPacketPartCells(StructurePartCells.Result result) {
         this.result = result;
     }
 
@@ -25,7 +25,7 @@ public class SPacketPartCells implements IPacket {
 
     @Override
     public void decode(FriendlyByteBuf buf) {
-        result = PartCells.Result.read(buf);
+        result = StructurePartCells.Result.read(buf);
     }
 
     @Override

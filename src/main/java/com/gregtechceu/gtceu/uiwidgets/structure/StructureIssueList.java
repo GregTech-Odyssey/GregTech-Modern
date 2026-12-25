@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDiagnosis;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDiagnosis.Row;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureDiagnosis;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureDiagnosis.Row;
 import com.gregtechceu.gtceu.uipro.UIElement;
 import com.gregtechceu.gtceu.uipro.UIIngredient;
 import com.gregtechceu.gtceu.uipro.data.SyncValue;

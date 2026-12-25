@@ -49,6 +49,7 @@ public class TextLine extends UIElement {
     private SyncValue<Integer> level;
     private Horizontal align = Horizontal.LEFT;
     private boolean styled;
+    private boolean plain;
     @Nullable
     private FittedText fitted;
 
@@ -86,6 +87,11 @@ public class TextLine extends UIElement {
         return this;
     }
 
+    public TextLine plain() {
+        this.plain = true;
+        return this;
+    }
+
     public TextLine bindLevel(Supplier<Level> level) {
         this.level = addSyncValue(SyncValue.ofInt(() -> level.get().ordinal(), Level.NORMAL.ordinal()));
         return this;
@@ -109,7 +115,7 @@ public class TextLine extends UIElement {
             return;
         }
         if (fitted == null) fitted = new FittedText();
-        var shown = fitted.fit(value, available);
+        var shown = plain ? fitted.fitPlain(value, available) : fitted.fit(value, available);
         UIText.drawLeft(graphics, shown, getPositionX() + alignOffset(available, fitted.width()), y, currentColor());
     }
 

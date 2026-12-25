@@ -175,6 +175,7 @@ public class ProgressBar extends UIElement implements IHoverOwner {
     private boolean currentOnly;
     private boolean ticks;
     private boolean alarmWhenFull;
+    private boolean screen;
     @Nullable
     private String unit;
     private final List<Marker> markers = new ArrayList<>(0);
@@ -229,6 +230,11 @@ public class ProgressBar extends UIElement implements IHoverOwner {
 
     public ProgressBar alarmWhenFull() {
         this.alarmWhenFull = true;
+        return this;
+    }
+
+    public ProgressBar screenStyle() {
+        this.screen = true;
         return this;
     }
 
@@ -300,9 +306,13 @@ public class ProgressBar extends UIElement implements IHoverOwner {
         int x = getPositionX(), y = getPositionY(), h = getSizeHeight(), w = trackWidth();
         var value = progress.getValue();
         int fill = isAlarm(value) ? UITheme.barAlarm() : clientColor == null ? color : clientColor.getAsInt();
-        UIDraw.progressTrack(graphics, x, y, w, h);
+        int barFill = screen ? UITheme.screenBarColor(fill) : fill;
+        if (screen) UIDraw.screenProgressTrack(graphics, x, y, w, h);
+        else UIDraw.progressTrack(graphics, x, y, w, h);
         int inner = w - 2;
-        int filled = UIDraw.progressFill(graphics, x, y, w, h, 0, ticks && value.total() <= 0 ? 0 : value.ratio(), fill);
+        float ratio = ticks && value.total() <= 0 ? 0 : value.ratio();
+        int filled = screen ? UIDraw.screenProgressFill(graphics, x, y, w, h, 0, ratio, barFill) :
+                UIDraw.progressFill(graphics, x, y, w, h, 0, ratio, barFill);
         if (range != null) {
             var shown = range.getValue();
             UIDraw.progressRange(graphics, x, y, w, h, shown.from(), shown.to(), value.total(), rangeColor);
@@ -310,10 +320,10 @@ public class ProgressBar extends UIElement implements IHoverOwner {
         for (var marker : markers) UIDraw.progressMarker(graphics, x, y, w, h, marker.position(), value.total(), marker.color());
         if (value.bonusPermille() > 0 && filled < inner) {
             int bonus = Math.min(inner - filled, Math.round(inner * value.bonusPermille() / 1000f));
-            UIDraw.progressBonus(graphics, x, y, h, filled, bonus, fill);
+            UIDraw.progressBonus(graphics, x, y, h, filled, bonus, barFill);
         }
         if (labelText == null) labelText = label.getString();
-        drawText(graphics, x, y, w, h, filled, value, fill);
+        drawText(graphics, x, y, w, h, filled, value, barFill);
         if (hasTooltip()) {
             int ix = infoIconX();
             var icon = infoTone().icon();
@@ -325,6 +335,22 @@ public class ProgressBar extends UIElement implements IHoverOwner {
     private void drawText(GuiGraphics graphics, int x, int y, int w, int h, int filled, Progress value, int fill) {
         String shown = valueText(value);
         boolean done = value.isComplete() && !alarmWhenFull;
+        if (screen) {
+            int labelColor = UITheme.SCREEN_LABEL;
+            int valueColor = done && value.total() > 0 ? UITheme.SCREEN_GOOD : UITheme.SCREEN_TEXT;
+            if (filled <= 0) {
+                UIText.drawLabelValue(graphics, x, y, w, h, labelText, shown, labelColor, valueColor);
+                return;
+            }
+            int split = x + 1 + filled;
+            UIClip.push(graphics, x, y, split - x, h);
+            UIText.drawLabelValue(graphics, x, y, w, h, labelText, shown, TEXT_ON_DARK_FILL, TEXT_ON_DARK_FILL);
+            UIClip.pop(graphics);
+            UIClip.push(graphics, split, y, x + w - split, h);
+            UIText.drawLabelValue(graphics, x, y, w, h, labelText, shown, labelColor, valueColor);
+            UIClip.pop(graphics);
+            return;
+        }
         int valueColor = done ? UITheme.STATUS_TEXT_GOOD : UITheme.TEXT;
         if (filled <= 0) {
             UIText.drawLabelValue(graphics, x, y, w, h, labelText, shown, valueColor);

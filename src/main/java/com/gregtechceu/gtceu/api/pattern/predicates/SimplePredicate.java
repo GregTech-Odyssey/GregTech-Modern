@@ -1,9 +1,9 @@
 package com.gregtechceu.gtceu.api.pattern.predicates;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.data.lang.LangHandler;
 import com.gregtechceu.gtceu.utils.GTUtil;
 
@@ -80,7 +80,7 @@ public class SimplePredicate {
     }
 
     @OnlyIn(Dist.CLIENT)
-    public List<Component> getToolTips(TraceabilityPredicate predicates) {
+    public List<Component> getToolTips(StructureCellPredicate predicates) {
         List<Component> result = new ArrayList<>();
         if (toolTips != null) {
             result.addAll(toolTips);

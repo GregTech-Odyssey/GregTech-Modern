@@ -23,7 +23,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.schedule.Cadence;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import lombok.Setter;
@@ -169,7 +169,7 @@ public class RecipeLogic extends MachineTrait implements IWorkable, IFancyToolti
     public void updateTickSubscription() {
         if (status != SUSPEND && machine.isRecipeLogicAvailable()) {
             if ((subscription == null || !subscription.isActive()) && super.machine.getLevel() instanceof ServerLevel serverLevel) {
-                subscription = Schedulers.of(serverLevel).repeat(Cadence.every(isActive ? 1 : interval), super.machine.holder, this.monitor);
+                subscription = SchedulerRegistry.of(serverLevel).repeat(Cadence.every(isActive ? 1 : interval), super.machine.holder, this.monitor);
             }
         } else {
             unsubscribe();

@@ -49,7 +49,7 @@ import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import lombok.Setter;
@@ -145,7 +145,7 @@ public class SteamMinerMachine extends SteamWorkableMachine implements IMiner, I
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
             exportItemSubs = exportItems.addChangedListener(this::updateAutoOutputSubscription);
         }
     }

@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
 import com.gregtechceu.gtceu.uiwidgets.patternbuilder.PatternBuilderModel;
 
 import net.minecraftforge.api.distmarker.Dist;
@@ -17,11 +17,11 @@ final class PreviewPipeline {
     private long rebuildAt;
     private long layerAt;
     @Nullable
-    private Layout wholeLayout;
+    private StructureLayout wholeLayout;
     @Nullable
     private StructurePlans.Preview whole;
     @Nullable
-    private Layout lastListed;
+    private StructureLayout lastListed;
     @Nullable
     private StructurePlans.Preview last;
     @Nullable
@@ -70,7 +70,7 @@ final class PreviewPipeline {
         return true;
     }
 
-    StructurePlans.Preview build(MultiblockMachineDefinition definition, Layout layout, @Nullable Layout listed,
+    StructurePlans.Preview build(MultiblockMachineDefinition definition, StructureLayout layout, @Nullable StructureLayout listed,
                                  @Nullable PatternBuilderModel chosen) {
         int version = chosen == null ? 0 : chosen.getVersion();
         model = chosen;

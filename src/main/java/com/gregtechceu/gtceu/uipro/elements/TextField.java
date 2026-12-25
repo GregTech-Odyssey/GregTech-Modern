@@ -75,6 +75,16 @@ public class TextField extends UIElement {
         return this;
     }
 
+    /** 文本草稿允许提交空串。回车先提交，再在服务端执行操作。 */
+    public TextField submitText(int maxLength, Runnable onServerEnter) {
+        input.acceptBlank = true;
+        if (maxLength < 1 || maxLength > MAX_SUBMIT_LENGTH) throw new IllegalArgumentException("maxLength");
+        // 客户端留一位给过滤器判断溢出，避免粘贴超长表达式时静默截断。
+        input.setMaxStringLength(input.isRemote() ? maxLength + 1 : maxLength);
+        input.enter = addRPC(UICodecs.UNIT, (player, unit) -> onServerEnter.run());
+        return commitOnSubmit(text -> text.length() <= maxLength);
+    }
+
     /**
      * 确认后提交（两端建界面时都要调用）：玩家改动输入框后只改本地草稿，不校验、不上行，也不接受服务端回显；
      * 按回车、点在输入框外或焦点移走时才把草稿上行，Esc 放弃草稿恢复服务端的值。
@@ -141,6 +151,8 @@ public class TextField extends UIElement {
         private Supplier<Component> placeholder;
         /// 确认后提交（见 {@link TextField#commitOnSubmit}），两端都设
         private boolean commitOnSubmit;
+        private boolean acceptBlank;
+        private RPC<net.minecraft.util.Unit> enter;
         /// 客户端：最后一次程序写入 EditBox 的文字（服务端文字、放弃草稿、已提交的草稿）。框里文字与它不同才算"玩家改过"
         private String appliedText = "";
         @Nullable
@@ -235,7 +247,7 @@ public class TextField extends UIElement {
             if (!isEditing()) return;
             String draft = textField.getValue();
             // 清空视为放弃（数值校验会把空串当成下限）；禁用时服务端也会拒收
-            if (draft.isBlank() || !isEnabled()) {
+            if ((!acceptBlank && draft.isBlank()) || !isEnabled()) {
                 apply(getCurrentString());
                 return;
             }
@@ -250,6 +262,10 @@ public class TextField extends UIElement {
         }
 
         private void serverSubmit(String text) {
+            if (acceptBlank && text.length() > maxStringLength) {
+                echo();
+                return;
+            }
             String lastText = getCurrentString();
             String newText = textValidator.apply(text);
             newText = newText.substring(0, Math.min(newText.length(), maxStringLength));
@@ -301,6 +317,7 @@ public class TextField extends UIElement {
                 // 回车确认（失焦时提交），Esc 放弃草稿；再按一次 Esc 才关界面
                 if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                     setFocus(false);
+                    if (enter != null) enter.send(net.minecraft.util.Unit.INSTANCE);
                     return true;
                 }
                 if (keyCode == GLFW.GLFW_KEY_ESCAPE) {

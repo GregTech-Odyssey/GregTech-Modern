@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.api.pattern.predicates;
 
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
@@ -63,7 +63,7 @@ public class PredicateAbilities extends PredicateBlocks {
     }
 
     @Override
-    public List<Component> getToolTips(TraceabilityPredicate predicates) {
+    public List<Component> getToolTips(StructureCellPredicate predicates) {
         var result = super.getToolTips(predicates);
         if (excluded.length > 0) result.add(Component.translatable(EXCLUDING, PartAbility.join(excluded)));
         return result;

@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -123,7 +123,7 @@ public final class OpticalPipeBlockEntity extends PipeBlockEntity<OpticalPipeTyp
         } else if (!this.isActive && active) {
             this.isActive = true;
             stateChanged = true;
-            Schedulers.of(getLevel()).schedule(duration, () -> {
+            SchedulerRegistry.of(getLevel()).schedule(duration, () -> {
                 if (!isRemoved()) setActive(false, 0);
             });
         }

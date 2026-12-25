@@ -59,12 +59,13 @@ public class RecipeIOList extends UIElement {
     public static final String PER_SECOND = "gtceu.gui.recipe_io.per_second";
     public static final String EXACT = "gtceu.gui.recipe_io.exact";
 
-    private static final int ROW = UISizes.STATUS_LINE_ICON_HEIGHT;
-    private static final int HEADER = UISizes.STATUS_LINE_HEIGHT;
     private static final int ICON = 16;
     private static final int SLOT = 18;
-    private static final int TOP = 4;
-    private static final int SECTION_GAP = 3;
+    private static final int ROW_GAP = 1;
+    private static final int ROW = SLOT + ROW_GAP;
+    private static final int HEADER = UISizes.STATUS_LINE_HEIGHT;
+    private static final int TOP = 6;
+    private static final int SECTION_GAP = 4;
     private static final int FULL_CHANCE = ContentList.MAX_CHANCE;
 
     public record Entry(boolean output, ItemStack item, FluidStack fluid, @Nullable ResourceLocation tag, long amount, int chance, boolean blocked) {
@@ -184,7 +185,7 @@ public class RecipeIOList extends UIElement {
             if (entry.output) outputs = true;
             else inputs = true;
         }
-        return TOP + (inputs ? HEADER : 0) + (outputs ? HEADER : 0) + (inputs && outputs ? SECTION_GAP : 0) + value.entries.size() * ROW;
+        return TOP + (inputs ? HEADER : 0) + (outputs ? HEADER : 0) + (inputs && outputs ? SECTION_GAP : 0) + value.entries.size() * ROW - ROW_GAP;
     }
 
     private Snapshot current() {
@@ -339,7 +340,7 @@ public class RecipeIOList extends UIElement {
         if (!isMouseOverElement(mouseX, mouseY)) return null;
         int localY = (int) mouseY - getPositionY();
         for (var row : rows) {
-            if (row.entry != null && localY >= row.y && localY < row.y + row.height) return row;
+            if (row.entry != null && localY >= row.y && localY < row.y + SLOT) return row;
         }
         return null;
     }
@@ -359,17 +360,17 @@ public class RecipeIOList extends UIElement {
         super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
         int x = getPositionX(), top = getPositionY(), width = getSizeWidth();
         var hovered = rowAt(mouseX, mouseY);
-        UIDraw.fillRect(graphics, x, top + 1, width, 1, UITheme.SCREEN_TRACK);
-        UIDraw.fillRect(graphics, x, top + 2, width, 1, UITheme.SCREEN_DIVIDER);
+        UIDraw.fillRect(graphics, x, top + 2, width, 1, UITheme.SCREEN_TRACK);
+        UIDraw.fillRect(graphics, x, top + 3, width, 1, UITheme.SCREEN_DIVIDER);
         for (var row : rows()) {
             int y = top + row.y;
-            int textY = UIText.centerY(y, row.height);
             if (row.entry == null) {
-                UIText.drawLeft(graphics, row.name, x, textY, row.tone == TONE_LABEL ? UITheme.SCREEN_LABEL : UITheme.SCREEN_HEADER);
+                UIText.drawLeft(graphics, row.name, x, UIText.centerY(y, row.height), row.tone == TONE_LABEL ? UITheme.SCREEN_LABEL : UITheme.SCREEN_HEADER);
                 continue;
             }
+            int textY = UIText.centerY(y, SLOT);
             var entry = row.entry;
-            UIDraw.bevel(graphics, x, y, SLOT, SLOT, UITheme.SCREEN_TRACK, UITheme.SCREEN_DIVIDER, UITheme.SCREEN_TRACK);
+            UIDraw.bevel(graphics, x, y, SLOT, SLOT, UITheme.SCREEN_TRACK, UITheme.SCREEN_DIVIDER, UITheme.SCREEN_GAUGE_FILL);
             var shown = shown(row);
             if (shown instanceof FluidStack stack) {
                 var fluid = stack.copy();

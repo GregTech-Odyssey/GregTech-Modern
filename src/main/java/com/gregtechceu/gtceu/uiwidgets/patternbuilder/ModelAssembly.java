@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.uiwidgets.patternbuilder;
 
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 
 import net.minecraft.world.item.Item;
@@ -40,7 +40,7 @@ final class ModelAssembly {
     private final PatternBuilderModel model;
     private final PatternBuilderModel.Builder builder;
     final Map<PatternBuilderModel.GroupKey, PatternBuilderModel.Group> groupOf;
-    final Reference2ObjectOpenHashMap<TraceabilityPredicate, Item> fixedOf;
+    final Reference2ObjectOpenHashMap<StructureCellPredicate, Item> fixedOf;
     final Reference2ObjectOpenHashMap<Item, PatternBuilderModel.Fixed> fixedByItem = new Reference2ObjectOpenHashMap<>();
     final List<PatternBuilderModel.Group> allGroups;
     final List<PatternBuilderModel.Group> groups;

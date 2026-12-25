@@ -201,26 +201,12 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
             currentItemPipeNet = itemPipeBlock.getWorldPipeNet(serverLevel).getNetFromPos(getBlockPos(), getPipeLongPos());
             if (currentItemPipeNet != null) {
                 this.currentItemPipeNet = new WeakReference<>(currentItemPipeNet);
-                return currentItemPipeNet;
             }
         }
-        currentItemPipeNet.clear();
-        return null;
+        return this.currentItemPipeNet.get();
     }
 
-    /**
-     * every time the transferred variable is accessed this method should be called
-     * if 20 ticks passed since the last access it will reset it
-     * this method is equal to
-     * 
-     * @code {
-     *       if (++time % 20 == 0) {
-     *       this.transferredItems = 0;
-     *       }
-     *       }
-     *       <p/>
-     *       if it was in a ticking TileEntity
-     */
+    // 各入口面共享同一管道的额度。模拟只读取当前周期的投影，不能用反复探测累积额度。
     private static final long PERIOD_TICKS = 20L;
 
     private void updateTransferredState() {
@@ -272,11 +258,6 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
         return this.transferredItems;
     }
 
-    public long getIdlePeriods() {
-        updateTransferredState();
-        return this.idlePeriods;
-    }
-
     public boolean canTransferExact(int maxPerPeriod, int exactAmount) {
         updateTransferredState();
         return hasExactQuota(this.transferredItems, this.idlePeriods, maxPerPeriod, exactAmount);
@@ -314,6 +295,8 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
     @Override
     public void clearRemoved() {
         super.clearRemoved();
+        // 机械臂先模拟再实扣。首次模拟就可能需要多周期额度，计时须从管道加载开始。
+        if (timer < 0 && hasLevel()) timer = getLevelTime();
         updateAutoTransferTick();
     }
 

@@ -125,6 +125,27 @@ public final class MEStorageKeyView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        if (storage instanceof IKeyHandler<?> handler) {
+            if (handler.keyType() != type || (mark != null && mark != key)) return 0;
+            return ((IKeyHandler<K>) handler).insertRouted(key, amount, simulate, atomic, origin, reservations);
+        }
+        return IKeyHandler.super.insertRouted(key, amount, simulate, atomic, origin, reservations);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
+        if (storage instanceof IKeyHandler<?> handler) {
+            if (handler.keyType() != type) return 0;
+            return ((IKeyHandler<K>) handler).stockFrom(source, maxAmount,
+                    mark == null ? limit : (target, key) -> key == mark ? limit.missing(target, key) : 0);
+        }
+        return IKeyHandler.super.stockFrom(source, maxAmount, limit);
+    }
+
+    @Override
     public long extract(K key, long amount, boolean simulate) {
         var m = mark;
         return m != null && m != key ? 0 : storage.extract(key, amount, simulate ? Actionable.SIMULATE : Actionable.MODULATE, IActionSource.empty());
@@ -159,12 +180,16 @@ public final class MEStorageKeyView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public long count(K key) {
         var m = mark;
         if (m != null && m != key) return 0;
-        var map = contents;
-        if (map == null) return storage.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, IActionSource.empty());
-        return map.getAmount(key);
+        if (contents != null) return contents.getAmount(key);
+        // 只允许输入的目标也有库存。模拟提取返回的是可取量，不能用作保持补给的存量。
+        if (storage instanceof IKeyHandler<?> handler) {
+            return handler.keyType() == type ? ((IKeyHandler<K>) handler).count(key) : 0;
+        }
+        return storage.getAvailableStacks().get(key);
     }
 
     @Override
@@ -283,7 +308,7 @@ public final class MEStorageKeyView<K extends AEKey> implements IKeyHandler<K> {
         if (contents != null) return first() == null;
         var m = mark;
         if (m != null) return count(m) <= 0;
-        return storage.forEachKey((k, v) -> v > 0 && k.getType() == type);
+        return !storage.forEachKey((k, v) -> v > 0 && k.getType() == type);
     }
 
     @Override

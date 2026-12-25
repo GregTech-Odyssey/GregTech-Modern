@@ -106,6 +106,11 @@ public final class KeyInventory<K extends AEKey> extends AbstractDataSerializabl
         return keys.length;
     }
 
+    /** Returns one past the highest occupied slot index, or {@code 0} when empty. */
+    public int high() {
+        return high;
+    }
+
     @Override
     public boolean fixedSize() {
         return !growable;

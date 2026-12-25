@@ -39,7 +39,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeyTypes;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -114,7 +114,7 @@ public class ItemBusPartMachine extends WorkableTieredIOPartMachine implements I
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateInventorySubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateInventorySubscription);
             getHandlerUnit().setDistinct(isDistinct);
             getHandlerUnit().setColor(getPaintingColor());
             inventorySubs = getInventory().addChangedListener(this::updateInventorySubscription);

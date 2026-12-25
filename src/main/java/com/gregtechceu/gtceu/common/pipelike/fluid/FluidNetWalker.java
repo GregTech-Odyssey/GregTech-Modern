@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Predicate;
 
 public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, FluidPipeProperties, FluidPipeNet> {
@@ -51,9 +50,9 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
 
     private FluidPipeProperties minProperties;
     private final List<FluidRoutePath> inventories;
-    private final List<Predicate<FluidStack>> filters = new ArrayList<>();
-    private final EnumMap<Direction, List<Predicate<FluidStack>>> nextFilters = new EnumMap<>(Direction.class);
-    private Reference2ObjectOpenHashMap<FluidPipeBlockEntity, Object> visitedStates;
+    private final ArrayList<Predicate<FluidStack>> filters = new ArrayList<>();
+    private final EnumMap<Direction, ArrayList<Predicate<FluidStack>>> nextFilters = new EnumMap<>(Direction.class);
+    private Reference2ObjectOpenHashMap<FluidPipeBlockEntity, RouteState> visitedStates;
     private BlockPos sourcePipe;
     @Nullable
     private Direction facingToHandler;
@@ -75,7 +74,7 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
         walker.filters.addAll(filters);
         walker.facingToHandler = facingToHandler;
         walker.sourcePipe = sourcePipe;
-        List<Predicate<FluidStack>> moreFilters = nextFilters.get(facingToNextPos);
+        ArrayList<Predicate<FluidStack>> moreFilters = nextFilters.get(facingToNextPos);
         if (moreFilters != null && !moreFilters.isEmpty()) {
             addUniqueFilters(walker.filters, moreFilters);
         }
@@ -99,7 +98,7 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
     }
 
     private boolean advanceAndRecordState(FluidPipeBlockEntity pipeTile) {
-        for (List<Predicate<FluidStack>> pending : nextFilters.values()) {
+        for (ArrayList<Predicate<FluidStack>> pending : nextFilters.values()) {
             if (!pending.isEmpty()) {
                 addUniqueFilters(this.filters, pending);
             }
@@ -119,42 +118,25 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
         return ((FluidNetWalker) root).recordState(pipeTile, minProperties, this.filters);
     }
 
-    @SuppressWarnings("unchecked")
-    private boolean recordState(FluidPipeBlockEntity pipeTile, FluidPipeProperties properties, List<Predicate<FluidStack>> pathFilters) {
-        Object existing = visitedStates.get(pipeTile);
-        if (existing == null) {
-            visitedStates.put(pipeTile, new RouteState(properties, snapshotFilters(pathFilters)));
-            return true;
+    private boolean recordState(FluidPipeBlockEntity pipeTile, FluidPipeProperties properties, ArrayList<Predicate<FluidStack>> pathFilters) {
+        var first = visitedStates.get(pipeTile);
+        for (var state = first; state != null; state = state.next) {
+            if (state.matches(properties, pathFilters)) return false;
         }
-        if (existing instanceof RouteState single) {
-            if (single.matches(properties, pathFilters)) return false;
-            var list = new ArrayList<RouteState>(2);
-            list.add(single);
-            list.add(new RouteState(properties, snapshotFilters(pathFilters)));
-            visitedStates.put(pipeTile, list);
-            return true;
-        }
-        var states = (ArrayList<RouteState>) existing;
-        for (int i = 0; i < states.size(); i++) {
-            if (states.get(i).matches(properties, pathFilters)) return false;
-        }
-        states.add(new RouteState(properties, snapshotFilters(pathFilters)));
+        // 同一条路线继续前进时会追加过滤器，汇合点只能保存快照。
+        var snapshot = pathFilters.isEmpty() ? EMPTY_FILTERS : pathFilters.toArray(EMPTY_FILTERS);
+        visitedStates.put(pipeTile, new RouteState(properties, snapshot, first));
         return true;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Predicate<FluidStack>[] snapshotFilters(List<Predicate<FluidStack>> pathFilters) {
-        return pathFilters.isEmpty() ? EMPTY_FILTERS : pathFilters.toArray(new Predicate[0]);
-    }
-
-    private static void addUniqueFilters(List<Predicate<FluidStack>> target, List<Predicate<FluidStack>> additions) {
+    private static void addUniqueFilters(ArrayList<Predicate<FluidStack>> target, ArrayList<Predicate<FluidStack>> additions) {
         for (int i = 0; i < additions.size(); i++) {
             var filter = additions.get(i);
             if (!containsFilter(target, filter)) target.add(filter);
         }
     }
 
-    private static boolean containsFilter(List<Predicate<FluidStack>> list, Predicate<FluidStack> candidate) {
+    private static boolean containsFilter(ArrayList<Predicate<FluidStack>> list, Predicate<FluidStack> candidate) {
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).equals(candidate)) return true;
         }
@@ -168,8 +150,8 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
             return;
         }
         if (GTCapabilityHelper.hasTarget(neighbourTile, faceToNeighbour.getOpposite(), AEKeyTypes.FLUIDS, StorageAccess.INSERT)) {
-            List<Predicate<FluidStack>> filters = new ArrayList<>(this.filters);
-            List<Predicate<FluidStack>> moreFilters = nextFilters.get(faceToNeighbour);
+            ArrayList<Predicate<FluidStack>> filters = new ArrayList<>(this.filters);
+            ArrayList<Predicate<FluidStack>> moreFilters = nextFilters.get(faceToNeighbour);
             if (moreFilters != null && !moreFilters.isEmpty()) {
                 addUniqueFilters(filters, moreFilters);
             }
@@ -182,7 +164,7 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
                                   Direction faceToNeighbour) {
         CoverBehavior thisCover = currentPipe.getCoverContainer().getCoverAtSide(faceToNeighbour);
         CoverBehavior neighbourCover = neighbourPipe.getCoverContainer().getCoverAtSide(faceToNeighbour.getOpposite());
-        List<Predicate<FluidStack>> filters = new ArrayList<>();
+        ArrayList<Predicate<FluidStack>> filters = new ArrayList<>();
         if (thisCover instanceof ShutterCover shutter) {
             filters.add(new ShutterFilter(shutter));
         } else if (thisCover instanceof FluidFilterCover fluidFilterCover &&
@@ -209,10 +191,10 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
         }
     }
 
-    private record RouteState(FluidPipeProperties properties, Predicate<FluidStack>[] filters) {
+    private record RouteState(FluidPipeProperties properties, Predicate<FluidStack>[] filters, RouteState next) {
 
-        boolean matches(FluidPipeProperties otherProperties, List<Predicate<FluidStack>> otherFilters) {
-            if (!Objects.equals(properties, otherProperties) || filters.length != otherFilters.size()) return false;
+        boolean matches(FluidPipeProperties otherProperties, ArrayList<Predicate<FluidStack>> otherFilters) {
+            if (!properties.equals(otherProperties) || filters.length != otherFilters.size()) return false;
             for (var filter : filters) {
                 if (!containsFilter(otherFilters, filter)) return false;
             }

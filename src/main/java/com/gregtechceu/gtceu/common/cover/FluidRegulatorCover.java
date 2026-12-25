@@ -73,22 +73,22 @@ public class FluidRegulatorCover extends PumpCover {
         for (var entry : Reference2LongMaps.fastIterable(enumerateDistinctFluids(source))) {
             if (fluidLeftToTransfer <= 0) break;
             AEFluidKey key = entry.getKey();
-            if (!fluidKeyFilter.matches(key)) continue;
             int supplyAmount = getFilteredFluidAmount(key.getReadOnlyStack());
+            if (supplyAmount <= 0) continue;
             // If the remaining transferrable amount in this operation is not enough to transfer the full stack size,
             // the remaining amount for this operation will be buffered and added to the next operation's maximum.
-            if (fluidLeftToTransfer + fluidTransferBuffered < supplyAmount) {
+            if (fluidLeftToTransfer < supplyAmount - fluidTransferBuffered) {
                 this.fluidTransferBuffered += fluidLeftToTransfer;
                 fluidLeftToTransfer = 0;
                 break;
             }
-            if (supplyAmount <= 0) continue;
-            if (source.extract(key, supplyAmount, true) < supplyAmount) continue;
-            if (destination.insert(key, supplyAmount, true) < supplyAmount) continue;
-            long moved = KeyTransfer.transferKey(source, destination, key, supplyAmount);
-            if (moved > 0) {
-                fluidLeftToTransfer -= (int) (moved - fluidTransferBuffered);
-            }
+            if (source.extract(key, supplyAmount, true) != supplyAmount) continue;
+            if (destination.insert(key, supplyAmount, true) != supplyAmount) continue;
+            long extracted = source.extract(key, supplyAmount, false);
+            long moved = extracted == supplyAmount ? destination.insert(key, extracted, false) : 0;
+            if (moved < extracted) source.unrestricted().insert(key, extracted - moved, false);
+            if (moved == 0) continue;
+            fluidLeftToTransfer -= Math.max(0, (int) moved - fluidTransferBuffered);
             fluidTransferBuffered = 0;
         }
         return platformTransferLimit - fluidLeftToTransfer;
@@ -99,8 +99,8 @@ public class FluidRegulatorCover extends PumpCover {
         for (var entry : Reference2LongMaps.fastIterable(enumerateDistinctFluids(source))) {
             if (fluidLeftToTransfer <= 0) break;
             AEFluidKey key = entry.getKey();
-            if (!fluidKeyFilter.matches(key)) continue;
             int amountToKeep = getFilteredFluidAmount(key.getReadOnlyStack());
+            if (amountToKeep <= 0) continue;
             long amountInDest = destination.count(key);
             if (amountInDest >= amountToKeep) continue;
             long toMove = Math.min(fluidLeftToTransfer, amountToKeep - amountInDest);

@@ -56,7 +56,7 @@ import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -156,7 +156,7 @@ public class ItemCollectorMachine extends TieredEnergyMachine implements IAutoOu
         super.onLoad();
         if (isRemote()) return;
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(() -> {
+            SchedulerRegistry.of(serverLevel).schedule(() -> {
                 this.updateAutoOutputSubscription();
                 this.updateCollectionSubscription();
             });

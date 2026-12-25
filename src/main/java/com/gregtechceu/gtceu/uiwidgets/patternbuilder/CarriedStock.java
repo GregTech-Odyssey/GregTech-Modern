@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.uiwidgets.patternbuilder;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PlayerSupply;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildSupply;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.CPacketCarriedStock;
 
@@ -29,7 +29,7 @@ public final class CarriedStock {
     public static boolean request(boolean network, Collection<Item> wanted) {
         var player = Minecraft.getInstance().player;
         if (player == null) return false;
-        counts = PlayerSupply.of(player, false).count();
+        counts = StructureBuildSupply.of(player, false).count();
         version++;
         GTNetwork.NETWORK.sendToServer(new CPacketCarriedStock(network, wanted));
         return true;

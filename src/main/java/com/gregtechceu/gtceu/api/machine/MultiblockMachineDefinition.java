@@ -2,8 +2,8 @@ package com.gregtechceu.gtceu.api.machine;
 
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.MachineProtocol;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
 import com.gregtechceu.gtceu.api.registry.registrate.MultiblockMachineBuilder;
 
 import net.minecraft.core.Direction;
@@ -57,7 +57,7 @@ public class MultiblockMachineDefinition extends MachineDefinition {
     protected BiConsumer<IMultiController, List<Component>> additionalDisplay;
     @Getter
     @Setter
-    protected List<MachineProtocol> mountedOn = Collections.emptyList();
+    protected List<StructureConnection> mountedOn = Collections.emptyList();
 
     protected MultiblockMachineDefinition(ResourceLocation id) {
         super(id);
@@ -85,13 +85,13 @@ public class MultiblockMachineDefinition extends MachineDefinition {
     }
 
     @Nullable
-    public Structure getStructure() {
+    public StructureDefinition getStructure() {
         var factory = structureFactory;
         return factory == null ? null : factory.get();
     }
 
     @Nullable
-    public Structure displayStructure() {
+    public StructureDefinition displayStructure() {
         var factory = structureFactory;
         return factory == null ? null : factory.peek();
     }
@@ -115,7 +115,7 @@ public class MultiblockMachineDefinition extends MachineDefinition {
         }
     }
 
-    public void setStructure(final Function<MultiblockMachineDefinition, Structure> factory) {
+    public void setStructure(final Function<MultiblockMachineDefinition, StructureDefinition> factory) {
         this.structureFactory = new StructureFactory(this, factory);
     }
 
@@ -133,18 +133,19 @@ public class MultiblockMachineDefinition extends MachineDefinition {
     private static final class StructureFactory {
 
         private final MultiblockMachineDefinition definition;
-        private final Function<MultiblockMachineDefinition, Structure> factory;
+        private final Function<MultiblockMachineDefinition, StructureDefinition> factory;
+        private final Object selectionSchema = new Object();
         @Nullable
-        private volatile SoftReference<Structure> cached;
+        private volatile SoftReference<StructureDefinition> cached;
         @Nullable
-        private volatile WeakReference<Structure> shared;
+        private volatile WeakReference<StructureDefinition> shared;
 
-        private StructureFactory(MultiblockMachineDefinition definition, Function<MultiblockMachineDefinition, Structure> factory) {
+        private StructureFactory(MultiblockMachineDefinition definition, Function<MultiblockMachineDefinition, StructureDefinition> factory) {
             this.definition = definition;
             this.factory = factory;
         }
 
-        private Structure get() {
+        private StructureDefinition get() {
             var soft = cached;
             var structure = soft == null ? null : soft.get();
             if (structure != null) return structure;
@@ -153,14 +154,14 @@ public class MultiblockMachineDefinition extends MachineDefinition {
             return structure;
         }
 
-        private Structure peek() {
+        private StructureDefinition peek() {
             var soft = cached;
             var structure = soft == null ? null : soft.get();
             if (structure != null) return structure;
             var weak = shared;
             structure = weak == null ? null : weak.get();
             if (structure != null) return structure;
-            structure = factory.apply(definition).bind(definition);
+            structure = factory.apply(definition).bind(definition, selectionSchema);
             shared = new WeakReference<>(structure);
             return structure;
         }
