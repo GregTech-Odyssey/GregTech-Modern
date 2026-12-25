@@ -42,6 +42,8 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     private int simulatedTransfers;
     private long simulatedIdlePeriods;
     private KeyTransfer.Reservations simulatedInserts;
+    private KeyTransfer.Reservations activeReservations;
+    private KeyTransfer.Reservations providedReservations;
     private final KeyInventory<AEItemKey> testHandler = KeyInventory.items(1, Long.MAX_VALUE, false);
     private IKeyHandler<AEItemKey> stockSource;
     private Object transferOrigin;
@@ -65,12 +67,12 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
 
     @Override
     public long insert(AEItemKey key, long amount, boolean simulate) {
-        return handleInsert(key, amount, simulate, false, null, null);
+        return handleInsert(key, amount, simulate, false, null, null, null);
     }
 
     @Override
     public long insertRouted(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
-        return handleInsert(key, amount, simulate, atomic, null, origin);
+        return handleInsert(key, amount, simulate, atomic, null, origin, reservations);
     }
 
     @Override
@@ -148,7 +150,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         return DistributionMode.INSERT_FIRST;
     }
 
-    private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable DistributionMode mode, @Nullable Object origin) {
+    private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable DistributionMode mode, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         if (amount <= 0) return 0;
         // a paused pipe accepts nothing, no matter whether a machine or the net itself inserts
         if (!pipe.isWorkingEnabled()) return 0;
@@ -160,12 +162,15 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         network.setTransferringItem(true);
         try {
             transferOrigin = origin;
+            activeReservations = reservations;
+            providedReservations = reservations;
             if (simulate) {
                 simulatedTransfers = pipe.getProjectedTransferredItems();
                 simulatedIdlePeriods = pipe.getProjectedIdlePeriods();
-                if (!atomic) {
+                if (!atomic && activeReservations == null) {
                     if (simulatedInserts == null) simulatedInserts = new KeyTransfer.Reservations();
                     simulatedInserts.begin(amount);
+                    activeReservations = simulatedInserts;
                 }
             }
             CoverBehavior pipeCover = facing == null ? null : pipe.getCoverContainer().getCoverAtSide(facing);
@@ -180,6 +185,8 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         } finally {
             transferOrigin = null;
             if (simulate && simulatedInserts != null) simulatedInserts.clear();
+            activeReservations = null;
+            providedReservations = null;
             network.setTransferringItem(false);
         }
     }
@@ -197,11 +204,11 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public long insertFirst(AEItemKey key, long amount, boolean simulate) {
-        return handleInsert(key, amount, simulate, false, DistributionMode.INSERT_FIRST, null);
+        return handleInsert(key, amount, simulate, false, DistributionMode.INSERT_FIRST, null, null);
     }
 
     public long insertRoundRobin(AEItemKey key, long amount, boolean simulate, boolean global) {
-        return handleInsert(key, amount, simulate, false, global ? DistributionMode.ROUND_ROBIN_GLOBAL : DistributionMode.ROUND_ROBIN_PRIO, null);
+        return handleInsert(key, amount, simulate, false, global ? DistributionMode.ROUND_ROBIN_GLOBAL : DistributionMode.ROUND_ROBIN_PRIO, null, null);
     }
 
     private long insertOrdered(ItemRoutePath[] routes, AEItemKey key, long amount, boolean simulate, boolean atomic) {
@@ -374,7 +381,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         int remaining = maxPerPeriod(route) - simulatedTransfers;
         if (remaining <= 0) return 0;
         int moved = Math.min(amount, remaining);
-        if (!simulatedInserts.reserveFirst(probedStores[i], moved)) return (int) insert(route, key, amount, true);
+        if (!activeReservations.reserveFirst(probedStores[i], moved)) return (int) insert(route, key, amount, true);
         simulatedTransfers += moved;
         simulatedIdlePeriods = 0;
         return moved;
@@ -455,9 +462,10 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         long ins;
         if (!simulate && stockSource != null) {
             ins = atomic ? KeyTransfer.transferBundle(stockSource, handler, key, n) : KeyTransfer.transferKey(stockSource, handler, key, n, transferOrigin);
-        } else if (atomic || transferOrigin != null || (simulate && maxPerPeriod > 0)) {
+        } else if (atomic || transferOrigin != null || providedReservations != null || (simulate && maxPerPeriod > 0)) {
             // 轮询探测只查容量，实际模拟分配才在各子仓预留。出口机械臂也可能把普通分配转换成整批。
-            ins = handler.insertRouted(key, n, simulate, atomic, transferOrigin, simulate && maxPerPeriod > 0 ? simulatedInserts : null);
+            var reservations = providedReservations != null ? providedReservations : simulate && maxPerPeriod > 0 ? simulatedInserts : null;
+            ins = handler.insertRouted(key, n, simulate, atomic, transferOrigin, reservations);
         } else {
             ins = handler.insert(key, n, simulate);
         }
@@ -497,7 +505,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
                 return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic);
             case KEEP_EXACT:
                 long missing = arm.missing(handler, key);
-                if (simulate && maxPerPeriod > 0 && simulatedInserts != null) missing -= simulatedInserts.reserved(KeyTransfer.storageIdentity(handler));
+                if (simulate && (providedReservations != null || maxPerPeriod > 0) && activeReservations != null) missing -= activeReservations.reserved(KeyTransfer.storageIdentity(handler));
                 if (missing <= 0) return 0;
                 return insert(handler, key, amount, simulate, Math.min(allowed, missing), maxPerPeriod, atomic);
             case TRANSFER_EXACT:
