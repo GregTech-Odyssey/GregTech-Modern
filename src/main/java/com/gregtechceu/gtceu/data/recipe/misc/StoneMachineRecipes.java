@@ -634,8 +634,6 @@ public class StoneMachineRecipes {
                         .duration(100)
                         .EUt(VA[ULV])
                         .save();
-            } else if (ConfigHolder.INSTANCE.recipes.removeVanillaBlockRecipes) {
-
             }
         }
 

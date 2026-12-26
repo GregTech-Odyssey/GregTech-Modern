@@ -1,15 +1,12 @@
 package com.gregtechceu.gtceu.common.commands;
 
-import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.data.worldgen.GTOreDefinition;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OreGenerator;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OrePlacer;
 import com.gregtechceu.gtceu.api.gui.factory.GTUIEditorFactory;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
-import com.gregtechceu.gtceu.api.registry.GTRegistry;
 import com.gregtechceu.gtceu.common.commands.arguments.GTRegistryArgument;
-import com.gregtechceu.gtceu.data.pack.GTDynamicDataPack;
 
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandRuntimeException;
@@ -18,7 +15,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,29 +23,16 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.BulkSectionAccess;
 import net.minecraft.world.level.levelgen.structure.templatesystem.AlwaysTrueTest;
 
-import com.google.gson.JsonElement;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
-import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
 
-import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 
 import static net.minecraft.commands.Commands.*;
 
 public class GTCommands {
-
-    private static final SimpleCommandExceptionType ERROR_GIVE_FAILED = new SimpleCommandExceptionType(
-            Component.translatable("command.gtceu.cape.give.failed"));
-    private static final SimpleCommandExceptionType ERROR_TAKE_FAILED = new SimpleCommandExceptionType(
-            Component.translatable("command.gtceu.cape.take.failed"));
-    private static final Dynamic2CommandExceptionType ERROR_USE_FAILED = new Dynamic2CommandExceptionType(
-            (player, cape) -> Component.translatable("command.gtceu.cape.use.failed", player, cape));
 
     // spotless:off
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
@@ -81,25 +64,6 @@ public class GTCommands {
                 return EntityArgument.getPlayers(ctx, "target");
             }
         }
-    }
-
-    private static <T> int dumpDataRegistry(CommandContext<CommandSourceStack> context,
-                                            GTRegistry<ResourceLocation, T> registry, Codec<T> codec, String folder) {
-        Path parent = GTCEu.getGameDir().resolve("gtceu/dumped/data");
-        var ops = RegistryOps.create(JsonOps.INSTANCE, context.getSource().registryAccess());
-        int dumpedCount = 0;
-        for (ResourceLocation id : registry.keys()) {
-            T entry = registry.get(id);
-            JsonElement json = codec.encodeStart(ops, entry).getOrThrow(false, GTCEu.LOGGER::error);
-            GTDynamicDataPack.writeJson(id, folder, parent, json);
-            dumpedCount++;
-        }
-        final int result = dumpedCount;
-        context.getSource().sendSuccess(
-                () -> Component.translatable("command.gtceu.dump_data.success", result,
-                        registry.getRegistryName().toString(), parent.toString()),
-                true);
-        return result;
     }
 
     private static int placeVein(CommandContext<CommandSourceStack> context, BlockPos sourcePos) {
