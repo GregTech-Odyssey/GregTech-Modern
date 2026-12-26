@@ -159,16 +159,8 @@ public class CrateMachine extends MetaMachine
     @Override
     public void onMachinePlaced(@Nullable LivingEntity player, ItemStack stack) {
         IMachineLife.super.onMachinePlaced(player, stack);
-        CompoundTag tag = stack.getTag();
-        if (tag != null) {
-            this.isTaped = tag.getBoolean("taped");
-            if (isTaped) {
-                readInventory(tag.get("inventory"));
-            }
-            tag.remove("taped");
-            this.isTaped = false;
-        }
-        stack.setTag(null);
+        // loadFromItem 已恢复库存，只解封放下的箱子，保留手中剩余箱子的标签。
+        isTaped = false;
     }
 
     @Override
