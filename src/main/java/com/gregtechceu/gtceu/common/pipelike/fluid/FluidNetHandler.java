@@ -10,7 +10,6 @@ import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.FluidFilterCover;
 import com.gregtechceu.gtceu.common.cover.FluidRegulatorCover;
 import com.gregtechceu.gtceu.common.cover.PumpCover;
-import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 
 import net.minecraft.core.Direction;
 
@@ -44,11 +43,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     public static boolean checkImportCover(CoverBehavior cover, boolean onPipe, AEFluidKey key) {
-        if (cover == null) return true;
-        if (cover instanceof FluidFilterCover filter) {
-            return (filter.getFilterMode() != FilterMode.FILTER_BOTH && (filter.getFilterMode() != FilterMode.FILTER_INSERT || !onPipe) && (filter.getFilterMode() != FilterMode.FILTER_EXTRACT || onPipe)) || filter.getFluidFilter().test(Keys.displayFluid(key));
-        }
-        return true;
+        return !(cover instanceof FluidFilterCover filter) || filter.test(onPipe ? IO.IN : IO.OUT, key.getReadOnlyStack());
     }
 
     public long fillFirst(AEFluidKey key, long amount, boolean simulate) {
@@ -82,8 +77,8 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
         IKeyHandler<AEFluidKey> neighbourHandler = routePath.getHandler(net.getLevel());
         if (neighbourHandler == null) return 0;
 
-        // Check for FluidRegulatorCover at target pipe endpoint or destination tile
         CoverBehavior pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
+        if (pipeCover instanceof FluidFilterCover filter && !filter.test(IO.OUT, key.getReadOnlyStack())) return 0;
         CoverBehavior tileCover = getCoverOnPipeNeighbour(routePath.getTargetPipe(), routePath.getTargetFacing());
         if (pipeCover instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.OUT) {
             return fillOverFluidRegulator(neighbourHandler, regulator, key, amount, simulate, allowed, ignoreLimit);

@@ -947,7 +947,7 @@ public class MetaMachine implements ISync, ITickSubscription, IFancyTooltip, IPa
 
         @Override
         public boolean matches(AEKey key) {
-            return !cover.getFilterMode().filters(io) || key instanceof AEItemKey itemKey && cover.getItemFilter().test(itemKey.getReadOnlyStack());
+            return key instanceof AEItemKey itemKey && cover.test(io, itemKey.getReadOnlyStack());
         }
     }
 
@@ -955,7 +955,7 @@ public class MetaMachine implements ISync, ITickSubscription, IFancyTooltip, IPa
 
         @Override
         public boolean matches(AEKey key) {
-            return !cover.getFilterMode().filters(io) || key instanceof AEFluidKey fluidKey && cover.getFluidFilter().test(fluidKey.getReadOnlyStack());
+            return key instanceof AEFluidKey fluidKey && cover.test(io, fluidKey.getReadOnlyStack());
         }
     }
 }

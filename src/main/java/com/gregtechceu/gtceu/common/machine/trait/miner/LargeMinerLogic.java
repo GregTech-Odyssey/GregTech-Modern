@@ -9,11 +9,9 @@ import com.gregtechceu.gtceu.api.transfer.key.Keys;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkAccess;
 
 import appeng.api.stacks.AEItemKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
@@ -49,37 +47,21 @@ public class LargeMinerLogic extends MinerLogic {
 
     @Override
     public void initPos(@NotNull BlockPos pos, int currentRadius) {
-        if (!isChunkMode) {
-            super.initPos(pos, currentRadius);
-        } else {
-            Direction dir = super.getDir();
-            ServerLevel world = (ServerLevel) this.getMachine().getLevel();
-            ChunkAccess origin = world.getChunk(pos);
-            ChunkPos startPos = (world.getChunk(origin.getPos().x - currentRadius / CHUNK_LENGTH, origin.getPos().z - currentRadius / CHUNK_LENGTH)).getPos();
-            x = startPos.getMinBlockX();
-            if (dir == Direction.UP) {
-                y = pos.getY() + 1;
-            } else {
-                y = pos.getY() - 1;
-            }
-            z = startPos.getMinBlockZ();
-            startX = startPos.getMinBlockX();
-            startY = pos.getY();
-            startZ = startPos.getMinBlockZ();
-            mineX = startPos.getMinBlockX();
-            if (dir == Direction.UP) {
-                mineY = pos.getY() + 1;
-            } else {
-                mineY = pos.getY() - 1;
-            }
-            mineZ = startPos.getMinBlockZ();
-            if (dir == Direction.UP) {
-                pipeY = pos.getY() + 1;
-            } else {
-                pipeY = pos.getY() - 1;
-            }
-            onRemove();
-        }
+        // 成形时传入控制器坐标，手动重置后的扫描范围则以钻头为中心。管道始终在原采矿方向的一侧。
+        if (startY == pos.getY() && (pipeY > startY) == (dir == Direction.UP) && pos.equals(getMachine().getPos()) &&
+                (matchesArea(pos, currentRadius) || matchesArea(getMiningPos(), currentRadius)))
+            return;
+        super.initPos(pos, currentRadius);
+    }
+
+    private boolean matchesArea(BlockPos pos, int radius) {
+        return startX == getStartCoordinate(pos.getX(), radius) && startZ == getStartCoordinate(pos.getZ(), radius);
+    }
+
+    @Override
+    protected int getStartCoordinate(int center, int radius) {
+        if (!isChunkMode) return super.getStartCoordinate(center, radius);
+        return SectionPos.sectionToBlockCoord(SectionPos.blockToSectionCoord(center) - radius / CHUNK_LENGTH);
     }
 
     /** 非精准模式时做后处理：把矿石方块按研磨机配方加工成粉碎矿。 */

@@ -9,6 +9,8 @@ import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockDisplayText;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.content.KeyIngredient;
+import com.gregtechceu.gtceu.api.recipe.handler.ActionResult;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandlerHolder;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.recipe.modifier.ParallelLogic;
@@ -21,10 +23,12 @@ import com.gregtechceu.gtceu.utils.GTMath;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
 import appeng.api.stacks.AEFluidKey;
+import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.gto.datasynclib.util.holder.ObjHolder;
 import lombok.Getter;
@@ -38,19 +42,28 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @MethodsReturnNonnullByDefault
 public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMachine {
 
-    private static final AEFluidKey OXYGEN = AEFluidKey.of(GTMaterials.Oxygen.getFluid());
-    private static final AEFluidKey LIQUID_OXYGEN = AEFluidKey.of(GTMaterials.Oxygen.getFluid(FluidStorageKeys.LIQUID));
-    private static final AEFluidKey LUBRICANT = AEFluidKey.of(GTMaterials.Lubricant.getFluid());
+    private static final KeyIngredient LUBRICANT = KeyIngredient.exact(AEFluidKey.of(GTMaterials.Lubricant.getFluid()));
+    private static final int LUBRICANT_INTERVAL = 72;
     @Getter
     private final int tier;
-    // runtime
+    private final KeyIngredient oxygen;
+    private final int oxygenAmount;
+    @SaveToDisk
+    @Nullable
+    private BlockPos inputPart;
+    @SaveToDisk(defaultValue = "-1")
+    private int inputIndex = -1;
+    @SaveToDisk(defaultValue = "false")
     @SyncToClient
-    private boolean isOxygenBoosted = false;
-    private int runningTimer = 0;
+    private boolean isOxygenBoosted;
+    @SaveToDisk(defaultValue = "-1")
+    private int lubricantTicks = -1;
 
     public LargeCombustionEngineMachine(MetaMachineBlockEntity holder, int tier) {
         super(holder);
         this.tier = tier;
+        this.oxygen = KeyIngredient.exact(AEFluidKey.of(isExtreme() ? GTMaterials.Oxygen.getFluid(FluidStorageKeys.LIQUID) : GTMaterials.Oxygen.getFluid()));
+        this.oxygenAmount = isExtreme() ? 4 : 1;
     }
 
     private boolean isIntakesObstructed() {
@@ -103,44 +116,128 @@ public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMach
      */
     @Nullable
     public static GTRecipe recipeModifier(IRecipeHandlerHolder machine, RecipeHandlerUnit unit, GTRecipe recipe) {
-        if (!(machine instanceof LargeCombustionEngineMachine engineMachine)) {
+        if (!(machine instanceof LargeCombustionEngineMachine engine)) return null;
+        long EUt = recipe.getOutputEUt();
+        if (EUt == 0) return null;
+        if (engine.isIntakesObstructed()) {
+            machine.setIdleReason(Component.translatable("gtceu.issue.intake_obstructed"));
             return null;
         }
-        long EUt = recipe.getOutputEUt();
-        // has lubricant
-        if (EUt > 0 && !engineMachine.isIntakesObstructed() && engineMachine.inputFluid(LUBRICANT, 1)) {
-            var maxParallel = engineMachine.getOverclockVoltage() / EUt; // get maximum parallel
-            var actualParallel = ParallelLogic.getMaxParallelAmount(engineMachine, unit, recipe, maxParallel);
+        if (engine.lubricantTicks <= 0 && !unit.consume(LUBRICANT, 1, true)) {
+            machine.setIdleReason(Component.translatable("gtceu.issue.no_lubricant"));
+            return null;
+        }
+
+        // ParallelLogic also reads getOverclockVoltage(). A preview must not change the running recipe.
+        boolean boosted = engine.isBoostAllowed() && unit.consume(engine.oxygen, engine.oxygenAmount, true);
+        boolean previous = engine.isOxygenBoosted;
+        try {
+            engine.isOxygenBoosted = boosted;
+            long voltage = engine.getOverclockVoltage();
+            long maxParallel = voltage / EUt;
+            long actualParallel = ParallelLogic.getMaxParallelAmount(engine, unit, recipe, maxParallel);
             if (actualParallel == 0) {
-                if (maxParallel == 0) machine.setIdleReason(Component.translatable("gtceu.issue.output_power_low", ElectricText.power(EUt), ElectricText.power(engineMachine.getOverclockVoltage())));
+                if (maxParallel == 0) machine.setIdleReason(Component.translatable("gtceu.issue.output_power_low", ElectricText.power(EUt), ElectricText.power(voltage)));
                 return null;
             }
-            double eutMultiplier = actualParallel * engineMachine.getProductionBoost();
             recipe.modifier(actualParallel, false);
-            recipe.euMultiplier(eutMultiplier);
+            recipe.euMultiplier(actualParallel * engine.getProductionBoost());
             return recipe;
+        } finally {
+            engine.isOxygenBoosted = previous;
         }
-        if (EUt > 0) machine.setIdleReason(Component.translatable(engineMachine.isIntakesObstructed() ? "gtceu.issue.intake_obstructed" : "gtceu.issue.no_lubricant"));
-        return null;
     }
 
     @Override
-    public void onWorking() {
-        super.onWorking();
-        // check lubricant
-        if (runningTimer % 72 == 0) {
-            // insufficient lubricant
-            if (!inputFluid(LUBRICANT, 1)) {
-                recipeLogic.interruptRecipe(Component.translatable("gtceu.issue.no_lubricant"));
-                return;
+    public void beforeWorking(RecipeHandlerUnit unit, GTRecipe recipe) {
+        rememberInput(unit);
+        isOxygenBoosted = isBoostedRecipe(recipe);
+        if (lubricantTicks < 0) lubricantTicks = 0;
+        super.beforeWorking(unit, recipe);
+    }
+
+    @Override
+    public void afterWorking() {
+        super.afterWorking();
+        isOxygenBoosted = false;
+    }
+
+    private static boolean isBoostedRecipe(GTRecipe recipe) {
+        return recipe.getOutputEUt() > recipe.definition.getOutputEUt() * recipe.parallels;
+    }
+
+    private void rememberInput(RecipeHandlerUnit unit) {
+        inputPart = unit.part == null ? null : unit.part.self().getPos();
+        inputIndex = 0;
+        for (var input : getInputUnits()) {
+            if (input == unit) break;
+            if (input.color == unit.color && input.part == unit.part) inputIndex++;
+        }
+    }
+
+    @Nullable
+    private RecipeHandlerUnit workingInput(GTRecipe recipe) {
+        var unit = recipeLogic.getLastOriginUnit();
+        if (unit != null) return unit;
+        // Reloading or regrouping clears the cached unit. Multiple slots can share a part and color.
+        int index = inputIndex;
+        var inputs = getInputUnits();
+        for (int i = 0; i < inputs.size(); i++) {
+            var input = inputs.get(i);
+            if (input.color != recipe.outputColor) continue;
+            if (inputIndex < 0) {
+                // Old saves only recorded the color. Recover the input only when it is unambiguous.
+                if (unit != null) {
+                    setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
+                    return null;
+                }
+                unit = input;
+                continue;
             }
+            if (inputPart == null ? input.part != null : input.part == null || !inputPart.equals(input.part.self().getPos())) continue;
+            if (index-- == 0) return input;
         }
-        // check boost fluid
-        if (isBoostAllowed()) {
-            this.isOxygenBoosted = isExtreme() ? inputFluid(LIQUID_OXYGEN, 4) : inputFluid(OXYGEN, 1);
+        if (unit != null) rememberInput(unit);
+        else setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
+        return unit;
+    }
+
+    @Override
+    public boolean handleTickRecipe(GTRecipe recipe) {
+        if (lubricantTicks < 0) {
+            // Older saves kept the modified EU/t and parallels, but neither boost nor lubricant time.
+            isOxygenBoosted = isBoostedRecipe(recipe);
+            lubricantTicks = 0;
         }
-        runningTimer++;
-        if (runningTimer > 72000) runningTimer %= 72000; // reset once every hour of running
+        if (isOxygenBoosted || lubricantTicks == 0) {
+            if (!matchTickRecipe(recipe)) return false;
+            var unit = workingInput(recipe);
+            if (unit == null || !consumeWorkingFluids(unit)) return false;
+        }
+        if (!super.handleTickRecipe(recipe)) return false;
+        lubricantTicks--;
+        return true;
+    }
+
+    private boolean consumeWorkingFluids(RecipeHandlerUnit unit) {
+        if (lubricantTicks == 0) {
+            // Check both supplies before drawing. Only consume from slots available outside recipe inputs.
+            if (isOxygenBoosted && !unit.consume(oxygen, oxygenAmount, true)) {
+                setIdleReason(ActionResult.failInsufficientIn(oxygen, oxygenAmount));
+                return false;
+            }
+            if (!unit.consume(LUBRICANT, 1, false)) {
+                setIdleReason(Component.translatable("gtceu.issue.no_lubricant"));
+                return false;
+            }
+            // Keep the paid interval if a fallible oxygen source fails to commit.
+            lubricantTicks = LUBRICANT_INTERVAL;
+        }
+        if (isOxygenBoosted && !unit.consume(oxygen, oxygenAmount, false)) {
+            setIdleReason(ActionResult.failInsufficientIn(oxygen, oxygenAmount));
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -159,11 +256,11 @@ public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMach
         } else {
             builder.addEnergyProductionAmpsLine(GTValues.V[tier] * 3, 3);
         }
-        if (isActive() && isWorkingEnabled()) {
+        if (recipeLogic.isWorking()) {
             builder.addCurrentEnergyProductionLine(recipeLogic.getLastRecipe() != null ? recipeLogic.getLastRecipe().getOutputEUt() : 0);
         }
         builder.addFuelNeededLine(getRecipeFluidInputInfo(), recipeLogic.getDuration());
-        if (isFormed && isOxygenBoosted) {
+        if (isFormed && recipeLogic.isWorking() && isOxygenBoosted) {
             final var key = isExtreme() ? "gtceu.multiblock.large_combustion_engine.liquid_oxygen_boosted" : "gtceu.multiblock.large_combustion_engine.oxygen_boosted";
             builder.addCustom(tl -> tl.add(Component.translatable(key).withStyle(ChatFormatting.AQUA)));
         }

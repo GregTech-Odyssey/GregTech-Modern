@@ -14,7 +14,6 @@ import com.gregtechceu.gtceu.common.cover.ConveyorCover;
 import com.gregtechceu.gtceu.common.cover.ItemFilterCover;
 import com.gregtechceu.gtceu.common.cover.RobotArmCover;
 import com.gregtechceu.gtceu.common.cover.data.DistributionMode;
-import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 import com.gregtechceu.gtceu.utils.FacingPos;
 
 import net.minecraft.core.Direction;
@@ -90,11 +89,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     public static boolean checkImportCover(CoverBehavior cover, boolean onPipe, AEItemKey key) {
-        if (cover == null) return true;
-        if (cover instanceof ItemFilterCover filter) {
-            return (filter.getFilterMode() != FilterMode.FILTER_BOTH && (filter.getFilterMode() != FilterMode.FILTER_INSERT || !onPipe) && (filter.getFilterMode() != FilterMode.FILTER_EXTRACT || onPipe)) || filter.getItemFilter().test(Keys.displayStack(key));
-        }
-        return true;
+        return !(cover instanceof ItemFilterCover filter) || filter.test(onPipe ? IO.IN : IO.OUT, key.getReadOnlyStack());
     }
 
     public long insertFirst(AEItemKey key, long amount, boolean simulate) {

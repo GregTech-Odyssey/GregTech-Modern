@@ -22,14 +22,16 @@ import net.minecraftforge.common.Tags;
 
 import appeng.api.stacks.AEItemKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
+import com.gto.datasynclib.datastream.codec.ValueOps;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongArrays;
 import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class MinerLogic extends RecipeLogic {
@@ -47,7 +49,9 @@ public class MinerLogic extends RecipeLogic {
     protected ItemStack pickaxeTool;
     /** 方块掉落缓存：一台矿机一个。 */
     protected final BlockDropCache dropCache;
-    protected final LinkedList<BlockPos> blocksToMine = new LinkedList<>();
+    // 每批按扫描顺序的逆序保存，从尾部取出最早发现的矿石。
+    @SaveToDisk(saveEmpty = true)
+    protected final LongArrayList blocksToMine = new LongArrayList();
     protected final ArrayList<ItemStack> blockDrops = new ArrayList<>();
     private final ArrayList<AEItemKey> dropKeys = new ArrayList<>();
     private final LongArrayList dropAmounts = new LongArrayList();
@@ -258,6 +262,19 @@ public class MinerLogic extends RecipeLogic {
     }
 
     @Override
+    public void readCustomSaveData(Map<String, Object> data, ValueOps ops) {
+        // 旧存档只有已经向前扫描的游标，从上次采矿位置补扫。新存档即使队列为空也保留字段。
+        if (!data.containsKey("blocksToMine")) {
+            blocksToMine.clear();
+            if (data.containsKey("mineX")) {
+                data.put("x", data.get("mineX"));
+                data.put("y", data.get("mineY"));
+                data.put("z", data.get("mineZ"));
+            }
+        }
+    }
+
+    @Override
     public void resetRecipeLogic() {
         super.resetRecipeLogic();
         resetArea(false);
@@ -306,18 +323,16 @@ public class MinerLogic extends RecipeLogic {
             // check if the miner needs new blocks to mine and get them if needed
             checkBlocksToMine();
             // if there are blocks to mine and the correct amount of time has passed, do the mining
-            if (getOffsetTimer() % getActiveSpeed() == 0 && !blocksToMine.isEmpty()) {
+            if (!blocksToMine.isEmpty() && getOffsetTimer() % getActiveSpeed() == 0) {
                 var blockDrops = this.blockDrops;
                 blockDrops.clear();
-                BlockState blockState = serverLevel.getBlockState(blocksToMine.getFirst());
-                // check to make sure the ore is still there,
-                while (!blockState.is(Tags.Blocks.ORES)) {
-                    blocksToMine.removeFirst();
-                    if (blocksToMine.isEmpty()) break;
-                    blockState = serverLevel.getBlockState(blocksToMine.getFirst());
-                }
-                // When we are here we have an ore to mine! I'm glad we aren't threaded
-                if (!blocksToMine.isEmpty() & blockState.is(Tags.Blocks.ORES)) {
+                while (!blocksToMine.isEmpty()) {
+                    var pos = BlockPos.of(blocksToMine.topLong());
+                    var blockState = serverLevel.getBlockState(pos);
+                    if (!canMineOre(serverLevel, pos, blockState)) {
+                        blocksToMine.popLong();
+                        continue;
+                    }
                     // get the block's drops.
                     if (isSilkTouchActive()) {
                         getSilkTouchDrops(blockDrops, blockState);
@@ -326,26 +341,20 @@ public class MinerLogic extends RecipeLogic {
                         if (hasPostProcessing()) {
                             doPostProcessing(blockDrops, blockState);
                         } else {
-                            getRegularBlockDrops(blockDrops, blockState, blocksToMine.getFirst());
+                            getRegularBlockDrops(blockDrops, blockState, pos);
                         }
                         // 时运：按原版骰点额外加产出，不使用原版的战利品函数
                         applyFortune(blockDrops, serverLevel);
                     }
                     // try to insert them
-                    mineAndInsertItems(blockDrops, serverLevel);
+                    mineAndInsertItems(blockDrops, serverLevel, pos);
+                    break;
                 }
+                checkBlocksToMine();
             }
             if (blocksToMine.isEmpty()) {
-                // there were no blocks to mine, so the current position is the previous position
-                x = mineX;
-                y = mineY;
-                z = mineZ;
-                // attempt to get more blocks to mine, if there are none, the miner is done mining
-                blocksToMine.addAll(getBlocksToMine());
-                if (blocksToMine.isEmpty()) {
-                    this.isDone = true;
-                    this.setStatus(IDLE);
-                }
+                this.isDone = true;
+                this.setStatus(IDLE);
             }
         } else {
             // machine isn't working enabled
@@ -423,18 +432,18 @@ public class MinerLogic extends RecipeLogic {
      *
      * @param blockDrops the List of items to insert
      * @param world      the {@link ServerLevel} the miner is in
+     * @param pos        the ore at the head of the queue
      */
-    private void mineAndInsertItems(List<ItemStack> blockDrops, ServerLevel world) {
+    private void mineAndInsertItems(List<ItemStack> blockDrops, ServerLevel world, BlockPos pos) {
         // If the block's drops can fit in the inventory, move the previously mined position to the block
         // replace the ore block with cobblestone instead of breaking it to prevent mob spawning
         // remove the ore block's position from the mining queue
         if (outputDrops(blockDrops)) {
-            var pos = blocksToMine.getFirst();
             setBlock(world, pos);
             mineX = pos.getX();
             mineZ = pos.getZ();
             mineY = pos.getY();
-            blocksToMine.removeFirst();
+            blocksToMine.popLong();
             onMineOperation();
             // if the inventory was previously considered full, mark it as not since an item was able to fit
             isInventoryFull = false;
@@ -478,29 +487,19 @@ public class MinerLogic extends RecipeLogic {
      * @param currentRadius the currently set mining radius
      */
     public void initPos(@NotNull BlockPos pos, int currentRadius) {
-        x = pos.getX() - currentRadius;
-        z = pos.getZ() - currentRadius;
-        if (dir == Direction.UP) {
-            y = pos.getY() + 1;
-        } else {
-            y = pos.getY() - 1;
-        }
-        startX = pos.getX() - currentRadius;
-        startZ = pos.getZ() - currentRadius;
+        blocksToMine.clear();
+        isInventoryFull = false;
+        startX = getStartCoordinate(pos.getX(), currentRadius);
+        startZ = getStartCoordinate(pos.getZ(), currentRadius);
         startY = pos.getY();
-        if (dir == Direction.UP) {
-            pipeY = pos.getY() + 1;
-        } else {
-            pipeY = pos.getY() - 1;
-        }
-        mineX = pos.getX() - currentRadius;
-        mineZ = pos.getZ() - currentRadius;
-        if (dir == Direction.UP) {
-            mineY = pos.getY() + 1;
-        } else {
-            mineY = pos.getY() - 1;
-        }
+        x = mineX = startX;
+        z = mineZ = startZ;
+        y = mineY = pipeY = startY + dir.getStepY();
         onRemove();
+    }
+
+    protected int getStartCoordinate(int center, int radius) {
+        return center - radius;
     }
 
     /**
@@ -516,7 +515,9 @@ public class MinerLogic extends RecipeLogic {
      * Checks whether there are any more blocks to mine, if there are currently none queued
      */
     public void checkBlocksToMine() {
-        if (blocksToMine.isEmpty()) blocksToMine.addAll(getBlocksToMine());
+        if (!blocksToMine.isEmpty()) return;
+        scanBlocks();
+        LongArrays.reverse(blocksToMine.elements(), 0, blocksToMine.size());
     }
 
     /**
@@ -526,25 +527,21 @@ public class MinerLogic extends RecipeLogic {
         initPos(getMiningPos(), currentRadius);
         if (this.isDone) this.setWorkingEnabled(false);
         this.isDone = false;
-        if (checkToMine) {
-            blocksToMine.clear();
-            checkBlocksToMine();
-        }
+        if (checkToMine) checkBlocksToMine();
     }
 
-    /**
-     * Gets the blocks to mine
-     *
-     * @return a {@link LinkedList} of {@link BlockPos} for each ore to mine
-     */
-    private LinkedList<BlockPos> getBlocksToMine() {
-        LinkedList<BlockPos> blocks = new LinkedList<>();
+    private static boolean canMineOre(Level level, BlockPos pos, BlockState state) {
+        return state.is(Tags.Blocks.ORES) && state.getDestroySpeed(level, pos) >= 0 && level.getBlockEntity(pos) == null;
+    }
+
+    private void scanBlocks() {
         // determine how many blocks to retrieve this time
         var level = getMachine().getLevel();
         assert level != null;
         double quotient = getQuotient(getMeanTickTime(level));
         int calcAmount = quotient < 1 ? 1 : (int) (Math.min(quotient, Short.MAX_VALUE));
         int calculated = 0;
+        var blockPos = new BlockPos.MutableBlockPos();
         if (this.minBuildHeight == Integer.MAX_VALUE) this.minBuildHeight = level.getMinBuildHeight();
         if (this.maxBuildHeight == Integer.MAX_VALUE) this.maxBuildHeight = level.getMaxBuildHeight();
         // keep getting blocks until the target amount is reached
@@ -555,10 +552,10 @@ public class MinerLogic extends RecipeLogic {
                 if (z <= startZ + currentRadius * 2) {
                     // check every block along the x-axis
                     if (x <= startX + currentRadius * 2) {
-                        BlockPos blockPos = new BlockPos(x, y, z);
+                        blockPos.set(x, y, z);
                         BlockState state = level.getBlockState(blockPos);
-                        if (state.getDestroySpeed(level, blockPos) >= 0 && level.getBlockEntity(blockPos) == null && state.is(Tags.Blocks.ORES)) {
-                            blocks.addLast(blockPos);
+                        if (canMineOre(level, blockPos, state)) {
+                            blocksToMine.add(blockPos.asLong());
                         }
                         // move to the next x position
                         ++x;
@@ -576,11 +573,10 @@ public class MinerLogic extends RecipeLogic {
                         --y;
                     }
                 }
-            } else return blocks;
+            } else return;
             // only count iterations where blocks were found
-            if (!blocks.isEmpty()) calculated++;
+            if (!blocksToMine.isEmpty()) calculated++;
         }
-        return blocks;
     }
 
     /**

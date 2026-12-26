@@ -5,10 +5,10 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.data.chemical.material.properties.ItemPipeProperties;
 import com.gregtechceu.gtceu.api.pipenet.PipeNetWalker;
+import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.common.blockentity.ItemPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.ItemFilterCover;
 import com.gregtechceu.gtceu.common.cover.ShutterCover;
-import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -113,6 +113,14 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         }
     }
 
+    private record CoverFilter(ItemFilterCover cover, IO io) implements Predicate<ItemStack> {
+
+        @Override
+        public boolean test(ItemStack stack) {
+            return cover.test(io, stack);
+        }
+    }
+
     @Override
     protected boolean isValidPipe(ItemPipeBlockEntity currentPipe, ItemPipeBlockEntity neighbourPipe, BlockPos pipePos,
                                   Direction faceToNeighbour) {
@@ -121,16 +129,14 @@ public final class ItemNetWalker extends PipeNetWalker<ItemPipeBlockEntity, Item
         List<Predicate<ItemStack>> filters = new ArrayList<>();
         if (thisCover instanceof ShutterCover shutter) {
             filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (thisCover instanceof ItemFilterCover itemFilterCover &&
-                itemFilterCover.getFilterMode() != FilterMode.FILTER_INSERT) {
-                    filters.add(itemFilterCover.getItemFilter());
-                }
+        } else if (thisCover instanceof ItemFilterCover filter) {
+            filters.add(new CoverFilter(filter, IO.OUT));
+        }
         if (neighbourCover instanceof ShutterCover shutter) {
             filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (neighbourCover instanceof ItemFilterCover itemFilterCover &&
-                itemFilterCover.getFilterMode() != FilterMode.FILTER_EXTRACT) {
-                    filters.add(itemFilterCover.getItemFilter());
-                }
+        } else if (neighbourCover instanceof ItemFilterCover filter) {
+            filters.add(new CoverFilter(filter, IO.IN));
+        }
         if (!filters.isEmpty()) {
             nextFilters.put(faceToNeighbour, filters);
         }
