@@ -10,8 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.LogicalSide;
 
 import com.google.common.collect.Lists;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.gto.registrate.AbstractRegistrate;
 import lombok.extern.log4j.Log4j2;
 
@@ -27,8 +25,6 @@ import javax.annotation.Nullable;
 
 @Log4j2
 public class RegistrateAdvancementProvider implements RegistrateProvider, Consumer<Advancement> {
-
-    private static final Gson GSON = (new GsonBuilder()).setPrettyPrinting().create();
 
     private final AbstractRegistrate<?> owner;
     private final PackOutput packOutput;

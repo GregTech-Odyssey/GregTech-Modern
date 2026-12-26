@@ -72,7 +72,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
 public class ItemCollectorMachine extends TieredEnergyMachine implements IAutoOutputItem, IFancyUIMachine, IMachineLife, IWorkable {
 
     private static final int[] INVENTORY_SIZES = { 4, 9, 16, 25, 25 };
-    private static final double MOTION_MULTIPLIER = 0.04;
     private static final int BASE_EU_CONSUMPTION = 6;
     @Getter
     @SaveToDisk

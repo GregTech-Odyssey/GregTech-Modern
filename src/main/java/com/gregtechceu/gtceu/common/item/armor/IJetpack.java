@@ -183,9 +183,4 @@ public interface IJetpack {
 
         player.inventoryMenu.sendAllDataToRemote();
     }
-
-    private static void addYMotion(Player player, double value) {
-        var motion = player.getDeltaMovement();
-        player.addDeltaMovement(new Vec3(motion.x(), value, motion.z()));
-    }
 }
