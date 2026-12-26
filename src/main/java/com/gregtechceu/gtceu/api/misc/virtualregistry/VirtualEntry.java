@@ -19,6 +19,8 @@ public abstract class VirtualEntry implements INBTSerializable<CompoundTag> {
     private int color = -1;
     @Getter
     private String colorStr = DEFAULT_COLOR;
+    // 仅统计已加载的服务端覆盖板，停机不解除绑定。读档后由覆盖板重新登记。
+    private int linkedCovers;
 
     public abstract EntryTypes<? extends VirtualEntry> getType();
 
@@ -63,8 +65,18 @@ public abstract class VirtualEntry implements INBTSerializable<CompoundTag> {
         if (nbt.contains(DESC_KEY)) this.description = nbt.getString(DESC_KEY);
     }
 
+    /** Registers one loaded server cover, including a cover with transfers disabled. */
+    public void linkCover() {
+        linkedCovers++;
+    }
+
+    /** Releases one matching server-side registration before checking whether the channel can be removed. */
+    public void unlinkCover() {
+        linkedCovers--;
+    }
+
     public boolean canRemove() {
-        return this.description.isEmpty();
+        return linkedCovers == 0 && description.isEmpty();
     }
 
     @NotNull

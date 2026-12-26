@@ -36,10 +36,8 @@ public class EnderRedstoneLinkCover extends AbstractEnderLinkCover<VirtualRedsto
 
     @Override
     public void onLoad() {
+        if (!isRemote() && uuid == null) uuid = UUID.randomUUID();
         super.onLoad();
-        if (isRemote()) return;
-        if (uuid == null) uuid = UUID.randomUUID();
-        setVirtualEntry();
     }
 
     @Override

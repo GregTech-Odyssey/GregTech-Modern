@@ -41,6 +41,10 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
 
     public static final Pattern COLOR_INPUT_PATTERN = Pattern.compile("^[0-9a-fA-F]{0,8}$");
     protected final ConditionalSubscriptionHandler subscriptionHandler;
+    // 覆盖板自身的存盘数据可能是快照。解绑时只使用服务端实际登记过的实例和原所属人。
+    private VirtualEntry linkedEntry;
+    private UUID linkedOwner;
+    private String linkedName;
     @SaveToDisk(defaultValue = "FFFFFFFF")
     @SyncToClient
     protected String colorStr = VirtualEntry.DEFAULT_COLOR;
@@ -70,6 +74,7 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
     @Override
     public void onLoad() {
         super.onLoad();
+        if (!isRemote()) setVirtualEntry();
         subscriptionHandler.initialize(coverHolder.getLevel());
     }
 
@@ -87,18 +92,14 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
     public void onRemoved() {
         super.onRemoved();
         subscriptionHandler.unsubscribe();
-        if (!isRemote()) {
-            VirtualEnderRegistry.getInstance().deleteEntryIf(getOwner(), getEntryType(), getChannelName(), VirtualEntry::canRemove);
-        }
+        releaseChannel();
     }
 
     @Override
     public void onUnload() {
         super.onUnload();
         subscriptionHandler.unsubscribe();
-        if (!isRemote()) {
-            VirtualEnderRegistry.getInstance().deleteEntryIf(getOwner(), getEntryType(), getChannelName(), VirtualEntry::canRemove);
-        }
+        releaseChannel();
     }
 
     @Override
@@ -139,7 +140,7 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
     }
 
     protected boolean isSubscriptionActive() {
-        return isWorkingEnabled;
+        return isWorkingEnabled && linkedEntry != null;
     }
 
     protected abstract String identifier();
@@ -149,48 +150,64 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
     protected abstract void setEntry(VirtualEntry entry);
 
     protected final String getChannelName() {
-        return identifier() + this.colorStr;
+        return linkedName == null ? identifier() + colorStr : linkedName;
     }
 
     protected void setChannelName(String name) {
         if (isRemote()) return;
-        var oldChannel = getChannelName();
-        this.colorStr = name;
-        // 先加入新頻道（setEntry 會順便把自己從舊 entry 移除），再回頭清舊 entry；
-        // 反過來做的話舊頻道永遠會因為「自己還在成員裡」而通不過 canRemove()。
+        colorStr = name;
         setVirtualEntry();
-        VirtualEnderRegistry.getInstance().deleteEntryIf(getOwner(), getEntryType(), oldChannel, VirtualEntry::canRemove);
+        coverHolder.onChanged();
     }
 
     protected final String getChannelName(VirtualEntry entry) {
-        return identifier() + entry.getColorStr();
+        return entry == linkedEntry ? linkedName : identifier() + entry.getColorStr();
     }
 
     protected void setPermission(Permissions permission) {
         if (isRemote()) return;
-        var oldOwner = getOwner();
-        var oldChannel = getChannelName();
         this.permission = permission;
         setVirtualEntry();
-        VirtualEnderRegistry.getInstance().deleteEntryIf(oldOwner, getEntryType(), oldChannel, VirtualEntry::canRemove);
+        coverHolder.onChanged();
     }
 
     protected void setVirtualEntry() {
-        setEntry(VirtualEnderRegistry.getInstance().getOrCreateEntry(getOwner(), getEntryType(), getChannelName()));
-        getEntry().setColor(this.colorStr);
-        subscriptionHandler.updateSubscription();
+        var owner = getOwner();
+        var registry = VirtualEnderRegistry.getInstance();
+        var prefix = identifier();
+        var name = registry.resolveChannelName(owner, getEntryType(), prefix, colorStr);
+        colorStr = name.substring(prefix.length());
+        var entry = registry.getOrCreateEntry(owner, getEntryType(), name);
+        if (entry == linkedEntry) return;
+
+        entry.setColor(colorStr);
+        // 红石覆盖板在 setEntry 中退出旧频道，随后才能判断旧频道是否可删。
+        setEntry(entry);
+        entry.linkCover();
+        releaseChannel();
+        linkedEntry = entry;
+        linkedOwner = owner;
+        linkedName = name;
+    }
+
+    private void releaseChannel() {
+        if (linkedEntry == null) return;
+        linkedEntry.unlinkCover();
+        if (linkedEntry.canRemove()) {
+            VirtualEnderRegistry.getInstance().deleteEntryIf(linkedOwner, getEntryType(), linkedName, entry -> entry == linkedEntry);
+        }
+        linkedEntry = null;
+        linkedName = null;
+        linkedOwner = null;
     }
 
     protected abstract EntryTypes<T> getEntryType();
 
     protected void update() {
-        if (isWorkingEnabled && !isRemote()) {
-            var entry = VirtualEnderRegistry.getInstance().getOrCreateEntry(getOwner(), getEntryType(), getChannelName());
-            if (!entry.getColorStr().equals(this.colorStr)) {
-                entry.setColor(this.colorStr);
-            }
-            if (!getEntry().equals(entry)) {
-                setEntry(entry);
+        if (isSubscriptionActive() && !isRemote()) {
+            var owner = getOwner();
+            if (!Objects.equals(owner, linkedOwner) || VirtualEnderRegistry.getInstance().getEntry(owner, getEntryType(), linkedName) != linkedEntry) {
+                setVirtualEntry();
             }
             transfer();
         }
