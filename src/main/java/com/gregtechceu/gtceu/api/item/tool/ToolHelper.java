@@ -310,15 +310,16 @@ public final class ToolHelper {
     }
 
     public static boolean areaOfEffectBlockBreakRoutine(ItemStack stack, ServerPlayer player, BlockPos targeted) {
-        int remainingUses = stack.getMaxDamage() - stack.getDamageValue();
         var harvestableBlocks = getHarvestableBlocks(stack, player);
         if (harvestableBlocks.isEmpty()) return false;
-        boolean electric = stack.getItem() instanceof IGTTool tool && tool.isElectric();
+        boolean usesDurability = !player.isCreative() && !ToolData.isUnbreakable(stack);
+        int maxDamage = stack.getMaxDamage();
         for (BlockPos pos : harvestableBlocks) {
-            if (!breakBlockRoutine(player, stack, pos, pos.equals(targeted))) return true;
-            remainingUses--;
-            if (!electric && remainingUses == 0) return true;
-            if (!ItemStack.isSameItem(player.getMainHandItem(), stack)) return true;
+            // Forge 会在 onBlockStartBreak 返回后采掘目标方块，最后一次使用留给它。
+            if (pos.equals(targeted)) continue;
+            if (usesDurability && stack.getDamageValue() >= maxDamage) return true;
+            if (!breakBlockRoutine(player, stack, pos, false)) return true;
+            if (stack.isEmpty() || !ItemStack.isSameItem(player.getMainHandItem(), stack)) return true;
         }
         return true;
     }
