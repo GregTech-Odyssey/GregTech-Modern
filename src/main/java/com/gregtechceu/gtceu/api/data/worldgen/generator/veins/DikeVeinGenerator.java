@@ -60,8 +60,9 @@ public class DikeVeinGenerator extends VeinGenerator {
     public Long2ObjectMap<SectionOreBlockPlacer> generate(WorldGenLevel level, RandomSource random, GTOreDefinition entry, BlockPos origin) {
         NormalNoise normalNoise = createNoise(level.getSeed());
         ChunkPos chunkPos = new ChunkPos(origin);
-        int xPos = chunkPos.getMinBlockX() + level.getRandom().nextInt(16);
-        int zPos = chunkPos.getMinBlockZ() + level.getRandom().nextInt(16);
+        // The requesting region can change when the same vein is regenerated.
+        int xPos = chunkPos.getMinBlockX() + random.nextInt(16);
+        int zPos = chunkPos.getMinBlockZ() + random.nextInt(16);
         var collector = new SectionOreBlockPlacer.Collector(
                 (access, section, pos, current, randomSeed, ignored, ignoredObject) -> placeBlock(access, section, current, randomSeed, pos, entry));
         trace(random, entry, normalNoise, xPos, zPos, null, (pos, randomSeed) -> collector.add(pos.asLong(), randomSeed));
