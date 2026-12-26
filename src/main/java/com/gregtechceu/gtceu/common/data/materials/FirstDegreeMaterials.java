@@ -74,8 +74,9 @@ public class FirstDegreeMaterials {
                 .gem(3).ore(2, 1)
                 .color(0xdbfeff).secondaryColor(0xa0c4d7).iconSet(GEM_HORIZONTAL)
                 .appendFlags(EXT_METAL, NO_SMASHING, NO_SMELTING, HIGH_SIFTER_OUTPUT)
-                .components(Aluminium, 2, Silicon, 1, Fluorine, 2, Hydrogen, 2, Oxygen, 6)
-                .buildAndRegister();
+                .components(Aluminium, 2, Silicon, 1, Fluorine, 1, Hydrogen, 1, Oxygen, 5)
+                .buildAndRegister()
+                .setFormula("Al2SiO4F(OH)", true);
 
         Bone = GTMaterials.builder("bone")
                 .dust(1)
@@ -560,8 +561,9 @@ public class FirstDegreeMaterials {
                 .color(0x3d54ff).secondaryColor(0x210d78).iconSet(LAPIS)
                 .flags(GENERATE_PLATE, GENERATE_ROD, NO_SMASHING, NO_SMELTING, CRYSTALLIZABLE,
                         DECOMPOSITION_BY_ELECTROLYZING)
-                .components(Aluminium, 3, Silicon, 3, Sodium, 4, Chlorine, 1)
-                .buildAndRegister();
+                .components(Aluminium, 3, Silicon, 3, Sodium, 4, Chlorine, 1, Oxygen, 12)
+                .buildAndRegister()
+                .setFormula("Na4Al3Si3O12Cl", true);
 
         AluminiumSulfite = GTMaterials.builder("aluminium_sulfite")
                 .dust()
@@ -661,8 +663,9 @@ public class FirstDegreeMaterials {
                 .gem(3).ore()
                 .color(0xe8d73a).secondaryColor(0xf4680f).iconSet(GEM_HORIZONTAL)
                 .appendFlags(EXT_METAL, NO_SMASHING, NO_SMELTING, HIGH_SIFTER_OUTPUT)
-                .components(Aluminium, 2, Silicon, 1, Fluorine, 1, Hydrogen, 2)
-                .buildAndRegister();
+                .components(Aluminium, 2, Silicon, 1, Fluorine, 1, Hydrogen, 1, Oxygen, 5)
+                .buildAndRegister()
+                .setFormula("Al2SiO4F(OH)", true);
 
         Tungstate = GTMaterials.builder("tungstate")
                 .dust(3).ore()
@@ -1074,8 +1077,9 @@ public class FirstDegreeMaterials {
         Alunite = GTMaterials.builder("alunite")
                 .dust().ore(3, 1)
                 .color(0xfbd677).secondaryColor(0xe11e0a).iconSet(METALLIC)
-                .components(Potassium, 1, Aluminium, 3, Silicon, 2, Hydrogen, 6, Oxygen, 14)
-                .buildAndRegister();
+                .components(Potassium, 1, Aluminium, 3, Sulfur, 2, Hydrogen, 6, Oxygen, 14)
+                .buildAndRegister()
+                .setFormula("KAl3(SO4)2(OH)6", true);
 
         Talc = GTMaterials.builder("talc")
                 .dust().ore(2, 1)
@@ -1269,7 +1273,7 @@ public class FirstDegreeMaterials {
         PotassiumFeldspar = GTMaterials.builder("potassium_feldspar")
                 .dust(1)
                 .color(0xffe3bc).secondaryColor(0xd4918a).iconSet(FINE)
-                .components(Potassium, 1, Aluminium, 1, Silicon, 1, Oxygen, 8)
+                .components(Potassium, 1, Aluminium, 1, Silicon, 3, Oxygen, 8)
                 .buildAndRegister();
 
         NeodymiumMagnetic = GTMaterials.builder("magnetic_neodymium")
@@ -1588,7 +1592,7 @@ public class FirstDegreeMaterials {
         CalciumCarbonate = GTMaterials.builder("calcium_carbonate")
                 .dust()
                 .color(0xd9ca9c).secondaryColor(0xad913b)
-                .components(Calcium, 2, Carbon, 1, Oxygen, 3)
+                .components(Calcium, 1, Carbon, 1, Oxygen, 3)
                 .buildAndRegister();
 
         PotassiumCyanide = GTMaterials.builder("potassium_cyanide")
