@@ -9,6 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +35,24 @@ public class VirtualRegistryMap implements INBTSerializable<CompoundTag> {
 
     public boolean contains(EntryTypes<?> type, String name) {
         return registryMap.containsKey(type) && registryMap.get(type).containsKey(name);
+    }
+
+    String resolveChannelName(EntryTypes<?> type, String prefix, String color) {
+        var entries = registryMap.get(type);
+        var name = prefix + color;
+        if (entries != null && entries.containsKey(name)) return name;
+
+        var canonical = prefix + color.toUpperCase(Locale.ROOT);
+        if (entries == null || entries.containsKey(canonical)) return canonical;
+
+        // 仅在绑定时查找旧存档的混合大小写键。多个旧频道可能各有库存，保留原键并按固定顺序选取。
+        String match = null;
+        for (var key : entries.keySet()) {
+            if (key.startsWith(prefix) && key.equalsIgnoreCase(canonical) && (match == null || key.compareTo(match) < 0)) {
+                match = key;
+            }
+        }
+        return match == null ? canonical : match;
     }
 
     public void deleteEntry(EntryTypes<?> type, String name) {

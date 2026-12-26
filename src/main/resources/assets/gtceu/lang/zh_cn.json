@@ -2384,7 +2384,7 @@
     "cover.ender_link.ui.current": "当前",
     "cover.ender_link.ui.already_current": "已是当前频道",
     "cover.ender_link.ui.no_description": "无描述",
-    "cover.ender_link.ui.clear_description": "清除频道描述",
+    "cover.ender_link.ui.clear_description": "清除描述，空闲且无库存的频道将被删除",
     "cover.ender_link.ui.empty": "空",
     "cover.ender_link.ui.fluid": "流体",
     "cover.ender_link.ui.amount": "存量",

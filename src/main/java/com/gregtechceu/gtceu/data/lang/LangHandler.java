@@ -1704,7 +1704,7 @@ public class LangHandler {
         provider.add("cover.ender_link.ui.current", "Current");
         provider.add("cover.ender_link.ui.already_current", "Already the current channel");
         provider.add("cover.ender_link.ui.no_description", "No description");
-        provider.add("cover.ender_link.ui.clear_description", "Clear channel description");
+        provider.add("cover.ender_link.ui.clear_description", "Clear description and remove the channel if empty and unused");
         provider.add("cover.ender_link.ui.empty", "Empty");
         provider.add("cover.ender_link.ui.fluid", "Fluid");
         provider.add("cover.ender_link.ui.amount", "Stored");
