@@ -41,6 +41,8 @@ import com.gregtechceu.gtceu.utils.BlockDropCache;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ChunkLevel;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -74,6 +76,7 @@ import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.ChunkTicketLevelUpdatedEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -91,8 +94,12 @@ import java.util.UUID;
 
 public class ForgeCommonEventListener {
 
+    private static final int FULL_TICKET_LEVEL = ChunkLevel.byStatus(FullChunkStatus.FULL);
+
     public static void init() {
         MinecraftForge.EVENT_BUS.register(ForgeCommonEventListener.class);
+        // 配方和会话清理仍可能读取当前注册表，等常规停服回调完成再释放。
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ServerStoppedEvent.class, event -> GTRegistries.resetFrozenRegistry());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -210,6 +217,14 @@ public class ForgeCommonEventListener {
     }
 
     @SubscribeEvent
+    public static void onChunkTicketLevelUpdated(ChunkTicketLevelUpdatedEvent event) {
+        // 复用原区块恢复 FULL 时可能不再发出 Load。这里只失效等待中的路线，留到下次传输再寻路。
+        if (event.getOldTicketLevel() > FULL_TICKET_LEVEL && event.getNewTicketLevel() <= FULL_TICKET_LEVEL) {
+            PipeNet.onChunkLoaded(event.getLevel(), event.getChunkPos());
+        }
+    }
+
+    @SubscribeEvent
     public static void serverStarting(ServerStartingEvent event) {
         ServerLevel mainLevel = event.getServer().overworld();
         WorldIDSaveData.init(mainLevel);
@@ -225,7 +240,6 @@ public class ForgeCommonEventListener {
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }
-        GTRegistries.clearFrozenRegistry();
     }
 
     @SubscribeEvent

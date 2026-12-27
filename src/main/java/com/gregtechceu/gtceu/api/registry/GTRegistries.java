@@ -103,7 +103,8 @@ public final class GTRegistries {
         FROZEN = registryAccess;
     }
 
-    public static void clearFrozenRegistry() {
+    @ApiStatus.Internal
+    public static void resetFrozenRegistry() {
         FROZEN = BLANK;
     }
 
