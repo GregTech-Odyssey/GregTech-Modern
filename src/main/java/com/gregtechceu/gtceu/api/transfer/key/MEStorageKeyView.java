@@ -136,6 +136,16 @@ public final class MEStorageKeyView<K extends AEKey> implements IKeyHandler<K> {
 
     @Override
     @SuppressWarnings("unchecked")
+    public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        if (storage instanceof IKeyHandler<?> handler) {
+            if (handler.keyType() != type || (mark != null && mark != key)) return 0;
+            return ((IKeyHandler<K>) handler).transferFrom(source, slot, key, amount, atomic, origin, remainder);
+        }
+        return IKeyHandler.super.transferFrom(source, slot, key, amount, atomic, origin, remainder);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
         if (storage instanceof IKeyHandler<?> handler) {
             if (handler.keyType() != type) return 0;

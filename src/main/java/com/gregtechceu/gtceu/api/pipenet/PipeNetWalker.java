@@ -171,6 +171,8 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
                 walker.from = side.getOpposite();
                 walkers.add(walker);
             }
+            // 分叉与直行每轮都只前进一格，让等长支路在汇合点被标记前全部入队。
+            return !isRunning();
         }
         Iterator<PipeNetWalker<T, NodeDataType, Net>> iterator = walkers.listIterator(0);
         while (iterator.hasNext()) {

@@ -18,6 +18,7 @@ import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.Containers;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -32,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
-public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
+public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer.Remainder<AEItemKey> {
 
     @Getter
     private ItemPipeNet net;
@@ -46,6 +47,9 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     private KeyTransfer.Reservations providedReservations;
     private final KeyInventory<AEItemKey> testHandler = KeyInventory.items(1, Long.MAX_VALUE, false);
     private IKeyHandler<AEItemKey> stockSource;
+    private int sourceSlot = -1;
+    private KeyTransfer.Remainder<AEItemKey> remainder = this;
+    private boolean transferFailed;
     private Object transferOrigin;
     private AEKeySet<AEItemKey> stockKeys;
     private StockLimit<AEItemKey> stockLimit;
@@ -73,6 +77,25 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     @Override
     public long insertRouted(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         return handleInsert(key, amount, simulate, atomic, null, origin, reservations);
+    }
+
+    @Override
+    public long transferFrom(IKeyHandler<AEItemKey> source, int slot, AEItemKey key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<AEItemKey> remainder) {
+        // 保留原始可提取量参与轮询，避免按模拟总量重新均分后拆散整批。
+        return handleInsert(key, amount, false, atomic, null, origin == null ? KeyTransfer.storageIdentity(source) : origin, null, source, slot, remainder);
+    }
+
+    @Override
+    public void recover(AEItemKey key, long amount) {
+        // 目标在模拟后拒收，且来源只出不进。只在实际扣料后释放未能退回的部分。
+        transferFailed = true;
+        var pos = pipe.getPipePos();
+        Containers.dropItemStack(pipe.getLevel(), pos.getX(), pos.getY(), pos.getZ(), key.toStack((int) amount));
+    }
+
+    @Override
+    public boolean failed() {
+        return transferFailed;
     }
 
     @Override
@@ -104,6 +127,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             return moved;
         } finally {
             stockSource = null;
+            transferFailed = false;
             transferOrigin = null;
             if (stockKeys != null) stockKeys.clear();
             stockLimit = null;
@@ -151,6 +175,10 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable DistributionMode mode, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        return handleInsert(key, amount, simulate, atomic, mode, origin, reservations, null, -1, null);
+    }
+
+    private long handleInsert(AEItemKey key, long amount, boolean simulate, boolean atomic, @Nullable DistributionMode mode, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations, @Nullable IKeyHandler<AEItemKey> source, int slot, @Nullable KeyTransfer.Remainder<AEItemKey> remainder) {
         if (amount <= 0) return 0;
         // a paused pipe accepts nothing, no matter whether a machine or the net itself inserts
         if (!pipe.isWorkingEnabled()) return 0;
@@ -161,6 +189,13 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         var network = net;
         network.setTransferringItem(true);
         try {
+            if (source != null && slot >= 0) {
+                amount = source.extract(slot, key, amount, true);
+                if (amount <= 0) return 0;
+            }
+            stockSource = source;
+            sourceSlot = slot;
+            this.remainder = remainder == null ? this : remainder;
             transferOrigin = origin;
             activeReservations = reservations;
             providedReservations = reservations;
@@ -183,6 +218,10 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
             if (mode == DistributionMode.ROUND_ROBIN_GLOBAL) return insertRoundRobin(routes, key, amount, simulate, atomic);
             return insertOrdered(routes, key, amount, simulate, atomic);
         } finally {
+            stockSource = null;
+            sourceSlot = -1;
+            this.remainder = this;
+            transferFailed = false;
             transferOrigin = null;
             if (simulate && simulatedInserts != null) simulatedInserts.clear();
             activeReservations = null;
@@ -452,7 +491,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
     }
 
     private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic) {
-        return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic, providedReservations);
+        return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic, maxPerPeriod > 0 ? providedReservations : null);
     }
 
     private long insert(IKeyHandler<AEItemKey> handler, AEItemKey key, long amount, boolean simulate, long allowed, int maxPerPeriod, boolean atomic, @Nullable KeyTransfer.Reservations reservations) {
@@ -465,7 +504,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
         long n = Math.min(allowed, amount);
         long ins;
         if (!simulate && stockSource != null) {
-            ins = atomic ? KeyTransfer.transferBundle(stockSource, handler, key, n) : KeyTransfer.transferKey(stockSource, handler, key, n, transferOrigin);
+            ins = handler.transferFrom(stockSource, sourceSlot, key, n, atomic, transferOrigin, remainder);
         } else if (atomic || transferOrigin != null || providedReservations != null || (simulate && maxPerPeriod > 0)) {
             // 轮询探测只查容量，实际模拟分配才在各子仓预留。出口机械臂也可能把普通分配转换成整批。
             reservations = reservations != null ? reservations : simulate && maxPerPeriod > 0 ? simulatedInserts : null;
@@ -509,7 +548,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey> {
                 return insert(handler, key, amount, simulate, allowed, maxPerPeriod, atomic);
             case KEEP_EXACT:
                 long missing = arm.missing(handler, key);
-                if (simulate && (providedReservations != null || maxPerPeriod > 0) && activeReservations != null) missing -= activeReservations.reserved(KeyTransfer.storageIdentity(handler));
+                if (simulate && maxPerPeriod > 0 && activeReservations != null) missing -= activeReservations.reserved(KeyTransfer.storageIdentity(handler));
                 if (missing <= 0) return 0;
                 return insert(handler, key, amount, simulate, Math.min(allowed, missing), maxPerPeriod, atomic);
             case TRANSFER_EXACT:

@@ -195,6 +195,18 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        long left = amount;
+        for (var handler : handlers) {
+            long moved = handler.transferFrom(source, slot, key, left, atomic, origin, remainder);
+            if (atomic && moved > 0) return moved;
+            left -= moved;
+            if (left == 0) break;
+        }
+        return amount - left;
+    }
+
+    @Override
     public long extract(K key, long amount, boolean simulate) {
         long left = amount;
         for (var h : handlers) {

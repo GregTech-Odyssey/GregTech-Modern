@@ -3,6 +3,8 @@ package com.gregtechceu.gtceu.api.transfer.key;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeItemView;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeStackAdapter;
 
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraftforge.items.wrapper.InvWrapper;
 
 import appeng.api.stacks.AEKey;
@@ -24,7 +26,13 @@ public final class KeyTransfer {
         if (raw instanceof ForgeItemView view) {
             var items = view.getHandler();
             if (items instanceof ForgeStackAdapter adapter) return adapter.getInventory();
-            return items.getClass() == InvWrapper.class ? ((InvWrapper) items).getInv() : items;
+            if (items.getClass() != InvWrapper.class) return items;
+            var inventory = ((InvWrapper) items).getInv();
+            // 原版双箱两面各建一个组合视图，但两边按相同顺序组合箱子实体。
+            if (inventory instanceof CompoundContainer pair && pair.container1 instanceof ChestBlockEntity && pair.container2 instanceof ChestBlockEntity) {
+                return pair.container1;
+            }
+            return inventory;
         }
         if (raw instanceof MEStorageKeyView<?> view) {
             var storage = view.getStorage();
@@ -96,9 +104,7 @@ public final class KeyTransfer {
                 if (amount <= 0 || key.getType() != type || (filter != null && !filter.matches(key))) continue;
                 @SuppressWarnings("unchecked")
                 K k = (K) key;
-                long accept = to.insert(k, Math.min(left, amount), true);
-                if (accept <= 0) continue;
-                left -= transferKey(from, to, k, accept);
+                left -= transferKey(from, to, k, Math.min(left, amount));
                 if (left < 1) break;
             }
         } else {
@@ -116,32 +122,12 @@ public final class KeyTransfer {
         if (stored <= 0) return 0;
         K key = from.keyAt(slot);
         if (filter != null && !filter.matches(key)) return 0;
-        long accept = to.insert(key, Math.min(stored, maxAmount), true);
-        if (accept <= 0) return 0;
-        long extracted = from.extract(slot, key, accept, false);
-        if (extracted <= 0) return 0;
-        long inserted = to.insert(key, extracted, false);
-        if (inserted < extracted) {
-            var origin = from.unrestricted();
-            long back = origin.insert(slot, key, extracted - inserted, false);
-            if (back < extracted - inserted) back += origin.insert(key, extracted - inserted - back, false);
-            if (back < extracted - inserted) inserted += to.insert(key, extracted - inserted - back, false);
-        }
-        return inserted;
+        return to.transferFrom(from, slot, key, Math.min(stored, maxAmount), false, null, null);
     }
 
     public static <K extends AEKey> long transferBundle(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount) {
         if (amount <= 0 || from.extract(key, amount, true) != amount) return 0;
-        var origin = storageIdentity(from);
-        if (to.insertRouted(key, amount, true, true, origin, null) != amount) return 0;
-        long extracted = from.extract(key, amount, false);
-        if (extracted != amount) {
-            if (extracted > 0) from.unrestricted().insert(key, extracted, false);
-            return 0;
-        }
-        long inserted = to.insertRouted(key, amount, false, true, origin, null);
-        if (inserted < amount) from.unrestricted().insert(key, amount - inserted, false);
-        return inserted;
+        return to.transferFrom(from, -1, key, amount, true, storageIdentity(from), null);
     }
 
     public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount) {
@@ -151,12 +137,36 @@ public final class KeyTransfer {
     public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount, @Nullable Object origin) {
         long want = from.extract(key, amount, true);
         if (want <= 0) return 0;
-        long accept = origin == null ? to.insert(key, want, true) : to.insertRouted(key, want, true, false, origin, null);
+        return to.transferFrom(from, -1, key, want, false, origin, null);
+    }
+
+    /** 由入口管道负责无法退回的余量。发生一次后本轮不再从来源扣料。 */
+    public interface Remainder<K extends AEKey> {
+
+        void recover(K key, long amount);
+
+        boolean failed();
+    }
+
+    static <K extends AEKey> long transferDirect(IKeyHandler<K> from, int slot, IKeyHandler<K> to, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable Remainder<K> remainder) {
+        if (remainder != null && remainder.failed()) return 0;
+        long accept = to.insertRouted(key, amount, true, atomic, origin, null);
         if (accept <= 0) return 0;
-        long extracted = from.extract(key, accept, false);
+        long extracted = slot < 0 ? from.extract(key, accept, false) : from.extract(slot, key, accept, false);
         if (extracted <= 0) return 0;
-        long inserted = origin == null ? to.insert(key, extracted, false) : to.insertRouted(key, extracted, false, false, origin, null);
-        if (inserted < extracted) from.unrestricted().insert(key, extracted - inserted, false);
+        long inserted = atomic && extracted != amount ? 0 : to.insertRouted(key, extracted, false, atomic, origin, null);
+        if (inserted < extracted) {
+            var source = from.unrestricted();
+            long left = extracted - inserted;
+            if (slot >= 0) left -= source.insert(slot, key, left, false);
+            if (left > 0) left -= source.insert(key, left, false);
+            if (left > 0 && !atomic) {
+                long retried = to.insertRouted(key, left, false, false, origin, null);
+                inserted += retried;
+                left -= retried;
+            }
+            if (left > 0 && remainder != null) remainder.recover(key, left);
+        }
         return inserted;
     }
 

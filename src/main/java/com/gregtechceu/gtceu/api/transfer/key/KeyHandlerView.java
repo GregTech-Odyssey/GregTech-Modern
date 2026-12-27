@@ -142,6 +142,14 @@ public class KeyHandlerView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        if (!canInsert(key)) return 0;
+        long n = limitInsert(-1, key, amount);
+        if (n <= 0 || (atomic && n < amount)) return 0;
+        return delegate.transferFrom(source, slot, key, n, atomic, origin, remainder);
+    }
+
+    @Override
     public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
         if (maxAmount <= 0 || !allowInsert) return 0;
         return delegate.stockFrom(source, maxAmount, (target, key) -> {
