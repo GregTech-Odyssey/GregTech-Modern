@@ -2,8 +2,9 @@ package com.gregtechceu.gtceu.api.pattern;
 
 import com.gregtechceu.gtceu.api.block.ActiveBlock;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Assembly;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureAssembly;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.api.pattern.util.PatternMatchContext;
 
@@ -36,13 +37,13 @@ public class MultiblockState {
     public Reference2IntOpenHashMap<SimplePredicate> globalCount = new Reference2IntOpenHashMap<>();
     @Getter
     public Reference2IntOpenHashMap<SimplePredicate> layerCount = new Reference2IntOpenHashMap<>();
-    public TraceabilityPredicate predicate;
+    public StructureCellPredicate predicate;
     @Nullable
     private StructureIssue issue;
     @Nullable
     private volatile StructureIssue reported;
     @Nullable
-    private volatile Assembly assembly;
+    private volatile StructureAssembly assembly;
     @Getter
     @Setter
     public boolean neededFlip = false;
@@ -118,7 +119,7 @@ public class MultiblockState {
         if (data != null) this.sharedCache.forEach(data::addShared);
     }
 
-    public void update(BlockPos posIn, TraceabilityPredicate predicate) {
+    public void update(BlockPos posIn, StructureCellPredicate predicate) {
         this.pos = posIn;
         this.blockState = null;
         this.tileEntity = null;
@@ -150,11 +151,11 @@ public class MultiblockState {
     }
 
     @Nullable
-    public Assembly getAssembly() {
+    public StructureAssembly getAssembly() {
         return assembly;
     }
 
-    public void setAssembly(@Nullable Assembly assembly) {
+    public void setAssembly(@Nullable StructureAssembly assembly) {
         this.assembly = assembly;
     }
 

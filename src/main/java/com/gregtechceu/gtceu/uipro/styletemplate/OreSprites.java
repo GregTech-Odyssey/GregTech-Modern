@@ -195,6 +195,42 @@ public final class OreSprites {
         }
     }
 
+    public record WindowPanel(int outline, int highlight, int lip, int fill) implements IGuiTexture {
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
+            UIDraw.windowPanel(graphics, (int) x, (int) y, width, height, outline, highlight, lip, fill);
+        }
+    }
+
+    public record SelectedTab(int outline, int highlight, int fill) implements IGuiTexture {
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
+            UIDraw.selectedTab(graphics, (int) x, (int) y, width, height, outline, highlight, fill);
+        }
+    }
+
+    public record SideTab(int outline, int highlight, int seamShadow, int lip, int fill) implements IGuiTexture {
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
+            UIDraw.sideTab(graphics, (int) x, (int) y, width, height, outline, highlight, seamShadow, lip, fill);
+        }
+    }
+
+    public record Latched(int outline, int shadowOuter, int shadowInner, int seamShadow, int bottomRim, int fill) implements IGuiTexture {
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void draw(GuiGraphics graphics, int mouseX, int mouseY, float x, float y, int width, int height) {
+            UIDraw.latchedTab(graphics, (int) x, (int) y, width, height, outline, shadowOuter, shadowInner, seamShadow, bottomRim, fill);
+        }
+    }
+
     /**
      * 实心像素三角箭头（步进器、翻页用），4 列、高 7/5/3/1 像素逐列收尖，在给定区域里居中。
      * 手画而不用"&lt;"、"&gt;"字符：字符在按钮里偏细、位置随字体浮动，三角形像素对齐、左右对称。

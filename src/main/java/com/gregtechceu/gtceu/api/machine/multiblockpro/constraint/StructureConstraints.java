@@ -1,7 +1,6 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.constraint;
 
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 
 import net.minecraft.world.level.block.Block;
@@ -14,64 +13,77 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-public final class Symbols {
+public final class StructureConstraints {
 
-    private final Char2ObjectLinkedOpenHashMap<TraceabilityPredicate> predicates;
+    private static volatile StructureCellPredicate utilityAbilities;
 
-    private Symbols(Char2ObjectLinkedOpenHashMap<TraceabilityPredicate> predicates) {
+    private final Char2ObjectLinkedOpenHashMap<StructureCellPredicate> predicates;
+
+    private StructureConstraints(Char2ObjectLinkedOpenHashMap<StructureCellPredicate> predicates) {
         this.predicates = predicates;
     }
 
-    public static Symbols create() {
-        return new Symbols(new Char2ObjectLinkedOpenHashMap<>());
+    public static StructureConstraints create() {
+        return new StructureConstraints(new Char2ObjectLinkedOpenHashMap<>());
     }
 
-    public Symbols where(char symbol, TraceabilityPredicate predicate) {
+    public StructureConstraints where(char symbol, StructureCellPredicate predicate) {
         predicates.put(symbol, predicate);
         return this;
     }
 
-    public Symbols wherePart(char symbol, TraceabilityPredicate base) {
-        return where(symbol, base.or(Piece.utilityAbilities()));
+    public StructureConstraints wherePart(char symbol, StructureCellPredicate base) {
+        return where(symbol, base.or(utilityAbilities()));
     }
 
-    public Symbols wherePart(char symbol, TraceabilityPredicate base, TraceabilityPredicate exclusions) {
-        return where(symbol, base.or(utilityExcluding(Piece.utilityAbilities(), exclusions)));
+    public StructureConstraints wherePart(char symbol, StructureCellPredicate base, StructureCellPredicate exclusions) {
+        return where(symbol, base.or(utilityExcluding(utilityAbilities(), exclusions)));
     }
 
-    Symbols copy() {
-        return new Symbols(predicates.clone());
+    public StructureConstraints copy() {
+        return new StructureConstraints(predicates.clone());
     }
 
-    boolean has(char symbol) {
+    public boolean has(char symbol) {
         return predicates.containsKey(symbol);
     }
 
-    boolean hasCell(char symbol) {
+    public boolean hasCell(char symbol) {
         var predicate = predicates.get(symbol);
         return predicate != null && !predicate.isAny();
     }
 
-    TraceabilityPredicate get(char symbol) {
+    public StructureCellPredicate get(char symbol) {
         var predicate = predicates.get(symbol);
         if (predicate == null) throw new IllegalArgumentException("symbol '" + symbol + "' is not defined");
         return predicate;
     }
 
-    Char2ObjectOpenHashMap<TraceabilityPredicate> cells() {
-        var cells = new Char2ObjectOpenHashMap<TraceabilityPredicate>(predicates.size());
+    public Char2ObjectOpenHashMap<StructureCellPredicate> cells() {
+        var cells = new Char2ObjectOpenHashMap<StructureCellPredicate>(predicates.size());
         for (var it = predicates.char2ObjectEntrySet().fastIterator(); it.hasNext();) {
             var entry = it.next();
             var predicate = entry.getValue();
             if (predicate.isAny()) continue;
-            cells.put(entry.getCharKey(), predicate.isAir() ? TraceabilityPredicate.AIR : predicate.sort());
+            cells.put(entry.getCharKey(), predicate.isAir() ? StructureCellPredicate.AIR : predicate.sort());
         }
         return cells;
     }
 
-    private static TraceabilityPredicate utilityExcluding(TraceabilityPredicate utilityAbilities, TraceabilityPredicate exclusions) {
+    private static StructureCellPredicate utilityAbilities() {
+        var predicate = utilityAbilities;
+        if (predicate == null) {
+            synchronized (StructureConstraints.class) {
+                predicate = utilityAbilities;
+                if (predicate == null) utilityAbilities = predicate = Predicates.utilityAbilities();
+            }
+        }
+        return predicate;
+    }
+
+    private static StructureCellPredicate utilityExcluding(StructureCellPredicate utilityAbilities, StructureCellPredicate exclusions) {
         var excludedBlocks = candidateBlocks(exclusions, "wherePart exclusions");
-        var allowedUtilities = new TraceabilityPredicate();
+        var allowedUtilities = new StructureCellPredicate();
         for (SimplePredicate predicate : utilityAbilities.common) {
             var candidates = candidateBlocks(predicate, "utility ability");
             var allowed = candidates.stream()
@@ -93,7 +105,7 @@ public final class Symbols {
         return allowedUtilities;
     }
 
-    private static ReferenceOpenHashSet<Block> candidateBlocks(TraceabilityPredicate predicate, String description) {
+    private static ReferenceOpenHashSet<Block> candidateBlocks(StructureCellPredicate predicate, String description) {
         var blocks = new ReferenceOpenHashSet<Block>();
         for (SimplePredicate simplePredicate : predicate.common) {
             blocks.addAll(candidateBlocks(simplePredicate, description));

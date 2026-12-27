@@ -1,13 +1,21 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.assembly;
 
 import com.gregtechceu.gtceu.api.block.ActiveBlock;
 import com.gregtechceu.gtceu.api.blockentity.GTBlockEntity;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSize;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSlot;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.Orientation;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.Placement;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.api.pattern.util.PatternMatchContext;
 import com.gregtechceu.gtceu.core.Iblock;
@@ -21,13 +29,16 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Set;
 
-final class StructureMatcher {
+public final class StructureMatcher {
 
+    private static final Set<Class<?>> WHITELIST = new ReferenceOpenHashSet<>();
     private static final ThreadLocal<StructureMatcher> LOCAL = ThreadLocal.withInitial(StructureMatcher::new);
     private static final DataComponentKey<?>[] UNDONE_BY_POSITION = { Predicates.DataKey.ACTIVE_BLOCKS, Predicates.DataKey.RENDER_MASK };
     private static final int CELL_PASS = 0;
@@ -36,11 +47,13 @@ final class StructureMatcher {
 
     private final ArrayList<Placement> log = new ArrayList<>();
     private final ArrayList<Mark> marks = new ArrayList<>();
-    private final Reference2IntOpenHashMap<ParamKey> params = new Reference2IntOpenHashMap<>();
+    private final Reference2IntOpenHashMap<StructureParameterKey> params = new Reference2IntOpenHashMap<>();
+    private int[] values = new int[0];
+    private int optionCount;
     private final LongOpenHashSet scratch = new LongOpenHashSet();
-    private final ArrayList<MachineProtocol> machineProtocols = new ArrayList<>();
+    private final ArrayList<StructureConnection> machineProtocols = new ArrayList<>();
     private final ArrayList<MetaMachine> machines = new ArrayList<>();
-    private final ArrayList<MachineProtocol> portProtocols = new ArrayList<>();
+    private final ArrayList<StructureConnection> portProtocols = new ArrayList<>();
     private final ArrayList<BlockPos> ports = new ArrayList<>();
     private int markDepth;
     private int optionalFormed;
@@ -50,7 +63,7 @@ final class StructureMatcher {
     private boolean save;
     private boolean checkOverlap;
     private boolean aborted;
-    private int[] world;
+    private Orientation.Basis world;
     private int cx, cy, cz;
     @Nullable
     private Long2ObjectOpenHashMap<?> savedPredicates;
@@ -61,20 +74,30 @@ final class StructureMatcher {
     private int formedHeight;
     private int formedDepth;
     @Nullable
-    private Size measured;
+    private StructureSize measured;
     private CompiledStructure current;
-    private Structure definition;
+    private StructureDefinition definition;
 
-    static StructureMatcher acquire() {
+    private StructureMatcher() {}
+
+    public static void addWhitelistBlockEntity(Class<?> clazz) {
+        WHITELIST.add(clazz);
+    }
+
+    public static boolean match(StructureDefinition structure, Object selectionSchema, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
+        return acquire().matchFacing(structure, selectionSchema, state, center, front, up, flip, save);
+    }
+
+    private static StructureMatcher acquire() {
         var matcher = LOCAL.get();
         return matcher.busy ? new StructureMatcher() : matcher;
     }
 
-    boolean match(Structure structure, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
+    private boolean matchFacing(StructureDefinition structure, Object selectionSchema, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
         busy = true;
         try {
-            if (structure.measures.length > 0) return matchMeasured(structure, state, center, front, up, flip, save);
-            return matchSingle(structure.concreteDefault(), state, center, front, up, flip, save);
+            if (structure.hasMeasures()) return matchMeasured(structure, selectionSchema, state, center, front, up, flip, save);
+            return matchSingle(structure, structure.concreteDefault(), selectionSchema, state, center, front, up, flip, save);
         } finally {
             busy = false;
             this.state = null;
@@ -92,71 +115,29 @@ final class StructureMatcher {
         }
     }
 
-    private boolean matchMeasured(Structure structure, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
+    private boolean matchMeasured(StructureDefinition structure, Object selectionSchema, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
         state.clear();
-        int[] w = Orientation.world(front, up, flip);
-        var measures = structure.measures;
         var measuring = new MultiblockState(state.controller, state.world, center);
-        int[] values = new int[measures.length];
-        for (int i = 0; i < measures.length; i++) {
-            var measure = measures[i];
-            int[] v = Orientation.VEC[measure.direction()];
-            int dx = v[0] * w[0] + v[1] * w[3] + v[2] * w[6];
-            int dy = v[0] * w[1] + v[1] * w[4] + v[2] * w[7];
-            int dz = v[0] * w[2] + v[1] * w[5] + v[2] * w[8];
-            int found = -1;
-            BlockPos pos = center;
-            for (int step = 1; step <= measure.max(); step++) {
-                pos = new BlockPos(center.getX() + dx * step, center.getY() + dy * step, center.getZ() + dz * step);
-                measuring.update(pos, measure.until());
-                if (measuring.getBlockState() == LoadedChunks.UNLOADED) {
-                    state.update(pos, null);
-                    state.setIssue(StructureIssue.unloaded());
-                    return false;
-                }
-                if (matchesEdge(measure.until(), measuring)) {
-                    found = step;
-                    break;
-                }
-            }
-            if (found < measure.min()) {
-                state.update(pos, null);
-                state.setIssue(StructureIssue.size(measure.key(), found, measure.min(), measure.max()));
-                return false;
-            }
-            values[i] = found;
-        }
-        var size = new Size(structure.measureKeys, values);
-        if (structure.requirement != null && !structure.requirement.test(size)) {
-            state.update(center, null);
-            state.setIssue(StructureIssue.sizeCombination());
-            return false;
-        }
+        var size = structure.measure(measuring, center, front, up, flip, (pos, issue) -> {
+            state.update(pos, null);
+            state.setIssue(issue);
+        });
+        if (size == null) return false;
         measured = size;
         try {
-            return matchSingle(structure.forSize(size), state, center, front, up, flip, save);
+            return matchSingle(structure, structure.forSize(size), selectionSchema, state, center, front, up, flip, save);
         } finally {
             measured = null;
         }
     }
 
-    private static boolean matchesEdge(TraceabilityPredicate edge, MultiblockState measuring) {
-        for (var simple : edge.common) {
-            if (simple.predicate.test(measuring)) return true;
-        }
-        for (var simple : edge.limited) {
-            if (simple.predicate.test(measuring)) return true;
-        }
-        return false;
-    }
-
-    private boolean matchSingle(CompiledStructure structure, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
+    private boolean matchSingle(StructureDefinition definition, CompiledStructure structure, Object selectionSchema, MultiblockState state, BlockPos center, Direction front, Direction up, boolean flip, boolean save) {
         state.clear();
         this.state = state;
         this.current = structure;
-        this.definition = structure.definition;
+        this.definition = definition;
         this.save = save;
-        this.checkOverlap = definition.multiPiece;
+        this.checkOverlap = definition.tree().childCount(0) > 0;
         this.aborted = false;
         this.world = Orientation.world(front, up, flip);
         this.cx = center.getX();
@@ -168,7 +149,10 @@ final class StructureMatcher {
         this.optionalFormed = 0;
         this.optionalMissing = 0;
         this.savedPredicates = save ? state.getMatchContext().getPredicates() : null;
-        var root = Placement.root(structure.root);
+        optionCount = definition.options().size();
+        if (values.length < optionCount) values = new int[optionCount];
+        definition.fillDefaultValues(values);
+        var root = Placement.root(structure.root());
         root.toWorld(world, cx, cy, cz);
         if (!test(root, false)) return false;
         log.add(root);
@@ -178,17 +162,22 @@ final class StructureMatcher {
         }
         for (var it = state.getGlobalCount().reference2IntEntrySet().fastIterator(); it.hasNext();) {
             var entry = it.next();
-            if (entry.getIntValue() < entry.getKey().minCount) {
-                state.setIssue(StructureIssue.tooFew(entry.getKey(), entry.getKey().minCount, entry.getIntValue()));
+            var issue = structure.constraints().globalMinimum(entry.getKey(), entry.getIntValue());
+            if (issue != null) {
+                state.setIssue(issue);
                 return false;
             }
         }
         if (measured != null) {
-            for (int i = 0; i < measured.size(); i++) params.put(measured.key(i), measured.value(i));
+            for (int i = 0; i < measured.size(); i++) {
+                values[i] = measured.value(i);
+                params.put(measured.key(i), values[i]);
+            }
         }
         calculateDimensions();
         var context = state.getMatchContext();
-        state.setAssembly(new Assembly(params, optionalFormed, optionalMissing, formedWidth, formedHeight, formedDepth, machineProtocols, machines,
+        var selection = new StructureSelection(selectionSchema, values, optionCount, front, up, flip);
+        state.setAssembly(new StructureAssembly(selection, params, optionalFormed, optionalMissing, formedWidth, formedHeight, formedDepth, machineProtocols, machines,
                 portProtocols, ports, context.snapshot(), context.getParts()));
         state.setNeededFlip(flip);
         state.setIssue(null);
@@ -205,12 +194,12 @@ final class StructureMatcher {
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         for (var placement : log) {
-            minX = Math.min(minX, placement.minX);
-            minY = Math.min(minY, placement.minY);
-            minZ = Math.min(minZ, placement.minZ);
-            maxX = Math.max(maxX, placement.maxX);
-            maxY = Math.max(maxY, placement.maxY);
-            maxZ = Math.max(maxZ, placement.maxZ);
+            minX = Math.min(minX, placement.getMinX());
+            minY = Math.min(minY, placement.getMinY());
+            minZ = Math.min(minZ, placement.getMinZ());
+            maxX = Math.max(maxX, placement.getMaxX());
+            maxY = Math.max(maxY, placement.getMaxY());
+            maxZ = Math.max(maxZ, placement.getMaxZ());
         }
         formedWidth = maxX - minX + 1;
         formedHeight = maxY - minY + 1;
@@ -218,51 +207,49 @@ final class StructureMatcher {
     }
 
     private boolean bindings(Placement host, int node) {
-        var children = definition.childNodes[node];
-        var ports = definition.childPorts[node];
-        for (int i = 0; i < children.length; i++) {
-            if (!slot(host, host.piece.port(ports[i]), children[i])) return false;
+        int childCount = definition.tree().childCount(node);
+        for (int i = 0; i < childCount; i++) {
+            if (!slot(host, host.getPiece().port(definition.tree().port(node, i)), definition.tree().child(node, i))) return false;
         }
         return true;
     }
 
-    private boolean slot(Placement host, Piece.Port port, int node) {
-        var slot = definition.slots[node];
-        if (slot instanceof Slot.PieceSlot pieceSlot) return pieceSlot(host, port, node, pieceSlot);
-        if (slot instanceof Slot.MachineSlot machineSlot) return machineSlot(host, port, machineSlot);
-        return choiceSlot(host, port, node, (Slot.ChoiceSlot) slot);
+    private boolean slot(Placement host, StructureShape.Port port, int node) {
+        var slot = definition.tree().slot(node);
+        if (slot instanceof StructureSlot.PieceSlot pieceSlot) return pieceSlot(host, port, node, pieceSlot);
+        if (slot instanceof StructureSlot.MachineSlot machineSlot) return machineSlot(host, port, machineSlot);
+        return choiceSlot(host, port, node, (StructureSlot.ChoiceSlot) slot);
     }
 
-    private boolean machineSlot(Placement host, Piece.Port port, Slot.MachineSlot slot) {
-        var cells = port.cells();
-        for (int i = 0; i < cells.length; i += 3) {
-            var pos = host.worldPos(cells[i], cells[i + 1], cells[i + 2]);
-            portProtocols.add(slot.protocol);
+    private boolean machineSlot(Placement host, StructureShape.Port port, StructureSlot.MachineSlot slot) {
+        for (int i = 0, count = port.cellCount(); i < count; i++) {
+            var pos = host.worldPos(port.coordinate(i, 0), port.coordinate(i, 1), port.coordinate(i, 2));
+            portProtocols.add(slot.protocol());
             ports.add(pos);
-            if (LoadedChunks.blockEntity(state.world, pos) instanceof MetaMachineBlockEntity holder && slot.protocol.accepts(holder.getMetaMachine().getDefinition())) {
-                machineProtocols.add(slot.protocol);
+            if (LoadedChunks.blockEntity(state.world, pos) instanceof MetaMachineBlockEntity holder && slot.protocol().accepts(holder.getMetaMachine().getDefinition())) {
+                machineProtocols.add(slot.protocol());
                 machines.add(holder.getMetaMachine());
             }
         }
         return true;
     }
 
-    private boolean pieceSlot(Placement host, Piece.Port port, int node, Slot.PieceSlot slot) {
+    private boolean pieceSlot(Placement host, StructureShape.Port port, int node, StructureSlot.PieceSlot slot) {
         int base = markDepth;
-        var piece = current.pieces[node];
-        var in = piece.port(slot.in);
-        var reflexiveOut = slot.reflexiveOut == null ? null : piece.port(slot.reflexiveOut);
-        var reflexiveIn = slot.reflexiveIn == null ? null : piece.port(slot.reflexiveIn);
-        Mark[] steps = slot.backtrack && !slot.children.isEmpty() ? new Mark[slot.max] : null;
+        var piece = current.piece(node);
+        var in = piece.port(slot.in());
+        var reflexiveOut = slot.reflexiveOut() == null ? null : piece.port(slot.reflexiveOut());
+        var reflexiveIn = slot.reflexiveIn() == null ? null : piece.port(slot.reflexiveIn());
+        Mark[] steps = slot.allowsBacktracking() && definition.tree().childCount(node) > 0 ? new Mark[slot.max()] : null;
         Placement previous = host;
-        Piece.Port previousPort = port;
-        Piece.Port enterPort = in;
+        StructureShape.Port previousPort = port;
+        StructureShape.Port enterPort = in;
         int count = 0;
-        while (count < slot.max) {
+        while (count < slot.max()) {
             var placement = previous.attach(previousPort, piece, enterPort);
             if (placement == null) break;
             placement.toWorld(world, cx, cy, cz);
-            var mark = mark(count >= slot.min);
+            var mark = mark(count >= slot.min());
             if (!test(placement, checkOverlap && overlaps(placement))) {
                 if (aborted) return fail(base);
                 noteFailure();
@@ -278,60 +265,64 @@ final class StructureMatcher {
             previousPort = reflexiveOut;
             enterPort = reflexiveIn;
         }
-        if (count < slot.min) return fail(base);
-        if (steps == null && !slot.children.isEmpty()) {
-            if (!children(node, slot, count, host, port)) return fail(base);
+        if (count < slot.min()) return fail(base);
+        if (steps == null && definition.tree().childCount(node) > 0) {
+            if (!children(node, count, host, port)) return fail(base);
         } else if (steps != null) {
             while (true) {
-                var mark = mark(count > slot.min);
-                if (children(node, slot, count, host, port)) {
+                var mark = mark(count > slot.min());
+                if (children(node, count, host, port)) {
                     release(mark);
                     break;
                 }
                 if (aborted) return fail(base);
                 noteFailure();
                 rollback(mark, null);
-                if (count <= slot.min) return fail(base);
+                if (count <= slot.min()) return fail(base);
                 rollback(steps[--count], null);
             }
         }
         markDepth = base;
-        if (slot.min == 0 && slot.max == 1) {
+        if (slot.min() == 0 && slot.max() == 1) {
             if (count > 0) optionalFormed++;
             else optionalMissing++;
         }
-        if (slot.param != null) params.put(slot.param, count);
+        select(node, slot.parameter(), count);
         return true;
     }
 
-    private boolean children(int node, Slot.PieceSlot slot, int count, Placement host, Piece.Port port) {
+    private boolean children(int node, int count, Placement host, StructureShape.Port port) {
         if (count > 0) return bindings(log.getLast(), node);
-        var children = definition.childNodes[node];
-        var ports = definition.childPorts[node];
-        for (int i = 0; i < children.length; i++) {
-            if (ports[i] == slot.reflexiveOut && !slot(host, port, children[i])) return false;
+        for (int i = 0, continuations = definition.tree().continuationCount(node); i < continuations; i++) {
+            if (!slot(host, port, definition.tree().continuation(node, i))) return false;
         }
         return true;
     }
 
-    private boolean choiceSlot(Placement host, Piece.Port port, int node, Slot.ChoiceSlot slot) {
-        var options = definition.childNodes[node];
-        for (int i = 0; i < options.length; i++) {
-            var mark = mark(slot.optional || i + 1 < options.length);
-            if (slot(host, port, options[i])) {
+    private boolean choiceSlot(Placement host, StructureShape.Port port, int node, StructureSlot.ChoiceSlot slot) {
+        int choices = definition.tree().childCount(node);
+        for (int i = 0; i < choices; i++) {
+            var mark = mark(slot.isOptional() || i + 1 < choices);
+            if (slot(host, port, definition.tree().child(node, i))) {
                 release(mark);
-                if (slot.optional) optionalFormed++;
-                if (slot.param != null) params.put(slot.param, i + 1);
+                if (slot.isOptional()) optionalFormed++;
+                select(node, slot.parameter(), i + 1);
                 return true;
             }
             if (aborted) return false;
             noteFailure();
             rollback(mark, null);
         }
-        if (!slot.optional) return false;
+        if (!slot.isOptional()) return false;
         optionalMissing++;
-        if (slot.param != null) params.put(slot.param, 0);
+        select(node, slot.parameter(), 0);
         return true;
+    }
+
+    private void select(int node, @Nullable StructureParameterKey key, int value) {
+        int option = definition.tree().node(node).option();
+        if (option >= 0) values[option] = value;
+        if (key != null) params.put(key, value);
     }
 
     private boolean fail(int base) {
@@ -347,23 +338,24 @@ final class StructureMatcher {
     }
 
     private boolean test(Placement placement, boolean overlap) {
-        var piece = placement.piece;
+        var piece = placement.getPiece();
         var layerCount = state.getLayerCount();
-        var masks = current.limitMasks == null ? null : current.limitMasks.get(piece);
+        var constraints = current.constraints();
+        var masks = constraints.masks(piece);
         int i = 0;
-        for (int aisle = 0; aisle < piece.aisleCount; aisle++) {
+        for (int aisle = 0; aisle < piece.aisleCount(); aisle++) {
             layerCount.clear();
-            for (int end = piece.aisleEnd[aisle]; i < end; i++) {
+            for (int end = piece.aisleEnd(aisle); i < end; i++) {
                 var pos = new BlockPos(placement.worldX(i), placement.worldY(i), placement.worldZ(i));
                 if (overlap && claimed(pos.asLong())) {
-                    placement.tested = i;
+                    placement.setTested(i);
                     state.update(pos, piece.predicate(i));
                     state.setIssue(StructureIssue.mismatch());
                     return false;
                 }
                 int result = testCell(state, pos, piece.predicate(i), save);
                 if (result != CELL_PASS) {
-                    placement.tested = i + 1;
+                    placement.setTested(i + 1);
                     if (result == CELL_ABORT) {
                         aborted = true;
                     } else if (!state.hasIssue()) {
@@ -371,27 +363,28 @@ final class StructureMatcher {
                     }
                     return false;
                 }
-                if (masks != null && masks[i] != 0 && !countLimits(masks[i])) {
-                    placement.tested = i + 1;
+                if (masks != null && masks.at(i) != 0 && !constraints.countLimits(state, masks.at(i), null)) {
+                    placement.setTested(i + 1);
                     return false;
                 }
             }
             if (!layerCount.isEmpty()) {
                 for (var it = layerCount.reference2IntEntrySet().fastIterator(); it.hasNext();) {
                     var entry = it.next();
-                    if (entry.getIntValue() < entry.getKey().minLayerCount) {
-                        placement.tested = i;
-                        state.setIssue(StructureIssue.tooFewInLayer(entry.getKey(), entry.getKey().minLayerCount, entry.getIntValue()));
+                    var issue = constraints.layerMinimum(entry.getKey(), entry.getIntValue());
+                    if (issue != null) {
+                        placement.setTested(i);
+                        state.setIssue(issue);
                         return false;
                     }
                 }
             }
         }
-        placement.tested = i;
+        placement.setTested(i);
         return true;
     }
 
-    private static int testCell(MultiblockState worldState, BlockPos pos, TraceabilityPredicate predicate, boolean savePredicate) {
+    private static int testCell(MultiblockState worldState, BlockPos pos, StructureCellPredicate predicate, boolean savePredicate) {
         worldState.update(pos, predicate);
         long posLong = pos.asLong();
         boolean success = predicate.test(worldState);
@@ -425,7 +418,7 @@ final class StructureMatcher {
                                 }
                                 part.addToAssembly(matchContext.getParts());
                             }
-                        } else if (!(blockentity instanceof GTBlockEntity) && !Structure.WHITELIST.contains(blockentity.getClass())) {
+                        } else if (!(blockentity instanceof GTBlockEntity) && !WHITELIST.contains(blockentity.getClass())) {
                             worldState.blockEntityCache.add(posLong);
                         }
                     }
@@ -440,23 +433,6 @@ final class StructureMatcher {
             worldState.setIssue(StructureIssue.unloaded());
         }
         return CELL_FAIL;
-    }
-
-    private boolean countLimits(int mask) {
-        var global = state.getGlobalCount();
-        var limitPredicates = current.limitPredicates;
-        var limitMax = current.limitMax;
-        for (int i = 0; i < limitPredicates.length; i++) {
-            if ((mask & 1 << i) == 0) continue;
-            for (var simple : limitPredicates[i]) {
-                if (!simple.predicate.test(state)) continue;
-                if (global.mergeInt(simple, 1, Integer::sum) > limitMax[i]) {
-                    state.setIssue(StructureIssue.tooMany(simple, limitMax[i]));
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     private boolean claimed(long pos) {
@@ -495,6 +471,8 @@ final class StructureMatcher {
         mark.globalCount = size;
         mark.params.clear();
         if (!params.isEmpty()) mark.params.putAll(params);
+        if (mark.values.length < optionCount) mark.values = new int[optionCount];
+        System.arraycopy(this.values, 0, mark.values, 0, optionCount);
         state.getMatchContext().save(mark.context, values, UNDONE_BY_POSITION);
         mark.optionalFormed = optionalFormed;
         mark.optionalMissing = optionalMissing;
@@ -519,6 +497,7 @@ final class StructureMatcher {
         }
         params.clear();
         params.putAll(mark.params);
+        System.arraycopy(mark.values, 0, values, 0, optionCount);
         state.getMatchContext().restore(mark.context);
         optionalFormed = mark.optionalFormed;
         optionalMissing = mark.optionalMissing;
@@ -534,7 +513,7 @@ final class StructureMatcher {
     }
 
     private void undo(Placement placement) {
-        int tested = placement.tested;
+        int tested = placement.getTested();
         if (tested == 0) return;
         var context = state.getMatchContext();
         LongSet active = context.containsKey(Predicates.DataKey.ACTIVE_BLOCKS) ? context.get(Predicates.DataKey.ACTIVE_BLOCKS) : null;
@@ -558,8 +537,9 @@ final class StructureMatcher {
     private static final class Mark {
 
         final int index;
-        final Reference2IntOpenHashMap<ParamKey> params = new Reference2IntOpenHashMap<>();
+        final Reference2IntOpenHashMap<StructureParameterKey> params = new Reference2IntOpenHashMap<>();
         final PatternMatchContext.Checkpoint context = new PatternMatchContext.Checkpoint();
+        int[] values = new int[0];
         SimplePredicate[] globalKeys = new SimplePredicate[8];
         int[] globalValues = new int[8];
         int globalCount;

@@ -29,7 +29,7 @@ import com.gto.datasynclib.datastream.codec.ValueOps;
 import com.gto.datasynclib.network.DataSyncNetwork;
 import com.gto.datasynclib.util.ByteBufUtil;
 import com.suried.gtoutils.schedule.CoalescedTask;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -126,7 +126,7 @@ public abstract class GTBlockEntity extends BlockEntity implements ISync, ITickS
         if (neighborChanged) return;
         if (level != null) {
             neighborChanged = true;
-            Schedulers.of(level).schedule(() -> {
+            SchedulerRegistry.of(level).schedule(() -> {
                 level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
                 neighborChanged = false;
             });
@@ -193,7 +193,7 @@ public abstract class GTBlockEntity extends BlockEntity implements ISync, ITickS
             changed = true;
             var task = changedTask;
             if (task == null) changedTask = task = new CoalescedTask(this::markChunkUnsaved);
-            Schedulers.of(serverLevel).submit(task);
+            SchedulerRegistry.of(serverLevel).submit(task);
         }
     }
 
@@ -234,7 +234,7 @@ public abstract class GTBlockEntity extends BlockEntity implements ISync, ITickS
         super.clearRemoved();
         if (level instanceof ServerLevel serverLevel) {
             autoSyncSubscription = subscribeAsyncTick(autoSyncSubscription, this::autoSync, 5);
-            Schedulers.of(serverLevel).schedule(1, this::onServerDelayLoad);
+            SchedulerRegistry.of(serverLevel).schedule(1, this::onServerDelayLoad);
         }
     }
 

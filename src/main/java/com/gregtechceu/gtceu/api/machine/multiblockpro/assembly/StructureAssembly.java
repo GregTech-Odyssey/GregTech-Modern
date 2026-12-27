@@ -1,7 +1,9 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.assembly;
 
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
 
 import net.minecraft.core.BlockPos;
 
@@ -25,12 +27,14 @@ import java.util.List;
 /**
  * 一次成型的全部结果：结构参数、尺寸、子机器与接口，以及匹配时记下的方块内容和部件；机器只从这里读成型信息。
  */
-public final class Assembly {
+public final class StructureAssembly {
 
-    public static final Assembly EMPTY = new Assembly(new Reference2IntOpenHashMap<>(), 0, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of(),
+    public static final StructureAssembly EMPTY = new StructureAssembly(null, new Reference2IntOpenHashMap<>(), 0, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of(),
             new DataComponentMap(), ReferenceSets.emptySet());
 
-    private final Reference2IntMap<ParamKey> params;
+    @Nullable
+    private final StructureSelection selection;
+    private final Reference2IntMap<StructureParameterKey> params;
     @Getter
     private final int optionalFormed;
     @Getter
@@ -42,14 +46,16 @@ public final class Assembly {
     @Getter
     private final int depth;
 
-    private final Reference2ObjectMap<MachineProtocol, List<MetaMachine>> machines;
-    private final Reference2ObjectMap<MachineProtocol, List<BlockPos>> ports;
+    private final Reference2ObjectMap<StructureConnection, List<MetaMachine>> machines;
+    private final Reference2ObjectMap<StructureConnection, List<BlockPos>> ports;
     private final DataComponentMap contents;
     private final ReferenceSet<IMultiPart> parts;
 
-    Assembly(Reference2IntOpenHashMap<ParamKey> params, int optionalFormed, int optionalMissing, int width, int height, int depth,
-             List<MachineProtocol> protocols, List<MetaMachine> machineList, List<MachineProtocol> portProtocols, List<BlockPos> portList,
-             DataComponentMap contents, ReferenceSet<IMultiPart> parts) {
+    public StructureAssembly(@Nullable StructureSelection selection, Reference2IntOpenHashMap<StructureParameterKey> params,
+                             int optionalFormed, int optionalMissing, int width, int height, int depth,
+                             List<StructureConnection> protocols, List<MetaMachine> machineList, List<StructureConnection> portProtocols, List<BlockPos> portList,
+                             DataComponentMap contents, ReferenceSet<IMultiPart> parts) {
+        this.selection = selection;
         this.params = params.isEmpty() ? Reference2IntMaps.emptyMap() : params.clone();
         this.optionalFormed = optionalFormed;
         this.optionalMissing = optionalMissing;
@@ -62,11 +68,16 @@ public final class Assembly {
         this.parts = parts;
     }
 
-    private static <T> Reference2ObjectMap<MachineProtocol, List<T>> group(List<MachineProtocol> protocols, List<T> values) {
+    @Nullable
+    public StructureSelection selection() {
+        return selection;
+    }
+
+    private static <T> Reference2ObjectMap<StructureConnection, List<T>> group(List<StructureConnection> protocols, List<T> values) {
         if (protocols.isEmpty()) return Reference2ObjectMaps.emptyMap();
-        var lists = new Reference2ObjectOpenHashMap<MachineProtocol, ArrayList<T>>();
+        var lists = new Reference2ObjectOpenHashMap<StructureConnection, ArrayList<T>>();
         for (int i = 0; i < protocols.size(); i++) lists.computeIfAbsent(protocols.get(i), p -> new ArrayList<>()).add(values.get(i));
-        var map = new Reference2ObjectOpenHashMap<MachineProtocol, List<T>>(lists.size());
+        var map = new Reference2ObjectOpenHashMap<StructureConnection, List<T>>(lists.size());
         for (var it = lists.reference2ObjectEntrySet().fastIterator(); it.hasNext();) {
             var entry = it.next();
             map.put(entry.getKey(), Collections.unmodifiableList(entry.getValue()));
@@ -74,21 +85,21 @@ public final class Assembly {
         return map;
     }
 
-    public List<BlockPos> ports(MachineProtocol protocol) {
+    public List<BlockPos> ports(StructureConnection protocol) {
         var list = ports.get(protocol);
         return list == null ? Collections.emptyList() : list;
     }
 
-    public List<MetaMachine> machines(MachineProtocol protocol) {
+    public List<MetaMachine> machines(StructureConnection protocol) {
         var list = machines.get(protocol);
         return list == null ? Collections.emptyList() : list;
     }
 
-    public int get(ParamKey key) {
+    public int get(StructureParameterKey key) {
         return params.getInt(key);
     }
 
-    public boolean has(ParamKey key) {
+    public boolean has(StructureParameterKey key) {
         return params.getInt(key) > 0;
     }
 

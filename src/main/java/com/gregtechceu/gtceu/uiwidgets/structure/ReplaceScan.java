@@ -1,8 +1,8 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 
 import net.minecraft.client.Minecraft;
@@ -22,13 +22,13 @@ import java.util.Set;
 @OnlyIn(Dist.CLIENT)
 public final class ReplaceScan {
 
-    public record Result(IntArrayList cells, Object2IntLinkedOpenHashMap<StructureBuild.Swap> swaps) {}
+    public record Result(IntArrayList cells, Object2IntLinkedOpenHashMap<StructureBuilder.Swap> swaps) {}
 
     private ReplaceScan() {}
 
-    public static Result scan(IMultiController controller, Layout layout, Item[] items, boolean flip, Set<StructureBuild.Swap> kept) {
+    public static Result scan(IMultiController controller, StructureLayout layout, Item[] items, boolean flip, Set<StructureBuilder.Swap> kept) {
         var cells = new IntArrayList();
-        var swaps = new Object2IntLinkedOpenHashMap<StructureBuild.Swap>();
+        var swaps = new Object2IntLinkedOpenHashMap<StructureBuilder.Swap>();
         var level = Minecraft.getInstance().level;
         var machine = controller.self();
         if (level == null || machine.getLevel() != level) return new Result(cells, swaps);
@@ -44,9 +44,9 @@ public final class ReplaceScan {
             if (item == null || layoutCells.get(i).predicate() instanceof ControllerPredicate) continue;
             layout.worldPos(origin, i, front, up, mirror, pos);
             if (!level.isLoaded(pos)) continue;
-            var from = StructureBuild.swapFrom(level, pos, item);
+            var from = StructureBuilder.swapFrom(level, pos, item);
             if (from == null) continue;
-            var swap = new StructureBuild.Swap(from, item);
+            var swap = new StructureBuilder.Swap(from, item);
             if (kept.contains(swap)) continue;
             cells.add(i);
             swaps.addTo(swap, 1);

@@ -7,7 +7,7 @@ import com.gregtechceu.gtceu.utils.GTUtil;
 import net.minecraft.server.level.ServerLevel;
 
 import appeng.api.stacks.GenericStack;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,7 +22,7 @@ public interface IMEStockingPart extends IAutoPullPart {
         if (self().getLevel() instanceof ServerLevel serverLevel) {
             // wait for 1 tick
             // we should not access the part list at this time
-            Schedulers.of(serverLevel).schedule(this::validateConfig);
+            SchedulerRegistry.of(serverLevel).schedule(this::validateConfig);
         }
     }
 

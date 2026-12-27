@@ -14,7 +14,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import com.suried.gtoutils.level.LoadedChunks;
-import com.suried.gtoutils.schedule.AsyncLane;
+import com.suried.gtoutils.schedule.AsyncScheduler;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
@@ -71,7 +71,7 @@ public abstract class LevelMixin implements LevelAccessor {
         if (async && !this.isClientSide) {
             var chunk = LoadedChunks.chunk((Level) (Object) this, chunkX, chunkZ);
             if (chunk != null) sections = chunk.getSections();
-            else if (AsyncLane.isWorkerThread()) return LoadedChunks.UNLOADED;
+            else if (AsyncScheduler.isWorkerThread()) return LoadedChunks.UNLOADED;
         }
         if (sections == null) sections = this.getChunk(chunkX, chunkZ).getSections();
         int x = pos.getX();

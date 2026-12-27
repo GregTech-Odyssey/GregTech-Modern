@@ -2,9 +2,9 @@ package com.gregtechceu.gtceu.common.network.packets;
 
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.BuildUpload;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.TerminalBuildPlans;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildPlans;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildUpload;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.common.data.GTItems;
 
 import com.lowdragmc.lowdraglib.networking.IHandlerContext;
@@ -26,11 +26,11 @@ public class CPacketStructureBuild implements IPacket {
     private int upload;
     private int flags;
     private boolean[] demolishNodes = new boolean[0];
-    private Set<StructureBuild.Swap> kept = Collections.emptySet();
+    private Set<StructureBuilder.Swap> kept = Collections.emptySet();
 
     public CPacketStructureBuild() {}
 
-    public CPacketStructureBuild(BlockPos pos, int[] values, int upload, int flags, boolean[] demolishNodes, Set<StructureBuild.Swap> kept) {
+    public CPacketStructureBuild(BlockPos pos, int[] values, int upload, int flags, boolean[] demolishNodes, Set<StructureBuilder.Swap> kept) {
         this(pos, values, upload, flags, demolishNodes);
         this.kept = kept;
     }
@@ -55,20 +55,20 @@ public class CPacketStructureBuild implements IPacket {
         buf.writeVarInt(flags);
         buf.writeVarInt(demolishNodes.length);
         for (boolean node : demolishNodes) buf.writeBoolean(node);
-        StructureBuild.Swap.write(buf, kept);
+        StructureBuilder.Swap.write(buf, kept);
     }
 
     @Override
     public void decode(FriendlyByteBuf buf) {
         pos = buf.readBlockPos();
-        values = buf.readVarIntArray(BuildUpload.MAX_VALUES);
+        values = buf.readVarIntArray(StructureBuildUpload.MAX_VALUES);
         upload = buf.readVarInt();
-        flags = buf.readVarInt() & StructureBuild.ALL_FLAGS;
+        flags = buf.readVarInt() & StructureBuilder.ALL_FLAGS;
         int nodes = buf.readVarInt();
-        if (nodes < 0 || nodes > BuildUpload.MAX_VALUES) throw new IllegalArgumentException("Too many structure nodes: " + nodes);
+        if (nodes < 0 || nodes > StructureBuildUpload.MAX_VALUES) throw new IllegalArgumentException("Too many structure nodes: " + nodes);
         demolishNodes = new boolean[nodes];
         for (int i = 0; i < nodes; i++) demolishNodes[i] = buf.readBoolean();
-        kept = StructureBuild.Swap.read(buf);
+        kept = StructureBuilder.Swap.read(buf);
     }
 
     @Override
@@ -81,12 +81,12 @@ public class CPacketStructureBuild implements IPacket {
         var definition = controller.self().getDefinition();
         var structure = definition.displayStructure();
         var layout = structure == null ? null : structure.layout(values);
-        var choices = layout == null ? null : BuildUpload.take(player, upload, definition, values, layout.cells().size());
+        var choices = layout == null ? null : StructureBuildUpload.take(player, upload, definition, values, layout.cells().size());
         if (choices == null) {
-            player.sendSystemMessage(StructureBuild.INVALID);
+            player.sendSystemMessage(StructureBuilder.INVALID);
             return;
         }
-        if ((flags & StructureBuild.FLAG_DEMOLISH) == 0) TerminalBuildPlans.record(player, definition, values, choices, flags, kept);
-        StructureBuild.build(player, controller, layout, choices, flags, demolishNodes.length == 0 ? null : demolishNodes, kept);
+        if ((flags & StructureBuilder.FLAG_DEMOLISH) == 0) StructureBuildPlans.record(player, definition, values, choices, flags, kept);
+        StructureBuilder.build(player, controller, layout, choices, flags, demolishNodes.length == 0 ? null : demolishNodes, kept);
     }
 }

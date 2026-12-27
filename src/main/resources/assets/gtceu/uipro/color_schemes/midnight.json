@@ -12,6 +12,7 @@
     "tab_fill": "#20282D",
     "tab_hover_fill": "#344149",
     "tab_pressed_fill": "#172025",
+    "latched_fill": "#1B252B",
     "slot_fill": "#3B474D",
     "fluid_slot_fill": "#29363D",
     "panel_fill": "#303B42",

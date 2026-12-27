@@ -12,12 +12,12 @@ import com.gregtechceu.gtceu.api.machine.multiblock.CoilWorkableElectricMultiblo
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Slot;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSlot;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
 import com.gregtechceu.gtceu.api.recipe.modifier.RecipeModifier;
 import com.gregtechceu.gtceu.api.tooltip.StatKind;
@@ -90,17 +90,17 @@ public class GTMultiMachines {
             .recipeType(GTRecipeTypes.COKE_OVEN_RECIPES)
             .appearanceBlock(CASING_COKE_BRICKS)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .wherePart('X',
                                 blocks(CASING_COKE_BRICKS.get()).or(blocks(COKE_OVEN_HATCH.get()).setMaxGlobalLimited(5)))
                         .where('#', Predicates.air())
                         .where('Y', Predicates.controller(definition));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "X#X", "XXX")
                         .aisle("XXX", "XYX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_coke_bricks"),
                     GTCEu.id("block/multiblock/coke_oven"))
@@ -115,16 +115,16 @@ public class GTMultiMachines {
             .hasTESR(true)
             .appearanceBlock(CASING_PRIMITIVE_BRICKS)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .wherePart('X', blocks(CASING_PRIMITIVE_BRICKS.get()))
                         .where('#', Predicates.air())
                         .where('Y', Predicates.controller(definition));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX", "XXX")
                         .aisle("XXX", "X#X", "X#X", "X#X")
                         .aisle("XXX", "XYX", "XXX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .register();
 
@@ -135,7 +135,7 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.EBF_OVERCLOCK)
             .appearanceBlock(CASING_INVAR_HEATPROOF)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .wherePart('X', blocks(CASING_INVAR_HEATPROOF.get()).setMinGlobalLimited(9)
                                 .or(autoAbilities(definition.getRecipeTypes()))
@@ -143,12 +143,12 @@ public class GTMultiMachines {
                         .where('M', abilities(PartAbility.MUFFLER))
                         .where('C', heatingCoils())
                         .where('#', air());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "CCC", "CCC", "XXX")
                         .aisle("XXX", "C#C", "C#C", "XMX")
                         .aisle("XSX", "CCC", "CCC", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .recoveryStaticItems(() -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_heatproof"),
@@ -180,19 +180,19 @@ public class GTMultiMachines {
                 var casing = blocks(CASING_PTFE_INERT.get()).setMinGlobalLimited(10);
                 var abilities = Predicates.autoAbilities(definition.getRecipeTypes())
                         .or(Predicates.autoAbilities(true, false, false));
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .wherePart('X', casing.or(abilities))
                         .where('P', blocks(CASING_POLYTETRAFLUOROETHYLENE_PIPE.get()))
                         .where('C', Predicates.heatingCoils().setExactLimit(1)
                                 .or(abilities)
                                 .or(casing));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XCX", "XXX")
                         .aisle("XCX", "CPC", "XCX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_inert_ptfe"),
                     GTCEu.id("block/multiblock/large_chemical_reactor"))
@@ -205,18 +205,18 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.OVERCLOCKING)
             .appearanceBlock(CASING_STEEL_SOLID)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .wherePart('X', blocks(CASING_STEEL_SOLID.get()).setMinGlobalLimited(14)
                                 .or(Predicates.autoAbilities(definition.getRecipeTypes()))
                                 .or(Predicates.autoAbilities(true, true, false)))
                         .where('#', Predicates.air());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "X#X", "XXX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_solid_steel"),
                     GTCEu.id("block/multiblock/implosion_compressor"))
@@ -229,7 +229,7 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.PYROLYSE_OVEN_OVERCLOCK)
             .appearanceBlock(MACHINE_CASING_ULV)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .wherePart('X',
                                 blocks(MACHINE_CASING_ULV.get()).setMinGlobalLimited(6)
@@ -237,13 +237,13 @@ public class GTMultiMachines {
                                         .or(Predicates.autoAbilities(true, true, false)))
                         .where('C', Predicates.heatingCoils())
                         .where('#', Predicates.air());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("CCC", "C#C", "CCC")
                         .aisle("CCC", "C#C", "CCC")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/voltage/ulv/side"),
                     GTCEu.id("block/multiblock/pyrolyse_oven"))
@@ -268,7 +268,7 @@ public class GTMultiMachines {
             .appearanceBlock(CASING_INVAR_HEATPROOF)
             .tips(Tips.stat(Component.translatable(AVAILABLE_RECIPE_MAP_2, ELECTRIC_FURNACE, ALLOY_SMELTER)))
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .wherePart('X', blocks(CASING_INVAR_HEATPROOF.get()).setMinGlobalLimited(9)
                                 .or(autoAbilities(definition.getRecipeTypes()))
@@ -276,12 +276,12 @@ public class GTMultiMachines {
                         .where('M', abilities(PartAbility.MUFFLER))
                         .where('C', heatingCoils())
                         .where('#', air());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "CCC", "XXX")
                         .aisle("XXX", "C#C", "XMX")
                         .aisle("XSX", "CCC", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .recoveryStaticItems(
                     () -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
@@ -304,19 +304,19 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.CRACKER_OVERCLOCK)
             .appearanceBlock(CASING_STAINLESS_CLEAN)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('O', Predicates.controller(definition))
                         .wherePart('H', blocks(CASING_STAINLESS_CLEAN.get()).setMinGlobalLimited(12)
                                 .or(Predicates.autoAbilities(definition.getRecipeTypes()))
                                 .or(Predicates.autoAbilities(true, true, false)))
                         .where('#', Predicates.air())
                         .where('C', Predicates.heatingCoils());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("HCHCH", "HCHCH", "HCHCH")
                         .aisle("HCHCH", "H###H", "HCHCH")
                         .aisle("HCHCH", "HCOCH", "HCHCH")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_clean_stainless_steel"),
                     GTCEu.id("block/multiblock/cracking_unit"))
@@ -336,11 +336,11 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.OVERCLOCKING)
             .appearanceBlock(CASING_STAINLESS_CLEAN)
             .structure(definition -> {
-                TraceabilityPredicate exportPredicate = abilities(PartAbility.EXPORT_FLUIDS_1X);
+                StructureCellPredicate exportPredicate = abilities(PartAbility.EXPORT_FLUIDS_1X);
                 exportPredicate.setMaxLayerLimited(1, 1);
-                TraceabilityPredicate maint = autoAbilities(true, false, false)
+                StructureCellPredicate maint = autoAbilities(true, false, false)
                         .setMaxGlobalLimited(1);
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .wherePart('Y', blocks(CASING_STAINLESS_CLEAN.get())
                                 .or(Predicates.abilities(PartAbility.EXPORT_ITEMS).setMaxGlobalLimited(1))
@@ -353,27 +353,27 @@ public class GTMultiMachines {
                                 .or(maint))
                         .where('X', blocks(CASING_STAINLESS_CLEAN.get()).or(exportPredicate))
                         .where('#', Predicates.air());
-                var base = Piece.start(RIGHT, BACK, UP)
+                var base = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("YSY", "YYY", "YYY")
                         .aisle("ZZZ", "Z#Z", "ZZZ")
                         .portAfter(DistillationTowerMachine.LAYER_OUT)
                         .build();
-                var layer = Piece.start(RIGHT, BACK, UP)
+                var layer = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("XXX", "X#X", "XXX")
                         .portBefore(DistillationTowerMachine.LAYER_IN)
                         .portAfter(DistillationTowerMachine.LAYER_OUT)
                         .build();
-                var top = Piece.start(RIGHT, BACK, UP)
+                var top = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("XXX", "XXX", "XXX")
                         .portBefore(DistillationTowerMachine.LAYER_IN)
                         .build();
-                return Structure.root(base)
-                        .symbols(symbols)
-                        .atPort(DistillationTowerMachine.LAYER_OUT, Slot.chain(layer, DistillationTowerMachine.LAYER_IN,
+                return StructureDefinition.root(base)
+                        .constraints(symbols)
+                        .atPort(DistillationTowerMachine.LAYER_OUT, StructureSlot.chain(layer, DistillationTowerMachine.LAYER_IN,
                                 DistillationTowerMachine.LAYER_OUT, DistillationTowerMachine.LAYER_IN)
                                 .count(DistillationTowerMachine.LAYERS, 0, 10)
                                 .atPort(DistillationTowerMachine.LAYER_OUT,
-                                        Slot.one(top, DistillationTowerMachine.LAYER_IN)))
+                                        StructureSlot.one(top, DistillationTowerMachine.LAYER_IN)))
                         .build();
             })
             .allowExtendedFacing(false)
@@ -388,18 +388,18 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.OVERCLOCKING)
             .appearanceBlock(CASING_ALUMINIUM_FROSTPROOF)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .wherePart('X', blocks(CASING_ALUMINIUM_FROSTPROOF.get()).setMinGlobalLimited(14)
                                 .or(Predicates.autoAbilities(definition.getRecipeTypes()))
                                 .or(Predicates.autoAbilities(true, false, false)))
                         .where('#', Predicates.air());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "X#X", "XXX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_frost_proof"),
                     GTCEu.id("block/multiblock/vacuum_freezer"))
@@ -412,7 +412,7 @@ public class GTMultiMachines {
             .recipeModifiers(RecipeModifier.OVERCLOCKING)
             .appearanceBlock(CASING_STEEL_SOLID)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .where('F', blocks(CASING_STEEL_SOLID.get())
                                 .or(!ConfigHolder.INSTANCE.machines.orderedAssemblyLineFluids ?
@@ -432,26 +432,26 @@ public class GTMultiMachines {
                         .where('T', blocks(CASING_ASSEMBLY_LINE.get()))
                         .where('D', dataHatchPredicate(blocks(CASING_GRATE.get())))
                         .where('#', Predicates.any());
-                var head = Piece.start(BACK, UP, RIGHT)
+                var head = StructureShape.start(BACK, UP, RIGHT)
                         .aisle("FIF", "RTR", "SAG", "#Y#")
                         .portAfter(AssemblyLineMachine.SECTION_OUT)
                         .build();
-                var section = Piece.start(BACK, UP, RIGHT)
+                var section = StructureShape.start(BACK, UP, RIGHT)
                         .aisle("FIF", "RTR", "DAG", "#Y#")
                         .portBefore(AssemblyLineMachine.SECTION_IN)
                         .portAfter(AssemblyLineMachine.SECTION_OUT)
                         .build();
-                var tail = Piece.start(BACK, UP, RIGHT)
+                var tail = StructureShape.start(BACK, UP, RIGHT)
                         .aisle("FOF", "RTR", "DAG", "#Y#")
                         .portBefore(AssemblyLineMachine.SECTION_IN)
                         .build();
-                return Structure.root(head)
-                        .symbols(symbols)
-                        .atPort(AssemblyLineMachine.SECTION_OUT, Slot.chain(section, AssemblyLineMachine.SECTION_IN,
+                return StructureDefinition.root(head)
+                        .constraints(symbols)
+                        .atPort(AssemblyLineMachine.SECTION_OUT, StructureSlot.chain(section, AssemblyLineMachine.SECTION_IN,
                                 AssemblyLineMachine.SECTION_OUT, AssemblyLineMachine.SECTION_IN)
                                 .count(AssemblyLineMachine.SECTIONS, 3, 15)
                                 .atPort(AssemblyLineMachine.SECTION_OUT,
-                                        Slot.one(tail, AssemblyLineMachine.SECTION_IN)))
+                                        StructureSlot.one(tail, AssemblyLineMachine.SECTION_IN)))
                         .build();
             })
             .renderer(() -> new AssemblyLineRenderer(GTCEu.id("block/casings/solid/machine_casing_solid_steel"),
@@ -464,7 +464,7 @@ public class GTMultiMachines {
             .nonYAxisRotation()
             .appearanceBlock(CASING_PUMP_DECK)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .wherePart('X', blocks(CASING_PUMP_DECK.get()))
                         .where('F', Predicates.frames(GTMaterials.TreatedWood))
@@ -472,12 +472,12 @@ public class GTMultiMachines {
                                 Predicates.abilities(PartAbility.PUMP_FLUID_HATCH)
                                         .or(blocks(FLUID_EXPORT_HATCH[ULV].get(), FLUID_EXPORT_HATCH[LV].get())))
                         .where('#', Predicates.any());
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXXX", "##F#", "##F#")
                         .aisle("XXHX", "F##F", "FFFF")
                         .aisle("SXXX", "##F#", "##F#")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .allowExtendedFacing(false)
             .sidedWorkableCasingRenderer("block/casings/pump_deck", GTCEu.id("block/multiblock/primitive_pump"))
@@ -491,19 +491,19 @@ public class GTMultiMachines {
             .recipeModifier(SteamParallelMultiblockMachine::recipeModifier)
             .addOutputLimit(ItemRecipeInfo.INSTANCE, 1)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .where('#', Predicates.air())
                         .wherePart('X', blocks(CASING_BRONZE_BRICKS.get()).setMinGlobalLimited(14)
                                 .or(Predicates.abilities(PartAbility.STEAM_IMPORT_ITEMS).setPreviewCount(1))
                                 .or(Predicates.abilities(PartAbility.STEAM_EXPORT_ITEMS).setPreviewCount(1))
                                 .or(Predicates.abilities(PartAbility.STEAM).setExactLimit(1)));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "X#X", "XXX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_bronze_plated_bricks"),
                     GTCEu.id("block/multiblock/steam_grinder"))
@@ -516,7 +516,7 @@ public class GTMultiMachines {
             .recipeType(GTRecipeTypes.FURNACE_RECIPES)
             .recipeModifier(SteamParallelMultiblockMachine::recipeModifier)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', Predicates.controller(definition))
                         .where('#', Predicates.air())
                         .where(' ', Predicates.any())
@@ -525,12 +525,12 @@ public class GTMultiMachines {
                                 .or(Predicates.abilities(PartAbility.STEAM_EXPORT_ITEMS).setPreviewCount(1)))
                         .where('F', blocks(FIREBOX_BRONZE.get())
                                 .or(Predicates.abilities(PartAbility.STEAM).setExactLimit(1)));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("FFF", "XXX", " X ")
                         .aisle("FFF", "X#X", " X ")
                         .aisle("FFF", "XSX", " X ")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .renderer(() -> new LargeBoilerRenderer(GTCEu.id("block/casings/solid/machine_casing_bronze_plated_bricks"),
                     BoilerFireboxType.BRONZE_FIREBOX,
@@ -551,7 +551,7 @@ public class GTMultiMachines {
                     .appearanceBlock(() -> FusionReactorMachine.getCasingState(tier))
                     .structure((definition) -> {
                         var casing = blocks(FusionReactorMachine.getCasingState(tier));
-                        var symbols = Symbols.create()
+                        var symbols = StructureConstraints.create()
                                 .where('S', controller(definition))
                                 .where('G', blocks(FUSION_GLASS.get()).or(casing))
                                 .where('E', casing.or(
@@ -563,7 +563,7 @@ public class GTMultiMachines {
                                 .where('A', air())
                                 .wherePart('I', casing.or(abilities(PartAbility.IMPORT_FLUIDS).setMinGlobalLimited(2)))
                                 .where('#', any());
-                        var piece = Piece.start(LEFT, UP, FRONT)
+                        var piece = StructureShape.start(LEFT, UP, FRONT)
                                 .aisle("###############", "######OGO######", "###############")
                                 .aisle("######ICI######", "####GGAAAGG####", "######ICI######")
                                 .aisle("####CC###CC####", "###EAAOGOAAE###", "####CC###CC####")
@@ -580,7 +580,7 @@ public class GTMultiMachines {
                                 .aisle("######ICI######", "####GGAAAGG####", "######ICI######")
                                 .aisle("###############", "######OSO######", "###############")
                                 .build();
-                        return Structure.root(piece).symbols(symbols).build();
+                        return StructureDefinition.root(piece).constraints(symbols).build();
                     })
                     .renderer(() -> new FusionReactorRenderer(FusionReactorMachine.getCasingType(tier).getTexture(),
                             GTCEu.id("block/multiblock/fusion_reactor")))
@@ -601,7 +601,7 @@ public class GTMultiMachines {
                     .recipeType(GTRecipeTypes.MACERATOR_RECIPES)
                     .appearanceBlock(() -> LargeMinerMachine.getCasingState(tier))
                     .structure((definition) -> {
-                        var symbols = Symbols.create()
+                        var symbols = StructureConstraints.create()
                                 .where('S', controller(definition))
                                 .wherePart('X', blocks(LargeMinerMachine.getCasingState(tier))
                                         .or(abilities(PartAbility.EXPORT_ITEMS).setExactLimit(1).setPreviewCount(1))
@@ -611,12 +611,12 @@ public class GTMultiMachines {
                                 .where('C', blocks(LargeMinerMachine.getCasingState(tier)))
                                 .where('F', frames(LargeMinerMachine.getMaterial(tier)))
                                 .where('#', any());
-                        var piece = Piece.start(LEFT, UP, FRONT)
+                        var piece = StructureShape.start(LEFT, UP, FRONT)
                                 .aisle("XXX", "#F#", "#F#", "#F#", "###", "###", "###")
                                 .aisle("XXX", "FCF", "FCF", "FCF", "#F#", "#F#", "#F#")
                                 .aisle("XSX", "#F#", "#F#", "#F#", "###", "###", "###")
                                 .build();
-                        return Structure.root(piece).symbols(symbols).build();
+                        return StructureDefinition.root(piece).constraints(symbols).build();
                     })
                     .allowExtendedFacing(true)
                     .renderer(() -> new LargeMinerRenderer(
@@ -714,17 +714,17 @@ public class GTMultiMachines {
                              .append(Component.translatable("gtceu.machine.active_transformer.tooltip.3")
                                      .withStyle(TooltipHelper.RAINBOW_HSL_SLOW)))))
             .structure((definition) -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .wherePart('X', blocks(GTBlocks.HIGH_POWER_CASING.get()).setMinGlobalLimited(12)
                                 .or(ActiveTransformerMachine.getHatchPredicates()))
                         .where('C', blocks(GTBlocks.SUPERCONDUCTING_COIL.get()));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "XCX", "XXX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/hpca/high_power_casing"),
                     GTCEu.id("block/multiblock/data_bank"))
@@ -749,7 +749,7 @@ public class GTMultiMachines {
                                      .withStyle(TooltipHelper.RAINBOW_HSL_SLOW)))))
             .appearanceBlock(CASING_PALLADIUM_SUBSTATION)
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .where('C', blocks(CASING_PALLADIUM_SUBSTATION.get()))
                         .wherePart('X',
@@ -758,27 +758,27 @@ public class GTMultiMachines {
                                         .or(autoAbilities(true, false, false)))
                         .where('G', blocks(CASING_LAMINATED_GLASS.get()))
                         .where('B', Predicates.powerSubstationBatteries());
-                var base = Piece.start(RIGHT, BACK, UP)
+                var base = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("XXSXX", "XXXXX", "XXXXX", "XXXXX", "XXXXX")
                         .aisle("XXXXX", "XCCCX", "XCCCX", "XCCCX", "XXXXX")
                         .portAfter(PowerSubstationMachine.LAYER_OUT)
                         .build();
-                var layer = Piece.start(RIGHT, BACK, UP)
+                var layer = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("GGGGG", "GBBBG", "GBBBG", "GBBBG", "GGGGG")
                         .portBefore(PowerSubstationMachine.LAYER_IN)
                         .portAfter(PowerSubstationMachine.LAYER_OUT)
                         .build();
-                var top = Piece.start(RIGHT, BACK, UP)
+                var top = StructureShape.start(RIGHT, BACK, UP)
                         .aisle("GGGGG", "GGGGG", "GGGGG", "GGGGG", "GGGGG")
                         .portBefore(PowerSubstationMachine.LAYER_IN)
                         .build();
-                return Structure.root(base)
-                        .symbols(symbols)
-                        .atPort(PowerSubstationMachine.LAYER_OUT, Slot.chain(layer, PowerSubstationMachine.LAYER_IN,
+                return StructureDefinition.root(base)
+                        .constraints(symbols)
+                        .atPort(PowerSubstationMachine.LAYER_OUT, StructureSlot.chain(layer, PowerSubstationMachine.LAYER_IN,
                                 PowerSubstationMachine.LAYER_OUT, PowerSubstationMachine.LAYER_IN)
                                 .count(PowerSubstationMachine.LAYERS, 1, PowerSubstationMachine.MAX_BATTERY_LAYERS)
                                 .atPort(PowerSubstationMachine.LAYER_OUT,
-                                        Slot.one(top, PowerSubstationMachine.LAYER_IN)))
+                                        StructureSlot.one(top, PowerSubstationMachine.LAYER_IN)))
                         .build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/solid/machine_casing_palladium_substation"),
@@ -853,7 +853,7 @@ public class GTMultiMachines {
                                     FormattingUtil.formatNumbers(kind.rigMultiplier(tier) * 1.5))))
                     .appearanceBlock(drill::casing)
                     .structure((definition) -> {
-                        var symbols = Symbols.create()
+                        var symbols = StructureConstraints.create()
                                 .where('S', controller(definition))
                                 .wherePart('X', blocks(drill.casing()).setMinGlobalLimited(3)
                                         .or(abilities(PartAbility.INPUT_ENERGY).setMinGlobalLimited(1)
@@ -862,12 +862,12 @@ public class GTMultiMachines {
                                 .where('C', blocks(drill.casing()))
                                 .where('F', blocks(drill.frame()))
                                 .where('#', any());
-                        var piece = Piece.start(LEFT, UP, FRONT)
+                        var piece = StructureShape.start(LEFT, UP, FRONT)
                                 .aisle("XXX", "#F#", "#F#", "#F#", "###", "###", "###")
                                 .aisle("XXX", "FCF", "FCF", "FCF", "#F#", "#F#", "#F#")
                                 .aisle("XSX", "#F#", "#F#", "#F#", "###", "###", "###")
                                 .build();
-                        return Structure.root(piece).symbols(symbols).build();
+                        return StructureDefinition.root(piece).constraints(symbols).build();
                     })
                     .workableCasingRenderer(drill.texture(), GTCEu.id("block/multiblock/" + name))
                     .register();

@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.common.network.packets;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.BuildUpload;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildUpload;
 
 import com.lowdragmc.lowdraglib.networking.IHandlerContext;
 import com.lowdragmc.lowdraglib.networking.IPacket;
@@ -71,10 +71,10 @@ public class CPacketBuildUpload implements IPacket {
         id = buf.readVarInt();
         if (kind == BEGIN) {
             definition = buf.readResourceLocation();
-            values = buf.readVarIntArray(BuildUpload.MAX_VALUES);
+            values = buf.readVarIntArray(StructureBuildUpload.MAX_VALUES);
             cells = buf.readVarInt();
             int size = buf.readVarInt();
-            if (cells < 0 || cells > BuildUpload.MAX_CELLS || size < 0 || size > BuildUpload.MAX_PALETTE || size > buf.readableBytes()) {
+            if (cells < 0 || cells > StructureBuildUpload.MAX_CELLS || size < 0 || size > StructureBuildUpload.MAX_PALETTE || size > buf.readableBytes()) {
                 kind = -1;
                 return;
             }
@@ -100,7 +100,7 @@ public class CPacketBuildUpload implements IPacket {
     @Override
     public void execute(IHandlerContext handler) {
         if (!(handler.getPlayer() instanceof ServerPlayer player)) return;
-        if (kind == BEGIN) BuildUpload.receiveBegin(player, id, definition, values, cells, palette);
-        else if (kind == CELLS) BuildUpload.receiveCells(player, id, offset, runs);
+        if (kind == BEGIN) StructureBuildUpload.receiveBegin(player, id, definition, values, cells, palette);
+        else if (kind == CELLS) StructureBuildUpload.receiveCells(player, id, offset, runs);
     }
 }

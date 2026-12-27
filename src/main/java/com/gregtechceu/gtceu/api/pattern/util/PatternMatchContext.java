@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.api.pattern.util;
 
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 
 import com.gto.datasynclib.datastream.DataComponentKey;
 import com.gto.datasynclib.datastream.DataComponentMap;
@@ -22,12 +22,12 @@ import java.util.function.Supplier;
  */
 public class PatternMatchContext {
 
-    private static final DataComponentKey<Long2ObjectOpenHashMap<TraceabilityPredicate>> PREDICATES = DataComponentKey.create("predicates", DataComponentKey.long2ObjectMapBuilder(Long2ObjectOpenHashMap::new));
+    private static final DataComponentKey<Long2ObjectOpenHashMap<StructureCellPredicate>> PREDICATES = DataComponentKey.create("predicates", DataComponentKey.long2ObjectMapBuilder(Long2ObjectOpenHashMap::new));
     private static final DataComponentKey<ReferenceOpenHashSet<IMultiPart>> PARTS = DataComponentKey.create("parts", DataComponentKey.collectionBuilder(ReferenceOpenHashSet::new));
 
     private final DataComponentMap data = new DataComponentMap();
 
-    public Long2ObjectOpenHashMap<TraceabilityPredicate> getPredicates() {
+    public Long2ObjectOpenHashMap<StructureCellPredicate> getPredicates() {
         return data.getOrCreateData(PREDICATES, Long2ObjectOpenHashMap::new);
     }
 

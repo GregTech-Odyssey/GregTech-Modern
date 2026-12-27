@@ -35,11 +35,10 @@ import java.util.function.UnaryOperator;
  * 状态行：机器状态显示的一行，与一行文字同高（{@link #HEIGHT}）。
  *
  * <pre>
- * 名称 ………………………………… 数值          （{@link Level#NORMAL}：纯信息，没有任何标记）
- * 名称 ……………………………… ● 数值          （其他等级：数值前一颗状态灯，灯与数值同色：正常绿、注意黄、错误红）
+ * 名称 ………………………………… 数值
  * </pre>
  *
- * 名称用次要文字色，数值右对齐；名称为空时整行是一句状态（有灯时灯在句首）。文字放不下时截断加省略号。
+ * 名称用次要文字色，数值右对齐；名称为空时整行是一句状态。文字放不下时截断加省略号。
  * <p>
  * 状态行<strong>不用</strong> {@link InfoIcon}：信息图标的含义是"悬停看说明"，放在每一行会让玩家分不清哪里能悬停，
  * 行也会被撑高。需要解释的行用 {@link #bindDetail}（服务端下发的悬停说明），没有说明时悬停只在文字被截断时显示全文。
@@ -55,8 +54,6 @@ public class StatusLine extends UIElement {
     public static final int HEIGHT = UISizes.STATUS_LINE_HEIGHT;
     /** 带物品图标的行高。 */
     public static final int ICON_HEIGHT = UISizes.STATUS_LINE_ICON_HEIGHT;
-    private static final int LAMP_SIZE = 6;
-    private static final int LAMP_GAP = 3;
     private static final int ICON_SIZE = 16;
     private static final int ICON_GAP = 2;
 
@@ -205,23 +202,20 @@ public class StatusLine extends UIElement {
         var current = getLevel();
         int textY = UIText.centerY(y, height);
         var stack = icon == null ? ItemStack.EMPTY : icon.getValue().stack();
-        // 数值前面依次是灯、物品图标
         int iconSpace = stack.isEmpty() ? 0 : ICON_SIZE + ICON_GAP;
-        int lampSpace = (current.hasLamp() ? LAMP_SIZE + LAMP_GAP : 0) + iconSpace;
         String valueText = shownValue().getString();
         String labelText = label.getString();
         boolean underline = isClickable() && isMouseOverElement(mouseX, mouseY);
         int valueX;
         String shownValue;
         if (labelText.isEmpty()) {
-            shownValue = UIText.fit(valueText, width - lampSpace);
-            valueX = x + lampSpace;
+            shownValue = UIText.fit(valueText, width - iconSpace);
+            valueX = x + iconSpace;
         } else {
-            // 数值（连同灯、图标）优先完整显示，但最多占一半；名称用剩下的宽度
-            int valueWidth = Math.min(font.width(valueText) + lampSpace, width / 2);
+            int valueWidth = Math.min(font.width(valueText) + iconSpace, width / 2);
             String shownLabel = UIText.fit(labelText, width - valueWidth - UISizes.TEXT_PADDING);
             graphics.drawString(font, shownLabel, x, textY, screen ? UITheme.SCREEN_LABEL : UITheme.TEXT_SECONDARY, false);
-            shownValue = UIText.fit(valueText, width - font.width(shownLabel) - UISizes.TEXT_PADDING - lampSpace);
+            shownValue = UIText.fit(valueText, width - font.width(shownLabel) - UISizes.TEXT_PADDING - iconSpace);
             valueX = x + width - font.width(shownValue);
         }
         int valueColor = screen ? current.getScreenColor() : current.getTextColor();
@@ -229,7 +223,6 @@ public class StatusLine extends UIElement {
         if (underline) UIDraw.underline(graphics, valueX, textY + 9, font.width(shownValue), valueColor);
         iconX = stack.isEmpty() ? Integer.MIN_VALUE : valueX - iconSpace;
         UIDraw.item(graphics, stack, iconX, UIPixels.center(y, height, ICON_SIZE));
-        if (current.hasLamp()) UIDraw.lamp(graphics, valueX - lampSpace, UIPixels.center(y, height, LAMP_SIZE), LAMP_SIZE, current.getLampColor());
     }
 
     @Override
@@ -243,9 +236,9 @@ public class StatusLine extends UIElement {
     private boolean overflows() {
         var font = Minecraft.getInstance().font;
         String labelText = label.getString(), valueText = shownValue().getString();
-        int lampSpace = (getLevel().hasLamp() ? LAMP_SIZE + LAMP_GAP : 0) + (iconX == Integer.MIN_VALUE ? 0 : ICON_SIZE + ICON_GAP);
+        int iconSpace = iconX == Integer.MIN_VALUE ? 0 : ICON_SIZE + ICON_GAP;
         int gap = labelText.isEmpty() ? 0 : UISizes.TEXT_PADDING;
-        return font.width(labelText) + gap + lampSpace + font.width(valueText) > getSizeWidth();
+        return font.width(labelText) + gap + iconSpace + font.width(valueText) > getSizeWidth();
     }
 
     @Override

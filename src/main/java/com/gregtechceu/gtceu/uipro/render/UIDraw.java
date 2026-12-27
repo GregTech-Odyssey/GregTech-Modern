@@ -189,9 +189,13 @@ public final class UIDraw {
     }
 
     public static void lamp(GuiGraphics graphics, int x, int y, int size, int color) {
+        lamp(graphics, x, y, size, color, UITheme.STATUS_LAMP_OUTLINE);
+    }
+
+    public static void lamp(GuiGraphics graphics, int x, int y, int size, int color, int outline) {
         var consumer = begin(graphics);
         var matrix = graphics.pose().last().pose();
-        quad(consumer, matrix, x, y, x + size, y + size, UITheme.STATUS_LAMP_OUTLINE);
+        quad(consumer, matrix, x, y, x + size, y + size, outline);
         quad(consumer, matrix, x + 1, y + 1, x + size - 1, y + size - 1, color);
         quad(consumer, matrix, x + 1, y + 1, x + 2, y + 2, LAMP_GLINT);
         end(graphics);
@@ -267,6 +271,74 @@ public final class UIDraw {
         plate(graphics, x, y, width, height, outline, light, dark, fill, true);
     }
 
+    public static void windowPanel(GuiGraphics graphics, int x, int y, int width, int height, int outline, int highlight, int lip, int fill) {
+        if (width < 6 || height < 6) return;
+        int r = x + width, b = y + height;
+        var consumer = begin(graphics);
+        var matrix = graphics.pose().last().pose();
+        ring(consumer, matrix, x, y, r, b, outline, true);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, b - 3, fill);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, y + 2, highlight);
+        quad(consumer, matrix, x + 1, y + 2, x + 2, b - 4, highlight);
+        quad(consumer, matrix, r - 2, y + 2, r - 1, b - 4, highlight);
+        quad(consumer, matrix, x + 1, b - 4, r - 1, b - 3, highlight);
+        quad(consumer, matrix, x + 1, b - 3, r - 1, b - 1, lip);
+        end(graphics);
+    }
+
+    public static void selectedTab(GuiGraphics graphics, int x, int y, int width, int height, int outline, int highlight, int fill) {
+        if (width < 6 || height < 4) return;
+        int r = x + width, b = y + height;
+        var consumer = begin(graphics);
+        var matrix = graphics.pose().last().pose();
+        quad(consumer, matrix, x + 2, y + 2, r - 2, b, fill);
+        quad(consumer, matrix, x + 1, y, r - 1, y + 1, outline);
+        quad(consumer, matrix, x, y + 1, x + 1, b - 2, outline);
+        quad(consumer, matrix, r - 1, y + 1, r, b - 2, outline);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, y + 2, highlight);
+        quad(consumer, matrix, x + 1, y + 2, x + 2, b - 1, highlight);
+        quad(consumer, matrix, r - 2, y + 2, r - 1, b - 1, highlight);
+        quad(consumer, matrix, x, b - 2, x + 1, b - 1, highlight);
+        quad(consumer, matrix, r - 1, b - 2, r, b - 1, highlight);
+        end(graphics);
+    }
+
+    public static void sideTab(GuiGraphics graphics, int x, int y, int width, int height, int outline, int highlight, int seamShadow, int lip, int fill) {
+        if (width < 6 || height < 6) return;
+        int r = x + width, b = y + height;
+        var consumer = begin(graphics);
+        var matrix = graphics.pose().last().pose();
+        quad(consumer, matrix, x + 1, y, r, y + 1, outline);
+        quad(consumer, matrix, x + 1, b - 1, r, b, outline);
+        quad(consumer, matrix, x, y + 1, x + 1, b - 1, outline);
+        quad(consumer, matrix, r - 1, y + 1, r, b - 1, outline);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, b - 3, fill);
+        quad(consumer, matrix, x + 1, y + 1, r - 2, y + 2, highlight);
+        quad(consumer, matrix, x + 1, y + 2, x + 2, b - 4, highlight);
+        quad(consumer, matrix, x + 1, b - 4, r - 2, b - 3, highlight);
+        quad(consumer, matrix, r - 2, y + 1, r - 1, b - 3, seamShadow);
+        quad(consumer, matrix, x + 1, b - 3, r - 1, b - 1, lip);
+        end(graphics);
+    }
+
+    public static void latchedTab(GuiGraphics graphics, int x, int y, int width, int height, int outline, int shadowOuter, int shadowInner, int seamShadow, int bottomRim, int fill) {
+        if (width < 6 || height < 6) return;
+        int r = x + width, b = y + height;
+        var consumer = begin(graphics);
+        var matrix = graphics.pose().last().pose();
+        quad(consumer, matrix, x + 1, y, r, y + 1, outline);
+        quad(consumer, matrix, x + 1, b - 1, r, b, outline);
+        quad(consumer, matrix, x, y + 1, x + 1, b - 1, outline);
+        quad(consumer, matrix, r - 1, y + 1, r, b - 1, outline);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, b - 1, fill);
+        quad(consumer, matrix, x + 1, y + 1, r - 1, y + 2, shadowOuter);
+        quad(consumer, matrix, x + 1, y + 2, x + 2, b - 2, shadowOuter);
+        quad(consumer, matrix, x + 2, y + 2, r - 2, y + 3, shadowInner);
+        quad(consumer, matrix, r - 2, y + 2, r - 1, b - 2, seamShadow);
+        quad(consumer, matrix, x + 1, b - 2, r - 1, b - 1, bottomRim);
+        end(graphics);
+    }
+
     public static void plate(GuiGraphics graphics, int x, int y, int width, int height, int outline, int light, int dark, int fill, boolean rivets) {
         if (width < 8 || height < 8) return;
         int r = x + width, b = y + height;
@@ -331,11 +403,34 @@ public final class UIDraw {
         UITheme.PROGRESS_TRACK.draw(graphics, 0, 0, x, y, width, height);
     }
 
+    public static void screenProgressTrack(GuiGraphics graphics, int x, int y, int width, int height) {
+        UITheme.SCREEN_PROGRESS_TRACK.draw(graphics, 0, 0, x, y, width, height);
+    }
+
     public static int progressFill(GuiGraphics graphics, int x, int y, int width, int height, int from, float ratio, int color) {
         int filled = Math.min(width - 2 - from, Math.round((width - 2) * Math.max(0, ratio)));
         if (filled <= 0) return from;
         graphics.fill(x + 1 + from, y + 1, x + 1 + from + filled, y + height - 1, color);
         return from + filled;
+    }
+
+    public static int screenProgressFill(GuiGraphics graphics, int x, int y, int width, int height, int from, float ratio, int color) {
+        int filled = Math.min(width - 2 - from, Math.round((width - 2) * Math.max(0, ratio)));
+        if (filled <= 0) return from;
+        int left = x + 1 + from, right = left + filled;
+        var consumer = begin(graphics);
+        var matrix = graphics.pose().last().pose();
+        quad(consumer, matrix, left, y + 1, right, y + height - 1, color);
+        if (height >= 5) quad(consumer, matrix, left, y + 1, right, y + 2, brighten(color));
+        end(graphics);
+        return from + filled;
+    }
+
+    private static int brighten(int color) {
+        int r = Math.min(255, ((color >> 16 & 0xFF) * 5) / 4 + 8);
+        int g = Math.min(255, ((color >> 8 & 0xFF) * 5) / 4 + 8);
+        int b = Math.min(255, ((color & 0xFF) * 5) / 4 + 8);
+        return (color & 0xFF000000) | r << 16 | g << 8 | b;
     }
 
     public static void progressBonus(GuiGraphics graphics, int x, int y, int height, int from, int width, int color) {

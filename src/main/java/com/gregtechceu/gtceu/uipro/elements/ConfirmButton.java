@@ -52,6 +52,10 @@ public class ConfirmButton extends Button {
         return this;
     }
 
+    public void disarm() {
+        armedUntil = Long.MIN_VALUE;
+    }
+
     public boolean isArmed() {
         return armed.getValue();
     }

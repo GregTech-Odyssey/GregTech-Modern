@@ -29,6 +29,10 @@
     "status_text_error": "#A81C1C",
     "status_lamp_outline": "#49322B",
     "divider": "#9D7658",
+    "screen_track": "#140D08",
+    "screen_gauge_fill": "#1B120B",
+    "screen_track_edge": "#4D392A",
+    "screen_divider": "#463325",
     "segment_hover": "#20000000",
     "slot_hover_overlay": "#80FFE8C0"
   }

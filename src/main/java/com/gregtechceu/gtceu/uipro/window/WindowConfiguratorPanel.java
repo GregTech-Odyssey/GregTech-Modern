@@ -319,10 +319,10 @@ public final class WindowConfiguratorPanel extends ConfiguratorPanel {
         @Nullable
         IGuiTexture background(int mouseX, int mouseY) {
             state = TabState.DEFAULT;
-            if (!active()) return null;
+            if (busy() || moving.containsKey(tab) || tab.getSizeWidth() != getTabSize() || tab.getSizeHeight() != getTabSize()) return null;
             boolean hovered = isHovered(mouseX, mouseY);
             if (!hovered) held = false;
-            if (held || Util.getMillis() < pressedUntil || (persistent != null && persistent.isLatched())) state = TabState.PRESSED;
+            if (button && (held || Util.getMillis() < pressedUntil || (persistent != null && persistent.isLatched()))) state = TabState.PRESSED;
             else if (hovered) state = TabState.HOVERED;
             return switch (state) {
                 case PRESSED -> UITheme.CONFIGURATOR_TAB.select(persistent != null ? UIStates.LATCHED : UIStates.PRESSED);
@@ -401,6 +401,10 @@ public final class WindowConfiguratorPanel extends ConfiguratorPanel {
         @Override
         @OnlyIn(Dist.CLIENT)
         protected void drawTabBackground(@NotNull GuiGraphics graphics, int mouseX, int mouseY) {
+            if (expanded == this || moving.containsKey(this) || getSizeWidth() != getTabSize() || getSizeHeight() != getTabSize()) {
+                UITheme.WINDOW.draw(graphics, mouseX, mouseY, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight());
+                return;
+            }
             var texture = feedback.background(mouseX, mouseY);
             if (texture == null) super.drawTabBackground(graphics, mouseX, mouseY);
             else texture.draw(graphics, mouseX, mouseY, getPositionX(), getPositionY(), getSizeWidth(), getSizeHeight());

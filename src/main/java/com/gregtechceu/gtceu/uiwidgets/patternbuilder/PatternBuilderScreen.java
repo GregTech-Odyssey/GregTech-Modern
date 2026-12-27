@@ -188,15 +188,16 @@ public final class PatternBuilderScreen extends ModularUIGuiContainer {
         private void place() {
             int width = getSizeWidth(), height = getSizeHeight(), margin = UISizes.SCREEN_MARGIN;
             int extra = popup == null ? 0 : UISizes.POPUP_GAP + popup.getSizeWidth();
+            int reserved = configurators.isVisible() && !configurators.getTabs().isEmpty() ? Math.max(0, configurators.getSizeWidth() - 1) : 0;
             int x = (width - panel.getSizeWidth()) / 2;
             if (x + panel.getSizeWidth() + extra > width - margin) {
-                x = Math.max(margin + configurators.getSizeWidth() + UISizes.GAP, width - margin - panel.getSizeWidth() - extra);
+                x = Math.max(margin + reserved, width - margin - panel.getSizeWidth() - extra);
             }
             int y = (height - panel.getSizeHeight()) / 2;
             panel.setSelfPosition(new Position(x, y));
             configurators.setAvailableHeight(panel.getSizeHeight() - UISizes.WINDOW_PADDING_TOP - UISizes.WINDOW_PADDING_BOTTOM);
             configurators.attachConfigurators();
-            configurators.setSelfPosition(new Position(x - configurators.getSizeWidth() - UISizes.GAP, y + UISizes.WINDOW_PADDING_TOP));
+            configurators.setSelfPosition(new Position(x - configurators.getSizeWidth() + 1, y + UISizes.WINDOW_PADDING_TOP));
             if (popup != null) {
                 popup.setMaxHeight(popupMaxHeight());
                 int popupY = Math.max(margin, Math.min(y, height - margin - popup.getSizeHeight()));
