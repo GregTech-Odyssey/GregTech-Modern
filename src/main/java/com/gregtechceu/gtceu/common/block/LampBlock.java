@@ -57,7 +57,7 @@ public class LampBlock extends Block implements IBlockRendererProvider {
     private final Map<BlockState, LampRenderer> renderers = new Reference2ReferenceOpenHashMap<>();
 
     public LampBlock(Properties properties, DyeColor color, boolean bordered) {
-        super(properties);
+        super(properties.lightLevel(LampBlock::emission));
         this.color = color;
         this.bordered = bordered;
         registerDefaultState(defaultBlockState()
@@ -123,7 +123,11 @@ public class LampBlock extends Block implements IBlockRendererProvider {
 
     @Override
     public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
-        return state.getValue(LIGHT) && isLightActive(state) ? 15 : 0;
+        return emission(state);
+    }
+
+    public static int emission(BlockState state) {
+        return isLightEnabled(state) && isLightActive(state) ? 15 : 0;
     }
 
     @Override

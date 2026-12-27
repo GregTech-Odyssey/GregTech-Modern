@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.core.mixins;
 
+import com.gregtechceu.gtceu.client.model.FullFaceCtm;
 import com.gregtechceu.gtceu.data.pack.GTDynamicResourcePack;
 
 import net.minecraft.client.resources.model.ModelManager;
@@ -21,5 +22,6 @@ public abstract class ModelManagerMixin {
     @Inject(method = "reload", at = @At(value = "HEAD"))
     private void gtceu$loadDynamicModels(PreparableReloadListener.PreparationBarrier preparationBarrier, ResourceManager resourceManager, ProfilerFiller preparationsProfiler, ProfilerFiller reloadProfiler, Executor backgroundExecutor, Executor gameExecutor, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
         GTDynamicResourcePack.load();
+        FullFaceCtm.reload(resourceManager);
     }
 }

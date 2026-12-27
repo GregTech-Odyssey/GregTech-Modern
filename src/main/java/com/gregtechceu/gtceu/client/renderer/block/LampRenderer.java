@@ -18,8 +18,8 @@ public class LampRenderer extends ReloadAwareModelRenderer implements ICTMPredic
         super(GTCEu.id("block/%s%s_lamp%s%s".formatted(
                 lamp.color,
                 lamp.bordered ? "" : "_borderless",
-                state.getValue(LampBlock.LIGHT) ? "" : "_off",
-                state.getValue(LampBlock.LIGHT) && state.getValue(LampBlock.BLOOM) ? "_bloom" : "")));
+                LampBlock.emission(state) != 0 ? "" : "_off",
+                LampBlock.emission(state) != 0 && state.getValue(LampBlock.BLOOM) ? "_bloom" : "")));
     }
 
     @Override
