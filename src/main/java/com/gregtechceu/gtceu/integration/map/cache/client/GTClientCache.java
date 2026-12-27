@@ -14,6 +14,7 @@ import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.ResourceKey;
@@ -120,6 +121,13 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public void readSingleFile(String name, CompoundTag data) {
+        // 同一世界回档后，只清除晚于当前游戏时间的观测时间，保留矿脉标记并允许队伍历史补发覆盖。
+        long gameTime = Minecraft.getInstance().level.getGameTime();
+        var entries = data.getList(name, Tag.TAG_COMPOUND);
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.getCompound(i);
+            if (entry.getLong("observedAt") > gameTime) entry.remove("observedAt");
+        }
         if (name.equals("fluids")) {
             fluids.fromNbt(data);
         } else if (name.equals("bedrock_ore_veins")) {
