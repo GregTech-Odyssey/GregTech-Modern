@@ -124,7 +124,13 @@ public class InventoryProxyTrait<K extends AEKey> extends MachineTrait implement
     }
 
     @Override
+    public boolean routesTransfers() {
+        return proxy != null && proxy.routesTransfers();
+    }
+
+    @Override
     public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        if (!routesTransfers()) return IKeyHandler.super.transferFrom(source, slot, key, amount, atomic, origin, remainder);
         var p = proxy;
         return p != null && canCapInput() ? p.transferFrom(source, slot, key, amount, atomic, origin, remainder) : 0;
     }

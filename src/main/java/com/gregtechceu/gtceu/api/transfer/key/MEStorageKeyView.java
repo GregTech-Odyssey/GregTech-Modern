@@ -135,6 +135,11 @@ public final class MEStorageKeyView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public boolean routesTransfers() {
+        return storage instanceof IKeyHandler<?> handler && handler.routesTransfers();
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
         if (storage instanceof IKeyHandler<?> handler) {

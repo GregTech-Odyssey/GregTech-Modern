@@ -108,6 +108,11 @@ public interface IKeyHandler<K extends AEKey> extends KeyTypedStorage, IKeyInven
         return accepted;
     }
 
+    /** 仅当目标需要在扣料前自行分配出口时，才穿透外层视图。 */
+    default boolean routesTransfers() {
+        return false;
+    }
+
     /** 按槽或按键（slot 为 -1）取货。管网须先按可提取量分配，再由具体出口扣料。 */
     default long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
         return KeyTransfer.transferDirect(source, slot, this, key, amount, atomic, origin, remainder);
