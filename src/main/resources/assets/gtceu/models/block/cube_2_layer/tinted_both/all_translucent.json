@@ -1,6 +1,6 @@
 {
   "parent": "gtceu:block/cube_2_layer/tinted_both/default",
-  "render_type": "cutout",
+  "render_type": "translucent",
   "textures": {
     "particle": "#bot_all",
     "bot_down": "#bot_all",

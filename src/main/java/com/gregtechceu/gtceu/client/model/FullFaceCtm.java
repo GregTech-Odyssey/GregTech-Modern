@@ -12,8 +12,10 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.ResourceMetadata;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -22,6 +24,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,12 +32,19 @@ import java.util.Map;
 /** Stitch LDLib's four corners before atlas upload, keeping a continuous UV domain per face. */
 public final class FullFaceCtm {
 
-    private static final LDLMetadataSection.Serializer METADATA = new LDLMetadataSection.Serializer();
+    static final LDLMetadataSection.Serializer METADATA = new LDLMetadataSection.Serializer();
     // LDLib quadrant order: lower left, lower right, upper right, upper left.
     private static final int[] CORNERS = { 2, 3, 1, 0 };
     private static final int[] KEYS = keys();
 
-    public record Atlas(GTDynamicPackContents sprites, GTDynamicPackContents companions, GTDynamicResourcePack pack) {}
+    public record Atlas(GTDynamicPackContents sprites, GTDynamicPackContents companions, GTDynamicResourcePack pack,
+                        Object2ObjectOpenHashMap<ResourceLocation, ResourceMetadata> metadata) {
+
+        public Resource resource(ResourceLocation id, IoSupplier<InputStream> source) {
+            var meta = metadata.get(id);
+            return meta == null ? new Resource(pack, source) : new Resource(pack, source, () -> meta);
+        }
+    }
 
     private static volatile Map<ResourceLocation, Tiles> tiles = Map.of();
     private static volatile Atlas atlas;
@@ -103,7 +113,9 @@ public final class FullFaceCtm {
                 GTCEu.LOGGER.warn("Could not compose CTM sprites for {}", file, e);
             }
         }
-        atlas = new Atlas(sprites, companions, new GTDynamicResourcePack("GT Full Face", List.of()));
+        var next = new Atlas(sprites, companions, new GTDynamicResourcePack("GT Full Face", List.of()), new Object2ObjectOpenHashMap<>());
+        MaterialCube.reload(manager, next);
+        atlas = next;
         tiles = table;
         GTCEu.LOGGER.info("Prepared full-face CTM for {} sprites ({} variants each)", table.size(), KEYS.length);
     }

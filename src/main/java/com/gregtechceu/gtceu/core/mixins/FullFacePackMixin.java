@@ -38,7 +38,7 @@ public abstract class FullFacePackMixin {
         if (atlas == null) return;
         var sprite = atlas.sprites().getResource(id);
         if (sprite == null) sprite = atlas.companions().getResource(id);
-        if (sprite != null) cir.setReturnValue(Optional.of(new Resource(atlas.pack(), sprite)));
+        if (sprite != null) cir.setReturnValue(Optional.of(atlas.resource(id, sprite)));
     }
 
     @Inject(method = "listResources", at = @At("RETURN"), cancellable = true)
@@ -48,7 +48,7 @@ public abstract class FullFacePackMixin {
         if (atlas == null) return;
         var entries = new TreeMap<>(cir.getReturnValue());
         atlas.sprites().listResources("gtceu", "textures/block/full_ctm", (id, source) -> {
-            if (filter.test(id)) entries.put(id, new Resource(atlas.pack(), source));
+            if (filter.test(id)) entries.put(id, atlas.resource(id, source));
         });
         cir.setReturnValue(entries);
     }
