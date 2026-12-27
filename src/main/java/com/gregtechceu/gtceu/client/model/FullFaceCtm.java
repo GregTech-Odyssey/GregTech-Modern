@@ -1,13 +1,16 @@
 package com.gregtechceu.gtceu.client.model;
 
 import com.gregtechceu.gtceu.GTCEu;
+import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.data.pack.GTDynamicPackContents;
 import com.gregtechceu.gtceu.data.pack.GTDynamicResourcePack;
 
 import com.lowdragmc.lowdraglib.client.model.ModelFactory;
 import com.lowdragmc.lowdraglib.client.model.custommodel.Connections;
 import com.lowdragmc.lowdraglib.client.model.custommodel.LDLMetadataSection;
+import com.lowdragmc.shimmer.client.model.ShimmerMetadataSection;
 
+import net.minecraft.ResourceLocationException;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
@@ -61,15 +64,37 @@ public final class FullFaceCtm {
     private record Tiles(boolean emissive, Int2ObjectOpenHashMap<ResourceLocation> names) {}
 
     // A stitched face must not advertise another LDLib connection.
-    private record AnimationOnly(ResourceMetadata source) implements ResourceMetadata {
+    private record StitchedMetadata(ResourceMetadata source) implements ResourceMetadata {
 
         @Override
         public <T> Optional<T> getSection(MetadataSectionSerializer<T> serializer) {
-            return serializer == AnimationMetadataSection.SERIALIZER ? source.getSection(serializer) : Optional.empty();
+            if (serializer == AnimationMetadataSection.SERIALIZER || GTValues.MODID_SHIMMER.equals(serializer.getMetadataSectionName()))
+                return source.getSection(serializer);
+            return Optional.empty();
+        }
+    }
+
+    // Load the optional serializer only when Shimmer is present.
+    private static final class Bloom {
+
+        private static final ShimmerMetadataSection.Serializer SERIALIZER = new ShimmerMetadataSection.Serializer();
+
+        private static boolean enabled(Resource resource) throws IOException {
+            return resource.metadata().getSection(SERIALIZER).orElse(ShimmerMetadataSection.MISSING).bloom();
         }
     }
 
     private FullFaceCtm() {}
+
+    @Nullable
+    static <T> T readSection(Resource resource, MetadataSectionSerializer<T> serializer) throws IOException {
+        try {
+            return resource.metadata().getSection(serializer).orElse(null);
+        } catch (ResourceLocationException | IllegalArgumentException e) {
+            // LDLib validates connection IDs and vanilla validates frame times outside Gson.
+            throw new JsonParseException("Invalid " + serializer.getMetadataSectionName() + " metadata", e);
+        }
+    }
 
     static int key(int[] corners) {
         return corners[0] | corners[1] << 5 | corners[2] << 10 | corners[3] << 15;
@@ -120,7 +145,7 @@ public final class FullFaceCtm {
         for (var entry : inputs.entrySet()) {
             ResourceLocation file = entry.getKey();
             try {
-                var meta = entry.getValue().metadata().getSection(METADATA).orElse(null);
+                var meta = readSection(entry.getValue(), METADATA);
                 if (meta == null || meta.connection == null) continue;
                 var sheet = meta.connection.withPrefix("textures/").withSuffix(".png");
                 // Additional GT/GTO textures opt in through a complete PBR pair, avoiding 47 variants per unused sheet.
@@ -149,9 +174,15 @@ public final class FullFaceCtm {
         Resource base = manager.getResource(channel(file, suffix)).orElse(null);
         Resource connected = manager.getResource(channel(sheet, suffix)).orElse(null);
         if (base == null || connected == null) return false;
-        var plainAnimation = base.metadata().getSection(AnimationMetadataSection.SERIALIZER).orElse(null);
-        var sheetAnimation = connected.metadata().getSection(AnimationMetadataSection.SERIALIZER).orElse(null);
+        var plainAnimation = readSection(base, AnimationMetadataSection.SERIALIZER);
+        var sheetAnimation = readSection(connected, AnimationMetadataSection.SERIALIZER);
         if ((plainAnimation == null) != (sheetAnimation == null)) return false;
+        boolean bloom = false;
+        if (suffix.isEmpty() && GTCEu.Mods.isShimmerLoaded()) {
+            bloom = Bloom.enabled(base);
+            // A single sprite cannot preserve different bloom flags on individual corners.
+            if (bloom != Bloom.enabled(connected)) return false;
+        }
         try (var a = base.open();
                 var b = connected.open();
                 var plain = NativeImage.read(a);
@@ -162,14 +193,13 @@ public final class FullFaceCtm {
             if ((size & 1) != 0 || (long) size * height > 4096 || height % size != 0 || height / size > 64 ||
                     ctm.getWidth() != 2 * size || ctm.getHeight() != 2 * height)
                 return false;
-            AnimationOnly metadata = null;
             if (plainAnimation != null) {
                 if (!squareFrames(plainAnimation, size, height) || !squareFrames(sheetAnimation, 2 * size, 2 * height) ||
                         plainAnimation.isInterpolatedFrames() != sheetAnimation.isInterpolatedFrames() ||
                         !timeline(plainAnimation).equals(timeline(sheetAnimation)))
                     return false;
-                metadata = new AnimationOnly(base.metadata());
             } else if (height != size) return false;
+            var metadata = plainAnimation != null || bloom ? new StitchedMetadata(base.metadata()) : null;
             var output = suffix.isEmpty() ? targetAtlas.sprites : targetAtlas.companions;
             int half = size / 2;
             try (var target = new NativeImage(size, height, false)) {

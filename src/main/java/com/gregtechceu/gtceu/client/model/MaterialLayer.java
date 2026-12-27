@@ -59,7 +59,8 @@ record MaterialLayer(ResourceLocation texture, int tint) {
         var layers = new ArrayList<MaterialLayer>(elements.size());
         for (var value : elements) {
             var element = GsonHelper.convertToJsonObject(value, "element");
-            if (!ELEMENT_KEYS.containsAll(element.keySet()) ||
+            // Both generated cube parents shade every face. Unshaded highlights need their own quads.
+            if (!ELEMENT_KEYS.containsAll(element.keySet()) || !GsonHelper.getAsBoolean(element, "shade", true) ||
                     !coordinates(element, "from", 0, 0, 0) || !coordinates(element, "to", 16, 16, 16))
                 return List.of();
             var faces = GsonHelper.getAsJsonObject(element, "faces");

@@ -72,7 +72,10 @@ public class OreBlockRenderer {
             ResourceLocation layer1 = prefix.materialIconType().getBlockTexturePath(material.getMaterialIconSet(), "layer2", true);
             JsonObject oresTextures = children.getAsJsonObject("ore_texture").getAsJsonObject("textures");
             oresTextures.addProperty("layer0", layer0.toString());
-            oresTextures.addProperty("layer1", layer1.toString());
+            // Resource packs can still supply the original two-layer ore_texture child.
+            var overlay = children.getAsJsonObject("ore_overlay");
+            var overlayTextures = overlay == null ? oresTextures : overlay.getAsJsonObject("textures");
+            overlayTextures.addProperty("layer1", layer1.toString());
             newJson.getAsJsonObject("textures").addProperty("particle", layer0.toString());
             return newJson;
         });

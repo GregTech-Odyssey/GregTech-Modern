@@ -185,8 +185,8 @@ final class MaterialCube {
     @Nullable
     private static Layer read(ResourceManager manager, ResourceLocation sprite) throws IOException {
         var file = manager.getResource(sprite.withPrefix("textures/").withSuffix(".png")).orElse(null);
-        if (file == null || file.metadata().getSection(FullFaceCtm.METADATA).isPresent()) return null;
-        var animation = file.metadata().getSection(AnimationMetadataSection.SERIALIZER).orElse(null);
+        if (file == null || FullFaceCtm.readSection(file, FullFaceCtm.METADATA) != null) return null;
+        var animation = FullFaceCtm.readSection(file, AnimationMetadataSection.SERIALIZER);
         try (var stream = file.open(); var image = NativeImage.read(stream)) {
             int size = image.getWidth();
             int height = image.getHeight();

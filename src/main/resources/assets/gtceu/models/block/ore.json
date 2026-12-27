@@ -25,7 +25,16 @@
             "west":  { "uv": [0, 0, 16, 16], "texture": "#layer0", "cullface": "west", "tintindex": 0 },
             "east":  { "uv": [0, 0, 16, 16], "texture": "#layer0", "cullface": "east", "tintindex": 0 }
           }
-        },
+        }
+      ]
+    },
+    "ore_overlay": {
+      "parent": "block/block",
+      "textures": {
+        "particle": "#layer1"
+      },
+      "render_type": "translucent",
+      "elements": [
         {
           "from": [-0.03125, -0.03125, -0.03125],
           "to":   [16.03125, 16.03125, 16.03125],
@@ -43,7 +52,8 @@
   },
   "item_render_order": [
     "base_stone",
-    "ore_texture"
+    "ore_texture",
+    "ore_overlay"
   ],
   "display": {
     "gui": {
