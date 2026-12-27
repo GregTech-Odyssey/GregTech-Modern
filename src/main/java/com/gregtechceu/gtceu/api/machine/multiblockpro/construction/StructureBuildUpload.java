@@ -10,12 +10,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrays;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntLinkedOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,10 +33,17 @@ public final class StructureBuildUpload {
     private static final int CHUNK_HEADER = 32;
     private static final int EXPIRE_TICKS = 200;
 
-    private static final Object2ObjectOpenHashMap<UUID, Upload> UPLOADS = new Object2ObjectOpenHashMap<>();
+    private static final Object2ObjectLinkedOpenHashMap<UUID, Upload> UPLOADS = new Object2ObjectLinkedOpenHashMap<>();
     private static int lastId;
 
     static {
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, event -> {
+            if (event.phase != TickEvent.Phase.END || UPLOADS.isEmpty()) return;
+            int now = event.getServer().getTickCount();
+            while (!UPLOADS.isEmpty() && now - UPLOADS.get(UPLOADS.firstKey()).touched > EXPIRE_TICKS) {
+                UPLOADS.removeFirst();
+            }
+        });
         MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ServerStoppedEvent.class, event -> UPLOADS.clear());
         MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, PlayerEvent.PlayerLoggedOutEvent.class,
                 event -> UPLOADS.remove(event.getEntity().getUUID()));
@@ -49,7 +58,9 @@ public final class StructureBuildUpload {
         private final int[] values;
         private final Item[] palette;
         private final int cells;
-        private final IntArrayList runs = new IntArrayList();
+        private int[] runs = IntArrays.EMPTY_ARRAY;
+        private int runSize;
+        private short[] indices;
         private int filled;
         private int touched;
 
@@ -60,6 +71,31 @@ public final class StructureBuildUpload {
             this.palette = palette;
             this.cells = cells;
             this.touched = now;
+        }
+
+        private void append(int[] chunk) {
+            if (indices == null) {
+                int size = runSize + chunk.length;
+                // Keep long runs compressed, but never retain more than two bytes per cell.
+                if (size <= cells / 2) {
+                    if (size > runs.length) runs = Arrays.copyOf(runs, Math.min(cells / 2, Math.max(size, runs.length * 2)));
+                    System.arraycopy(chunk, 0, runs, runSize, chunk.length);
+                    runSize = size;
+                    return;
+                }
+                indices = new short[cells];
+                expand(runs, runSize, 0);
+                runs = IntArrays.EMPTY_ARRAY;
+            }
+            expand(chunk, chunk.length, filled);
+        }
+
+        private void expand(int[] data, int size, int cursor) {
+            for (int i = 0; i < size; i += 2) {
+                int end = cursor + data[i + 1];
+                Arrays.fill(indices, cursor, end, (short) data[i]);
+                cursor = end;
+            }
         }
     }
 
@@ -131,9 +167,10 @@ public final class StructureBuildUpload {
             }
             cursor += length;
         }
-        upload.runs.addElements(upload.runs.size(), runs);
+        upload.append(runs);
         upload.filled = cursor;
         upload.touched = now;
+        UPLOADS.getAndMoveToLast(key);
     }
 
     @Nullable
@@ -146,10 +183,14 @@ public final class StructureBuildUpload {
         if (upload.filled != upload.cells || upload.cells != expectedCells) return null;
         if (upload.definition != definition || !Arrays.equals(upload.values, values)) return null;
         var choices = new Item[expectedCells];
+        if (upload.indices != null) {
+            for (int i = 0; i < expectedCells; i++) choices[i] = upload.palette[upload.indices[i]];
+            return choices;
+        }
         int cursor = 0;
-        for (int i = 0; i < upload.runs.size(); i += 2) {
-            int end = cursor + upload.runs.getInt(i + 1);
-            Arrays.fill(choices, cursor, end, upload.palette[upload.runs.getInt(i)]);
+        for (int i = 0; i < upload.runSize; i += 2) {
+            int end = cursor + upload.runs[i + 1];
+            Arrays.fill(choices, cursor, end, upload.palette[upload.runs[i]]);
             cursor = end;
         }
         return choices;
