@@ -80,6 +80,11 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
     }
 
     @Override
+    public boolean routesTransfers() {
+        return true;
+    }
+
+    @Override
     public long transferFrom(IKeyHandler<AEItemKey> source, int slot, AEItemKey key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<AEItemKey> remainder) {
         // 保留原始可提取量参与轮询，避免按模拟总量重新均分后拆散整批。
         return handleInsert(key, amount, false, atomic, null, origin == null ? KeyTransfer.storageIdentity(source) : origin, null, source, slot, remainder);

@@ -142,7 +142,14 @@ public class KeyHandlerView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public boolean routesTransfers() {
+        return delegate.routesTransfers();
+    }
+
+    @Override
     public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        // 普通库存保留视图，使实际写入仍能复检权限和限额，拒收时按当前绑定退料。
+        if (!routesTransfers()) return IKeyHandler.super.transferFrom(source, slot, key, amount, atomic, origin, remainder);
         if (!canInsert(key)) return 0;
         long n = limitInsert(-1, key, amount);
         if (n <= 0 || (atomic && n < amount)) return 0;

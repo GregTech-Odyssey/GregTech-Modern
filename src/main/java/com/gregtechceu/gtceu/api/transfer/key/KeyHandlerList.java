@@ -195,6 +195,14 @@ public final class KeyHandlerList<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public boolean routesTransfers() {
+        for (var handler : handlers) {
+            if (handler.routesTransfers()) return true;
+        }
+        return false;
+    }
+
+    @Override
     public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
         long left = amount;
         for (var handler : handlers) {
