@@ -155,7 +155,10 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
 
     protected void setChannelName(String name) {
         if (isRemote()) return;
-        colorStr = name;
+        // 仅手动选取或输入频道时匹配旧键。重载时即使空频道已清理，也要按存盘的大小写重建。
+        var prefix = identifier();
+        var key = VirtualEnderRegistry.getInstance().resolveChannelName(getOwner(), getEntryType(), prefix, name);
+        colorStr = key.substring(prefix.length());
         setVirtualEntry();
         coverHolder.onChanged();
     }
@@ -174,9 +177,7 @@ public abstract class AbstractEnderLinkCover<T extends VirtualEntry> extends Cov
     protected void setVirtualEntry() {
         var owner = getOwner();
         var registry = VirtualEnderRegistry.getInstance();
-        var prefix = identifier();
-        var name = registry.resolveChannelName(owner, getEntryType(), prefix, colorStr);
-        colorStr = name.substring(prefix.length());
+        var name = identifier() + colorStr;
         var entry = registry.getOrCreateEntry(owner, getEntryType(), name);
         if (entry == linkedEntry) return;
 
