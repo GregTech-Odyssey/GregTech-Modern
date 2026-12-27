@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.MachineProtocol;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 
 import net.minecraftforge.api.distmarker.Dist;
@@ -18,18 +18,18 @@ import java.util.List;
 public final class StructureHosts {
 
     @Nullable
-    private static Reference2ObjectOpenHashMap<MachineProtocol, List<MultiblockMachineDefinition>> index;
+    private static Reference2ObjectOpenHashMap<StructureConnection, List<MultiblockMachineDefinition>> index;
 
     private StructureHosts() {}
 
-    public static List<MultiblockMachineDefinition> of(MachineProtocol protocol) {
+    public static List<MultiblockMachineDefinition> of(StructureConnection protocol) {
         if (index == null) index = build();
         var hosts = index.get(protocol);
         return hosts == null ? Collections.emptyList() : hosts;
     }
 
-    private static Reference2ObjectOpenHashMap<MachineProtocol, List<MultiblockMachineDefinition>> build() {
-        var map = new Reference2ObjectOpenHashMap<MachineProtocol, List<MultiblockMachineDefinition>>();
+    private static Reference2ObjectOpenHashMap<StructureConnection, List<MultiblockMachineDefinition>> build() {
+        var map = new Reference2ObjectOpenHashMap<StructureConnection, List<MultiblockMachineDefinition>>();
         for (var machine : GTRegistries.MACHINES) {
             if (!(machine instanceof MultiblockMachineDefinition definition)) continue;
             var structure = definition.displayStructure();

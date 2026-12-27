@@ -29,6 +29,7 @@ public final class UISizes {
     // ==================== 控件高度 ====================
     /** 标准控件行高：按钮、输入框、步进器、开关。 */
     public static final int CONTROL_HEIGHT = 14;
+    public static final int TITLE_BAR_HEIGHT = 16;
     /** 单行文字高度（字体行高 9）。 */
     public static final int TEXT_HEIGHT = 9;
     /** 窗口（整个界面）最多占屏幕（GUI 缩放后）的比例：列表自动加高、拖拽缩放都以此为上限。 */

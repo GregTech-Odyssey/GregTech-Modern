@@ -21,6 +21,7 @@ import com.gregtechceu.gtceu.uipro.elements.Button;
 import com.gregtechceu.gtceu.uipro.elements.CalloutBubble;
 import com.gregtechceu.gtceu.uipro.elements.ItemTitle;
 import com.gregtechceu.gtceu.uipro.elements.ItemView;
+import com.gregtechceu.gtceu.uipro.render.UIDraw;
 import com.gregtechceu.gtceu.uipro.render.UILayers;
 import com.gregtechceu.gtceu.uipro.render.UIPixels;
 import com.gregtechceu.gtceu.uipro.render.UIStates;
@@ -105,6 +106,8 @@ public class MachineWindow extends FancyMachineUIWidget {
     private static final ResourceLocation LOGO = GTCEu.id("textures/gui/uipro/gto_logo.png");
 
     private static final TreeMap<ResourceLocation, Function<MachineWindow, UIElement>> RIGHT_ACCESSORY_FACTORIES = new TreeMap<>();
+    @Nullable
+    private final UIElement dedicatedPanel;
     private final ArrayList<UIElement> rightAccessories = new ArrayList<>(RIGHT_ACCESSORY_FACTORIES.size());
     private boolean placingAccessories;
     private int mainPanelWidth = UISizes.WINDOW_WIDTH;
@@ -175,7 +178,17 @@ public class MachineWindow extends FancyMachineUIWidget {
         return new ModularUI(UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, holder, player).widget(new MachineWindow(mainPage));
     }
 
+    /** A dedicated side panel for this window only. Its controls live for the lifetime of the menu. */
+    public static ModularUI createUI(IFancyUIProvider mainPage, IUIHolder holder, Player player, UIElement rightPanel) {
+        var window = new MachineWindow(mainPage, () -> {}, rightPanel);
+        return new ModularUI(UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, holder, player).widget(window);
+    }
+
     public MachineWindow(IFancyUIProvider mainPage, Runnable init) {
+        this(mainPage, init, null);
+    }
+
+    private MachineWindow(IFancyUIProvider mainPage, Runnable init, @Nullable UIElement rightPanel) {
         super(mainPage, UISizes.WINDOW_WIDTH, UISizes.WINDOW_WIDTH, init);
         this.centered = mainPage.windowAnchor() == WindowAnchor.CENTER;
         this.windowLogo = mainPage.showsWindowLogo();
@@ -198,6 +211,11 @@ public class MachineWindow extends FancyMachineUIWidget {
         addWidget(title = new WindowTitleBar());
         addWidget(tabs = new WindowTabBar());
         addWidget(popups = new PopupHost());
+        dedicatedPanel = rightPanel;
+        if (rightPanel != null) {
+            rightAccessories.add(rightPanel);
+            addWidget(rightPanel);
+        }
         for (var factory : RIGHT_ACCESSORY_FACTORIES.values()) {
             var accessory = Objects.requireNonNull(factory.apply(this));
             rightAccessories.add(accessory);
@@ -881,7 +899,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         int contentWidth = Math.max(UISizes.CONTENT_WIDTH, page.getSizeWidth());
         int width = contentWidth + 2 * UISizes.WINDOW_PADDING_X;
         int y = UISizes.WINDOW_PADDING_TOP;
-        title.setSelfPosition(new Position(UISizes.WINDOW_PADDING_X, y));
+        title.setSelfPosition(new Position(UISizes.WINDOW_PADDING_X, y - (UISizes.TITLE_BAR_HEIGHT - UISizes.CONTROL_HEIGHT) / 2));
         y += UISizes.CONTROL_HEIGHT + UISizes.SECTION_GAP;
 
         page.setSelfPosition(new Position(UISizes.WINDOW_PADDING_X + (contentWidth - page.getSizeWidth()) / 2, y));
@@ -912,7 +930,9 @@ public class MachineWindow extends FancyMachineUIWidget {
         {
             for (var accessory : rightAccessories) {
                 if (!accessory.isVisible()) continue;
-                accessory.layout(l -> l.height(gutterHeight));
+                if (accessory.getLayoutStyle().getDeclaredHeight() != gutterHeight) {
+                    accessory.layout(l -> l.height(gutterHeight));
+                }
                 accessoryX += UISizes.SECTION_GAP;
                 accessory.setSelfPosition(new Position(accessoryX + UISizes.WINDOW_PADDING_X, UISizes.WINDOW_PADDING_TOP));
                 accessoryX += accessory.getSizeWidth() + 2 * UISizes.WINDOW_PADDING_X;
@@ -930,12 +950,16 @@ public class MachineWindow extends FancyMachineUIWidget {
         return windowLogo ? Math.max(UISizes.SECTION_GAP, UISizes.LOGO_HEIGHT + 2 * UISizes.LOGO_GAP) : UISizes.SECTION_GAP;
     }
 
+    private int configuratorReservedWidth() {
+        return configurators.getTabs().isEmpty() ? 0 : Math.max(0, configurators.getSizeWidth() - 1);
+    }
+
     private void placeConfigurators() {
         configurators.setAvailableHeight(getSizeHeight() - UISizes.WINDOW_PADDING_TOP - UISizes.WINDOW_PADDING_BOTTOM);
         // GTM 只在挂配置项时按可用高度排版；可用高度变了必须重排（不传参数即只重排），否则每列个数、行位置沿用旧值：
         // 按钮排成参差的两列，收起展开项后还会按旧行数算出负坐标、跑到窗口上方
         configurators.attachConfigurators();
-        configurators.setSelfPosition(new Position(-configurators.getSizeWidth() - UISizes.GAP, UISizes.WINDOW_PADDING_TOP));
+        configurators.setSelfPosition(new Position(-configurators.getSizeWidth() + 1, UISizes.WINDOW_PADDING_TOP));
     }
 
     /** 页面或弹出面板的尺寸变了（内容增减、滚动区拖拽缩放）：窗口随之重排，界面尺寸与面板位置重新摆放。 */
@@ -1031,7 +1055,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         // 窗口左边缘固定在按基准宽度居中的位置（见 applyClientPlacement）
         int left = (screenWidth - anchorWidth) / 2;
         int overflow = left + width + UISizes.POPUP_GAP + popupWidth + margin - screenWidth;
-        int reserved = configurators.getTabs().isEmpty() ? 0 : configurators.getSizeWidth() + UISizes.GAP;
+        int reserved = configuratorReservedWidth();
         int maxShift = Math.max(0, left - reserved - margin);
         int shift = Math.clamp(overflow, 0, maxShift);
         int offsetY = Math.min(0, screenHeight - margin - top - popupHeight);
@@ -1041,9 +1065,10 @@ public class MachineWindow extends FancyMachineUIWidget {
 
     @OnlyIn(Dist.CLIENT)
     private void applyCenteredPlacement(int screenWidth, int screenHeight, int width, int height, int tabsHeight) {
-        var area = ScreenArea.current(minWindowGroupWidth());
+        // A permanent panel must fit before we reserve optional space for EMI sidebars.
+        var area = ScreenArea.current(dedicatedPanel == null ? minWindowGroupWidth() : width + configuratorReservedWidth());
         anchorWidth = width;
-        int reserved = configurators.getTabs().isEmpty() ? 0 : configurators.getSizeWidth() + UISizes.GAP;
+        int reserved = configuratorReservedWidth();
         int left = area.left() + reserved + Math.max(0, (area.width() - reserved - width) / 2);
         int top = area.top() + tabsHeight + Math.max(0, (area.height() - tabsHeight - height) / 2);
         popups.setMaxHeight(Math.max(UISizes.SLOT_SIZE, area.height()));
@@ -1070,7 +1095,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         int bottom = screenHeight - clientBottomMargin();
         popups.setMaxHeight(Math.max(UISizes.SLOT_SIZE, bottom - margin));
         int popupWidth = popups.getSizeWidth(), popupHeight = popups.getSizeHeight();
-        int configuratorWidth = configurators.getTabs().isEmpty() ? 0 : configurators.getSizeWidth() + UISizes.GAP;
+        int configuratorWidth = configuratorReservedWidth();
         int groupWidth = configuratorWidth + width + (popupWidth > 0 ? UISizes.POPUP_GAP + popupWidth : 0);
         int groupHeight = Math.max(height + tabsHeight, popupHeight);
         int groupLeft = Math.max(margin, (screenWidth - groupWidth) / 2);
@@ -1093,7 +1118,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         if (!centered) return super.maxWindowExtent(vertical, screen);
         var area = ScreenArea.current(minWindowGroupWidth());
         if (vertical) return area.height() - tabs.reservedHeight();
-        return area.width() - (configurators.getTabs().isEmpty() ? 0 : configurators.getSizeWidth() + UISizes.GAP);
+        return area.width() - configuratorReservedWidth();
     }
 
     @Override
@@ -1404,7 +1429,7 @@ public class MachineWindow extends FancyMachineUIWidget {
      */
     private final class WindowTitleBar extends WidgetGroup {
 
-        /// 页面图标、说明图标都与控件同高
+        private static final int HEIGHT = UISizes.TITLE_BAR_HEIGHT;
         private static final int ICON = UISizes.CONTROL_HEIGHT;
 
         @Nullable
@@ -1420,7 +1445,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         private Widget contentWidget;
 
         private WindowTitleBar() {
-            super(0, 0, UISizes.CONTENT_WIDTH, UISizes.CONTROL_HEIGHT);
+            super(0, 0, UISizes.CONTENT_WIDTH, HEIGHT);
         }
 
         private void setup(IFancyUIProvider page, int width, boolean showBack, boolean showMenu, boolean showClose, @Nullable IntFunction<Widget> content, boolean contentHasIcon) {
@@ -1429,47 +1454,52 @@ public class MachineWindow extends FancyMachineUIWidget {
             rightButton = null;
             rightTools.clear();
             contentWidget = null;
-            setSize(new Size(width, UISizes.CONTROL_HEIGHT));
+            setSize(new Size(width, HEIGHT));
             int left = 0;
             int right = width;
+            boolean hasRightControls = false;
             if (showBack) {
-                var back = Button.icon(UITheme.ARROW_LEFT).setOnClientClick(MachineWindow.this::requestBack);
+                var back = Button.icon(HEIGHT, UITheme.ARROW_LEFT).setVariant(UITheme.ButtonVariant.SUBTLE).setOnClientClick(MachineWindow.this::requestBack);
                 back.tooltips(TITLE_BAR_BACK);
                 addWidget(back);
-                left += UISizes.ICON_BUTTON_SIZE + UISizes.GAP;
+                left += HEIGHT + UISizes.SECTION_GAP;
             }
             if (showMenu) {
-                right -= UISizes.ICON_BUTTON_SIZE;
-                var menu = Button.icon(WidgetIcons.PAGES).setOnClientClick(MachineWindow.this::requestPageSwitcher);
+                right -= HEIGHT;
+                var menu = Button.icon(HEIGHT, WidgetIcons.PAGES).setVariant(UITheme.ButtonVariant.SUBTLE).setOnClientClick(MachineWindow.this::requestPageSwitcher);
                 menu.tooltips(TITLE_BAR_PAGE_SWITCHER);
                 menu.setSelfPosition(new Position(right, 0));
                 addWidget(menu);
                 rightButton = menu;
+                hasRightControls = true;
                 right -= UISizes.GAP;
             }
             if (showClose) {
-                right -= UISizes.ICON_BUTTON_SIZE;
-                var close = Button.glyph("×").setOnClientClick(MachineWindow.this::requestLeaveTransientPage);
+                right -= HEIGHT;
+                var close = Button.text(HEIGHT, HEIGHT, Component.literal("×")).setVariant(UITheme.ButtonVariant.SUBTLE).setOnClientClick(MachineWindow.this::requestLeaveTransientPage);
                 close.tooltips(POPUP_CLOSE);
                 close.setSelfPosition(new Position(right, 0));
                 addWidget(close);
                 rightButton = close;
+                hasRightControls = true;
                 right -= UISizes.GAP;
             }
             for (var supplier : titleTools) {
                 var tool = supplier.get();
                 right -= tool.getSizeWidth();
-                tool.setSelfPosition(new Position(right, (UISizes.CONTROL_HEIGHT - tool.getSizeHeight()) / 2));
+                tool.setSelfPosition(new Position(right, (HEIGHT - tool.getSizeHeight()) / 2));
                 addWidget(tool);
                 rightTools.add(tool);
+                hasRightControls = true;
                 right -= UISizes.GAP;
             }
-            if (content != null && contentHasIcon) {
+            if (hasRightControls) right -= UISizes.SECTION_GAP - UISizes.GAP;
+            if ((content != null && contentHasIcon) || (tabs.shown() && page == sideTabsWidget.getSelectedTab())) {
                 textLeft = left;
             } else {
                 var icon = ItemView.of(page.getTabIcon());
                 icon.tooltips(page.getTitle());
-                icon.setSelfPosition(new Position(left, 0));
+                icon.setSelfPosition(new Position(left, (HEIGHT - ICON) / 2));
                 addWidget(icon);
                 textLeft = left + ICON + UISizes.GAP;
             }
@@ -1477,11 +1507,12 @@ public class MachineWindow extends FancyMachineUIWidget {
             // 自定义中段按建页时实际显示的说明图标预留（默认标题在绘制时按实时显示的个数让位）
             int shown = 0;
             for (int i = 0, n = tooltipsPanel.getTooltips().size(); i < n; i++) if (tooltipsPanel.isShown(i)) shown++;
-            textRight = right - shown * (ICON + UISizes.GAP);
+            int tooltipsReserve = shown > 0 ? shown * ICON + (shown - 1) * UISizes.GAP + UISizes.SECTION_GAP : 0;
+            textRight = right - tooltipsReserve;
             customContent = content != null;
             if (content != null) {
                 var widget = content.apply(Math.max(0, textRight - textLeft));
-                widget.setSelfPosition(new Position(textLeft, (UISizes.CONTROL_HEIGHT - widget.getSizeHeight()) / 2));
+                widget.setSelfPosition(new Position(textLeft, (HEIGHT - widget.getSizeHeight()) / 2));
                 addWidget(widget);
                 contentWidget = widget;
             }
@@ -1491,7 +1522,7 @@ public class MachineWindow extends FancyMachineUIWidget {
         private void resize(int width) {
             int delta = width - getSizeWidth();
             if (delta == 0) return;
-            setSize(new Size(width, UISizes.CONTROL_HEIGHT));
+            setSize(new Size(width, HEIGHT));
             tooltipsRight += delta;
             textRight += delta;
             if (rightButton != null) rightButton.setSelfPosition(new Position(rightButton.getSelfPositionX() + delta, 0));
@@ -1510,13 +1541,21 @@ public class MachineWindow extends FancyMachineUIWidget {
             int x = getPositionX(), y = getPositionY(), h = getSizeHeight();
             int right = tooltipsRight;
             var tooltips = tooltipsPanel.getTooltips();
+            int iconY = UIPixels.center(y, h, ICON);
+            boolean drewTooltip = false;
             for (int i = 0; i < tooltips.size(); i++) {
                 if (!tooltipsPanel.isShown(i)) continue;
                 var tooltip = tooltips.get(i);
                 right -= ICON;
-                tooltip.getFancyTooltipIcon().draw(graphics, mouseX, mouseY, x + right, UIPixels.center(y, h, ICON), ICON, ICON);
+                int iconX = x + right;
+                if (isMouseOver(iconX, iconY, ICON, ICON, mouseX, mouseY)) {
+                    UIDraw.fillRect(graphics, iconX, iconY, ICON, ICON, UITheme.SEGMENT_HOVER);
+                }
+                tooltip.getFancyTooltipIcon().draw(graphics, mouseX, mouseY, iconX, iconY, ICON, ICON);
                 right -= UISizes.GAP;
+                drewTooltip = true;
             }
+            if (drewTooltip) right -= UISizes.SECTION_GAP - UISizes.GAP;
             if (customContent) return;
             // 标题只让开实际显示的说明图标（部件挂上的说明很多，大多不显示，按总数预留会把标题挤成省略号）；
             // 去掉名称里的颜色代码，标题统一用正文色

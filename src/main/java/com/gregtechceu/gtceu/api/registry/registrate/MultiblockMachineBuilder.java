@@ -12,8 +12,8 @@ import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.MachineProtocol;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.connection.StructureConnection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.info.RecipeInfo;
@@ -58,7 +58,7 @@ public class MultiblockMachineBuilder extends MachineBuilder<MultiblockMachineDe
     private int checkPriority;
     private boolean generator;
     @Nullable
-    private Function<MultiblockMachineDefinition, Structure> structure;
+    private Function<MultiblockMachineDefinition, StructureDefinition> structure;
     /**
      * Set this to false only if your multiblock is set up such that it could have a wall-shared controller.
      */
@@ -66,7 +66,7 @@ public class MultiblockMachineBuilder extends MachineBuilder<MultiblockMachineDe
     private MufflerProductionGenerator recoveryItems;
     private TriFunction<IMultiController, IMultiPart, Direction, BlockState> partAppearance;
     private BiConsumer<IMultiController, List<Component>> additionalDisplay = (m, l) -> {};
-    private final List<MachineProtocol> mountedOn = new ArrayList<>();
+    private final List<StructureConnection> mountedOn = new ArrayList<>();
 
     protected MultiblockMachineBuilder(Registrate registrate, String name, Function<MetaMachineBlockEntity, ? extends MultiblockControllerMachine> metaMachine, BiFunction<BlockBehaviour.Properties, MultiblockMachineDefinition, MetaMachineBlock> blockFactory, BiFunction<MetaMachineBlock, Item.Properties, MetaMachineItem> itemFactory, TriFunction<BlockEntityType<?>, BlockPos, BlockState, MetaMachineBlockEntity> blockEntityFactory) {
         super(registrate, name, MultiblockMachineDefinition::createDefinition, metaMachine::apply, blockFactory, itemFactory, blockEntityFactory);
@@ -360,12 +360,12 @@ public class MultiblockMachineBuilder extends MachineBuilder<MultiblockMachineDe
         return this;
     }
 
-    public MultiblockMachineBuilder mountedOn(MachineProtocol protocol) {
+    public MultiblockMachineBuilder mountedOn(StructureConnection protocol) {
         mountedOn.add(protocol);
         return this;
     }
 
-    public MultiblockMachineBuilder structure(Function<MultiblockMachineDefinition, Structure> structure) {
+    public MultiblockMachineBuilder structure(Function<MultiblockMachineDefinition, StructureDefinition> structure) {
         if (this.structure != null) throw new IllegalStateException("structure has already been set");
         this.structure = structure;
         return this;

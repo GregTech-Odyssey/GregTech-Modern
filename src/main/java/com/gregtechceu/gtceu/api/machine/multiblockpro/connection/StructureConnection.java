@@ -1,9 +1,9 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.connection;
 
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 
 import com.lowdragmc.lowdraglib.utils.BlockInfo;
 
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
-public final class MachineProtocol {
+public final class StructureConnection {
 
     private final ResourceLocation id;
     private final String translationKey;
@@ -28,21 +28,21 @@ public final class MachineProtocol {
     private final CopyOnWriteArrayList<MultiblockMachineDefinition> hosts = new CopyOnWriteArrayList<>();
     private final List<MultiblockMachineDefinition> hostView = Collections.unmodifiableList(hosts);
     @Nullable
-    private final Supplier<TraceabilityPredicate> vacant;
-    private volatile TraceabilityPredicate cell;
+    private final Supplier<StructureCellPredicate> vacant;
+    private volatile StructureCellPredicate cell;
 
-    private MachineProtocol(ResourceLocation id, String translationKey, @Nullable Supplier<TraceabilityPredicate> vacant) {
+    private StructureConnection(ResourceLocation id, String translationKey, @Nullable Supplier<StructureCellPredicate> vacant) {
         this.id = id;
         this.translationKey = translationKey;
         this.vacant = vacant;
     }
 
-    public static MachineProtocol parentChild(ResourceLocation id, String translationKey) {
-        return new MachineProtocol(id, translationKey, null);
+    public static StructureConnection parentChild(ResourceLocation id, String translationKey) {
+        return new StructureConnection(id, translationKey, null);
     }
 
-    public static MachineProtocol parentChild(ResourceLocation id, String translationKey, Supplier<TraceabilityPredicate> vacant) {
-        return new MachineProtocol(id, translationKey, vacant);
+    public static StructureConnection parentChild(ResourceLocation id, String translationKey, Supplier<StructureCellPredicate> vacant) {
+        return new StructureConnection(id, translationKey, vacant);
     }
 
     public ResourceLocation getId() {
@@ -65,7 +65,7 @@ public final class MachineProtocol {
         return hostView;
     }
 
-    void addHost(MultiblockMachineDefinition definition) {
+    public void addHost(MultiblockMachineDefinition definition) {
         hosts.addIfAbsent(definition);
     }
 
@@ -77,13 +77,13 @@ public final class MachineProtocol {
         members.addIfAbsent(definition);
     }
 
-    TraceabilityPredicate cell() {
+    public StructureCellPredicate cell() {
         var predicate = cell;
         if (predicate == null) {
             synchronized (this) {
                 predicate = cell;
                 if (predicate == null) {
-                    var machines = new TraceabilityPredicate(state -> isMember(state.getBlockState().getBlock()), () -> BlockInfo.fromBlock(Blocks.BARRIER),
+                    var machines = new StructureCellPredicate(state -> isMember(state.getBlockState().getBlock()), () -> BlockInfo.fromBlock(Blocks.BARRIER),
                             this::blocks).setPreviewCount(0);
                     var empty = vacant != null ? vacant.get() : Predicates.blocks(Blocks.BARRIER).or(Predicates.air().setPreviewCount(0));
                     cell = predicate = empty.or(machines);

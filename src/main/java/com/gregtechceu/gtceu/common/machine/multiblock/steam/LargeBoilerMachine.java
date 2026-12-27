@@ -38,7 +38,7 @@ import net.minecraftforge.fluids.FluidType;
 
 import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -99,7 +99,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     public void onStructureFormed() {
         super.onStructureFormed();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateSteamSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateSteamSubscription);
         }
     }
 
@@ -107,7 +107,7 @@ public class LargeBoilerMachine extends WorkableMultiblockMachine implements IEx
     public void onStructureInvalid() {
         super.onStructureInvalid();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateSteamSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateSteamSubscription);
         }
     }
 

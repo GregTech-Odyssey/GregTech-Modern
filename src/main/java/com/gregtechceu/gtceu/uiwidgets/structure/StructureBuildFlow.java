@@ -2,11 +2,11 @@ package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.BuildUpload;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.TerminalBuildPlans;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildPlans;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildUpload;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.CPacketStructureBuild;
 import com.gregtechceu.gtceu.uipro.UIElement;
@@ -46,14 +46,14 @@ public final class StructureBuildFlow {
 
     private static final Reference2ObjectOpenHashMap<MultiblockMachineDefinition, int[]> REMEMBERED = new Reference2ObjectOpenHashMap<>();
     private static final Reference2ObjectOpenHashMap<MultiblockMachineDefinition, Choices> CHOICES = new Reference2ObjectOpenHashMap<>();
-    private static final Reference2ObjectOpenHashMap<MultiblockMachineDefinition, TerminalBuildPlans.Plan> SEEDED = new Reference2ObjectOpenHashMap<>();
+    private static final Reference2ObjectOpenHashMap<MultiblockMachineDefinition, StructureBuildPlans.Plan> SEEDED = new Reference2ObjectOpenHashMap<>();
 
-    private record Choices(int[] values, boolean[] excluded, PatternBuilderModel model, Set<StructureBuild.Swap> kept) {}
+    private record Choices(int[] values, boolean[] excluded, PatternBuilderModel model, Set<StructureBuilder.Swap> kept) {}
 
     @FunctionalInterface
     public interface SecondPage {
 
-        UIElement create(Layout layout, int[] values, PatternBuilderScreen.Navigator navigator, StructurePreviewScreen.Context preview);
+        UIElement create(StructureLayout layout, int[] values, PatternBuilderScreen.Navigator navigator, StructurePreviewScreen.Context preview);
     }
 
     private StructureBuildFlow() {}
@@ -63,7 +63,7 @@ public final class StructureBuildFlow {
         SEEDED.clear();
     }
 
-    public static int[] remembered(MultiblockMachineDefinition definition, Structure structure) {
+    public static int[] remembered(MultiblockMachineDefinition definition, StructureDefinition structure) {
         var values = REMEMBERED.get(definition);
         if (values == null || !structure.accepts(values)) {
             values = structure.defaultValues();
@@ -97,7 +97,7 @@ public final class StructureBuildFlow {
         var definition = machine.getDefinition();
         var structure = definition.displayStructure();
         if (structure == null) return;
-        var plan = TerminalBuildPlans.get(terminal, definition);
+        var plan = StructureBuildPlans.get(terminal, definition);
         if (plan != null) seed(definition, structure, plan);
         var pos = machine.getPos();
         var icon = definition.asStack();
@@ -124,7 +124,7 @@ public final class StructureBuildFlow {
             boolean demolish = modes.isDemolish();
             boolean replace = modes.isReplace();
             var panel = new PatternBuilderPanel(built, icon, icon.getHoverName(), Integer.MAX_VALUE, navigator.maxHeight(), () -> {
-                int upload = BuildUpload.send(definition, values, StructurePlans.assign(built, layout));
+                int upload = StructureBuildUpload.send(definition, values, StructurePlans.assign(built, layout));
                 if (upload >= 0) GTNetwork.NETWORK.sendToServer(new CPacketStructureBuild(pos, values, upload, modes.buildFlags(), modes.getDemolishNodes(), sent(replace, kept)));
                 preview.closePreview();
             }, navigator::close, new PatternBuilderPanel.Footer(title -> Component.translatable(BUILD_TITLE, title),
@@ -135,7 +135,7 @@ public final class StructureBuildFlow {
         }));
     }
 
-    private static void seed(MultiblockMachineDefinition definition, Structure structure, TerminalBuildPlans.Plan plan) {
+    private static void seed(MultiblockMachineDefinition definition, StructureDefinition structure, StructureBuildPlans.Plan plan) {
         if (plan.equals(SEEDED.put(definition, plan)) || !structure.accepts(plan.values())) return;
         var values = plan.values().clone();
         REMEMBERED.put(definition, values);
@@ -150,14 +150,14 @@ public final class StructureBuildFlow {
         }
     }
 
-    private static Set<StructureBuild.Swap> sent(boolean replace, Set<StructureBuild.Swap> kept) {
+    private static Set<StructureBuilder.Swap> sent(boolean replace, Set<StructureBuilder.Swap> kept) {
         return replace ? Set.copyOf(kept) : Set.of();
     }
 
-    private static ReferenceOpenHashSet<Item> wantedItems(Layout layout) {
+    private static ReferenceOpenHashSet<Item> wantedItems(StructureLayout layout) {
         var items = new ReferenceOpenHashSet<Item>();
         for (var predicate : new ReferenceOpenHashSet<>(layout.predicates())) {
-            if (predicate != null) items.addAll(StructureBuild.candidates(predicate));
+            if (predicate != null) items.addAll(StructureBuilder.candidates(predicate));
         }
         return items;
     }
@@ -168,7 +168,7 @@ public final class StructureBuildFlow {
         return choices == null ? null : choices.model();
     }
 
-    public static Set<StructureBuild.Swap> kept(MultiblockMachineDefinition definition, int[] values, boolean[] excludedNodes) {
+    public static Set<StructureBuilder.Swap> kept(MultiblockMachineDefinition definition, int[] values, boolean[] excludedNodes) {
         var choices = choices(definition, values, excludedNodes);
         return choices == null ? Set.of() : choices.kept();
     }
@@ -191,7 +191,7 @@ public final class StructureBuildFlow {
         return inventoryStock(player, false, List.of());
     }
 
-    public static Function<ItemStack, PatternBuilderModel.Stock> layoutStock(Player player, Layout layout) {
+    public static Function<ItemStack, PatternBuilderModel.Stock> layoutStock(Player player, StructureLayout layout) {
         return inventoryStock(player, TerminalModes.isNetwork(), wantedItems(layout));
     }
 

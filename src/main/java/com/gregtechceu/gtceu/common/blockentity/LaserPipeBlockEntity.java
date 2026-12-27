@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -108,7 +108,7 @@ public final class LaserPipeBlockEntity extends PipeBlockEntity<LaserPipeType, L
             setChanged();
             this.sync = true;
             if (active && duration != this.activeDuration) {
-                Schedulers.of(getLevel()).schedule(this::queueDisconnect);
+                SchedulerRegistry.of(getLevel()).schedule(this::queueDisconnect);
             }
         }
         this.activeDuration = duration;

@@ -33,7 +33,7 @@ import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -115,7 +115,7 @@ public class BufferMachine extends TieredMachine implements IMachineLife, IAutoO
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
             this.invSubs = inventory.addChangedListener(this::updateAutoOutputSubscription);
             this.tankSubs = tank.addChangedListener(this::updateAutoOutputSubscription);
         }

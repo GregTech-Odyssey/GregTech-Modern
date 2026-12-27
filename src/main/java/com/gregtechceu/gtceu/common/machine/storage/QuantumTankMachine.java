@@ -59,7 +59,7 @@ import com.gto.datasynclib.annotations.AdditionalHolder;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.mojang.blaze3d.MethodsReturnNonnullByDefault;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import dev.vfyjxf.taffy.style.AlignItems;
 import it.unimi.dsi.fastutil.objects.Reference2LongOpenHashMap;
@@ -147,7 +147,7 @@ public class QuantumTankMachine extends TieredMachine implements IAutoOutputFlui
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
         }
         MEStorageProviderIndex.add(getLevel(), this);
     }

@@ -1,9 +1,10 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.assembly;
 
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.PredicateAbilities;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 
@@ -49,18 +50,18 @@ public final class StructureIssue {
     @Nullable
     private final Component subject;
     @Nullable
-    private final ParamKey param;
+    private final StructureParameterKey param;
     private final int limit;
     private final int high;
     private final int actual;
     @Nullable
     private BlockPos pos;
     @Nullable
-    private TraceabilityPredicate expected;
+    private StructureCellPredicate expected;
     @Nullable
     private BlockState found;
 
-    private StructureIssue(Type type, @Nullable SimplePredicate counted, @Nullable Component subject, @Nullable ParamKey param,
+    private StructureIssue(Type type, @Nullable SimplePredicate counted, @Nullable Component subject, @Nullable StructureParameterKey param,
                            int limit, int high, int actual) {
         this.type = type;
         this.counted = counted;
@@ -111,7 +112,7 @@ public final class StructureIssue {
         return new StructureIssue(CONDITION, null, message, null, 0, 0, 0);
     }
 
-    public static StructureIssue size(ParamKey param, int measured, int min, int max) {
+    public static StructureIssue size(StructureParameterKey param, int measured, int min, int max) {
         return new StructureIssue(SIZE, null, null, param, min, max, measured);
     }
 
@@ -156,7 +157,7 @@ public final class StructureIssue {
     }
 
     @Nullable
-    ParamKey param() {
+    StructureParameterKey param() {
         return param;
     }
 
@@ -173,7 +174,7 @@ public final class StructureIssue {
     }
 
     @Nullable
-    TraceabilityPredicate expected() {
+    StructureCellPredicate expected() {
         return expected;
     }
 
@@ -229,7 +230,7 @@ public final class StructureIssue {
     }
 
     @Nullable
-    static Component label(TraceabilityPredicate predicate) {
+    static Component label(StructureCellPredicate predicate) {
         var labels = new ArrayList<Component>();
         for (int rank = 0; rank < 3; rank++) {
             for (var simple : predicate.common) addLabel(labels, simple, rank);
@@ -247,7 +248,7 @@ public final class StructureIssue {
     }
 
     @Nullable
-    static Component compactLabel(TraceabilityPredicate predicate) {
+    static Component compactLabel(StructureCellPredicate predicate) {
         var labels = new ArrayList<Component>();
         SimplePredicate first = null;
         for (int rank = 0; rank < 3; rank++) {

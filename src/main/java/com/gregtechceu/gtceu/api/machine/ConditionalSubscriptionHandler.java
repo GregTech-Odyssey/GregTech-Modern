@@ -5,7 +5,7 @@ import com.gregtechceu.gtceu.api.blockentity.ITickSubscription;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 
@@ -49,7 +49,7 @@ public class ConditionalSubscriptionHandler {
      * Initializes the subscription and adds it to the event loop.
      */
     protected void initialize(ServerLevel level) {
-        Schedulers.of(level).schedule(this::updateSubscription);
+        SchedulerRegistry.of(level).schedule(this::updateSubscription);
     }
 
     /**

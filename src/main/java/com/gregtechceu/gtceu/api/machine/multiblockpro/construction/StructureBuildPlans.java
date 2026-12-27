@@ -1,4 +1,4 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.api.item.IDataComponentItem;
 import com.gregtechceu.gtceu.api.item.ItemDataComponentKey;
@@ -35,16 +35,16 @@ import java.util.Set;
 /**
  * 终端按多方块记下上次建造的方案（结构组合、逐格方块、建造标志），建造界面以它为默认选择，潜行右击控制器按它直接搭建。
  */
-public final class TerminalBuildPlans {
+public final class StructureBuildPlans {
 
     public static final ItemDataComponentKey<Plans, Tag> KEY = ItemDataComponentKey.create("buildPlans", Plans::write, Plans::read);
-    public static final String MISSING = "gtceu.structure_build.plan_missing";
-    public static final String OUTDATED = "gtceu.structure_build.plan_outdated";
-    public static final Component TOO_LARGE = Component.translatable("gtceu.structure_build.plan_too_large");
+    private static final String MISSING = "gtceu.structure_build.plan_missing";
+    private static final String OUTDATED = "gtceu.structure_build.plan_outdated";
+    private static final Component TOO_LARGE = Component.translatable("gtceu.structure_build.plan_too_large");
     private static final int MAX_PLANS = 64;
     private static final int MAX_PLAN_SIZE = 1 << 14;
     private static final int MAX_TOTAL_SIZE = 1 << 16;
-    private static final int KEPT_FLAGS = StructureBuild.FLAG_MIRROR | StructureBuild.FLAG_NETWORK | StructureBuild.FLAG_REPLACE;
+    private static final int KEPT_FLAGS = StructureBuilder.FLAG_MIRROR | StructureBuilder.FLAG_NETWORK | StructureBuilder.FLAG_REPLACE;
     private static final String VALUES = "values";
     private static final String PALETTE = "palette";
     private static final String RUNS = "runs";
@@ -52,11 +52,11 @@ public final class TerminalBuildPlans {
     private static final String KEPT = "kept";
     private static final String SEQ = "seq";
 
-    private TerminalBuildPlans() {}
+    private StructureBuildPlans() {}
 
-    public record Plan(int[] values, Item[] palette, int[] runs, int flags, Set<StructureBuild.Swap> kept, int seq) {
+    public record Plan(int[] values, Item[] palette, int[] runs, int flags, Set<StructureBuilder.Swap> kept, int seq) {
 
-        static Plan encode(int[] values, Item[] choices, int flags, Set<StructureBuild.Swap> kept, int seq) {
+        static Plan encode(int[] values, Item[] choices, int flags, Set<StructureBuilder.Swap> kept, int seq) {
             var indices = new Reference2IntLinkedOpenHashMap<Item>();
             var runs = new IntArrayList();
             for (int i = 0; i < choices.length;) {
@@ -80,11 +80,11 @@ public final class TerminalBuildPlans {
                 var entry = it.next();
                 palette[entry.getIntValue()] = entry.getKey();
             }
-            Set<StructureBuild.Swap> swaps = Collections.emptySet();
-            if ((flags & StructureBuild.FLAG_REPLACE) != 0 && !kept.isEmpty()) {
-                var limited = new ObjectOpenHashSet<StructureBuild.Swap>();
+            Set<StructureBuilder.Swap> swaps = Collections.emptySet();
+            if ((flags & StructureBuilder.FLAG_REPLACE) != 0 && !kept.isEmpty()) {
+                var limited = new ObjectOpenHashSet<StructureBuilder.Swap>();
                 for (var swap : kept) {
-                    if (limited.size() >= StructureBuild.MAX_KEPT) break;
+                    if (limited.size() >= StructureBuilder.MAX_KEPT) break;
                     limited.add(swap);
                 }
                 swaps = limited;
@@ -140,13 +140,13 @@ public final class TerminalBuildPlans {
             var palette = new Item[items.size() + 1];
             for (int i = 0; i < items.size(); i++) palette[i + 1] = item(items.getString(i));
             var list = tag.getList(KEPT, Tag.TAG_STRING);
-            Set<StructureBuild.Swap> kept = Collections.emptySet();
+            Set<StructureBuilder.Swap> kept = Collections.emptySet();
             if (!list.isEmpty()) {
-                var swaps = new ObjectOpenHashSet<StructureBuild.Swap>();
-                for (int i = 0; i + 1 < list.size() && swaps.size() < StructureBuild.MAX_KEPT; i += 2) {
+                var swaps = new ObjectOpenHashSet<StructureBuilder.Swap>();
+                for (int i = 0; i + 1 < list.size() && swaps.size() < StructureBuilder.MAX_KEPT; i += 2) {
                     var from = item(list.getString(i));
                     var to = item(list.getString(i + 1));
-                    if (from != null && to != null) swaps.add(new StructureBuild.Swap(from, to));
+                    if (from != null && to != null) swaps.add(new StructureBuilder.Swap(from, to));
                 }
                 kept = swaps;
             }
@@ -220,7 +220,7 @@ public final class TerminalBuildPlans {
     }
 
     public static void record(ServerPlayer player, MultiblockMachineDefinition definition, int[] values, Item[] choices, int flags,
-                              Set<StructureBuild.Swap> kept) {
+                              Set<StructureBuilder.Swap> kept) {
         var stack = heldTerminal(player);
         if (stack == null) return;
         var plans = IDataComponentItem.get(stack, KEY);
@@ -246,7 +246,7 @@ public final class TerminalBuildPlans {
             player.displayClientMessage(Component.translatable(OUTDATED, definition.asStack().getHoverName()), true);
             return;
         }
-        StructureBuild.build(player, controller, layout, choices, plan.flags(), null, plan.kept());
+        StructureBuilder.build(player, controller, layout, choices, plan.flags(), null, plan.kept());
     }
 
     private static String id(@Nullable Item item) {

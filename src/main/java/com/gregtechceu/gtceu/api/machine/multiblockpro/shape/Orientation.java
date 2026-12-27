@@ -1,14 +1,16 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.shape;
 
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 
 import net.minecraft.core.Direction;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-final class Orientation {
+public final class Orientation {
 
     static final int UP = RelativeDirection.UP.ordinal();
     static final int DOWN = RelativeDirection.DOWN.ordinal();
@@ -23,7 +25,7 @@ final class Orientation {
     static final int[][] ROT_DIR;
 
     private static final byte[] ALIGN = new byte[6 * 6 * 6 * 6];
-    private static final int[][] WORLD = new int[6 * 6 * 2][];
+    private static final Basis[] WORLD = new Basis[6 * 6 * 2];
 
     static {
         VEC[UP] = new int[] { 0, 1, 0 };
@@ -70,7 +72,7 @@ final class Orientation {
         for (var facing : Direction.values()) {
             for (var up : Direction.values()) {
                 for (int flip = 0; flip < 2; flip++) {
-                    WORLD[(facing.ordinal() * 6 + up.ordinal()) * 2 + flip] = basis(facing, up, flip == 1);
+                    WORLD[(facing.ordinal() * 6 + up.ordinal()) * 2 + flip] = new Basis(basis(facing, up, flip == 1));
                 }
             }
         }
@@ -100,12 +102,62 @@ final class Orientation {
         return ALIGN[index(facing, up, targetFacing, targetUp)];
     }
 
+    @FunctionalInterface
+    public interface PlacementFactory<P, T> {
+
+        T create(P piece, int rotation, int x, int y, int z);
+    }
+
+    @Nullable
+    public static <P, T> T attach(int rotation, int x, int y, int z, StructureShape.Port hostPort,
+                                  P child, StructureShape.Port childPort, PlacementFactory<P, T> factory) {
+        int[] directions = ROT_DIR[rotation];
+        int facing = directions[hostPort.facing()];
+        int childRotation = align(childPort.facing(), childPort.up(), OPPOSITE[facing], directions[hostPort.up()]);
+        if (childRotation < 0) return null;
+
+        int[] host = ROT[rotation];
+        int[] step = VEC[facing];
+        int[] target = ROT[childRotation];
+        return factory.create(child, childRotation,
+                x + portOffset(host, 0, hostPort) + step[0] - portOffset(target, 0, childPort),
+                y + portOffset(host, 3, hostPort) + step[1] - portOffset(target, 3, childPort),
+                z + portOffset(host, 6, hostPort) + step[2] - portOffset(target, 6, childPort));
+    }
+
+    private static int portOffset(int[] rotation, int row, StructureShape.Port port) {
+        return rotation[row] * port.x() + rotation[row + 1] * port.y() + rotation[row + 2] * port.z();
+    }
+
     static int upFor(int facing) {
         return facing == UP || facing == DOWN ? FRONT : UP;
     }
 
-    static int[] world(Direction facing, Direction up, boolean flip) {
+    public static Basis world(Direction facing, Direction up, boolean flip) {
         return WORLD[(facing.ordinal() * 6 + up.ordinal()) * 2 + (flip ? 1 : 0)];
+    }
+
+    public static int vector(int direction, int axis) {
+        return VEC[direction][axis];
+    }
+
+    public static int rotate(int rotation, int axis, int x, int y, int z) {
+        var matrix = ROT[rotation];
+        int row = axis * 3;
+        return matrix[row] * x + matrix[row + 1] * y + matrix[row + 2] * z;
+    }
+
+    public static final class Basis {
+
+        final int[] matrix;
+
+        private Basis(int[] matrix) {
+            this.matrix = matrix;
+        }
+
+        public int coefficient(int index) {
+            return matrix[index];
+        }
     }
 
     private static int[] basis(Direction facing, Direction up, boolean flip) {

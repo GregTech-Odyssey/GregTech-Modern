@@ -18,12 +18,12 @@ import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IRotorHolderMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.machine.steam.SimpleSteamMachine;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
@@ -445,17 +445,17 @@ public class GTMachineUtils {
                 .allRotation()
                 .recipeType(DUMMY_RECIPES)
                 .structure(definition -> {
-                    var symbols = Symbols.create()
+                    var symbols = StructureConstraints.create()
                             .where('S', controller(definition))
                             .wherePart('C', blocks(casing.get())
                                     .or(blocks(valve.get()).setMaxGlobalLimited(2, 0)))
                             .where('#', air());
-                    var piece = Piece.start(LEFT, UP, FRONT)
+                    var piece = StructureShape.start(LEFT, UP, FRONT)
                             .aisle("CCC", "CCC", "CCC")
                             .aisle("CCC", "C#C", "CCC")
                             .aisle("CCC", "CSC", "CCC")
                             .build();
-                    return Structure.root(piece).symbols(symbols).build();
+                    return StructureDefinition.root(piece).constraints(symbols).build();
                 })
                 .appearanceBlock(casing);
         rendererSetup.accept(builder, GTCEu.id("block/multiblock/multiblock_tank"));
@@ -509,7 +509,7 @@ public class GTMachineUtils {
                         controller.self().getPos().below().getY() == part.self().getPos().getY() ?
                                          fireBox.get().defaultBlockState() : casing.get().defaultBlockState())
                 .structure((definition) -> {
-                    TraceabilityPredicate fireboxPred = blocks(ALL_FIREBOXES.get(firebox).get()).setMinGlobalLimited(3)
+                    StructureCellPredicate fireboxPred = blocks(ALL_FIREBOXES.get(firebox).get()).setMinGlobalLimited(3)
                             .or(Predicates.abilities(PartAbility.IMPORT_FLUIDS).setMinGlobalLimited(1)
                                     .setPreviewCount(1))
                             .or(Predicates.abilities(PartAbility.IMPORT_ITEMS).setMaxGlobalLimited(1)
@@ -520,19 +520,19 @@ public class GTMachineUtils {
                         fireboxPred = fireboxPred.or(Predicates.abilities(PartAbility.MAINTENANCE).setExactLimit(1));
                     }
 
-                    var symbols = Symbols.create()
+                    var symbols = StructureConstraints.create()
                             .where('S', Predicates.controller(definition))
                             .where('P', blocks(pipe.get()))
                             .wherePart('X', fireboxPred)
                             .wherePart('C', blocks(casing.get()).setMinGlobalLimited(20)
                                     .or(Predicates.abilities(PartAbility.EXPORT_FLUIDS).setMinGlobalLimited(1)
                                             .setPreviewCount(1)));
-                    var piece = Piece.start(LEFT, UP, FRONT)
+                    var piece = StructureShape.start(LEFT, UP, FRONT)
                             .aisle("XXX", "CCC", "CCC", "CCC")
                             .aisle("XXX", "CPC", "CPC", "CCC")
                             .aisle("XXX", "CSC", "CCC", "CCC")
                             .build();
-                    return Structure.root(piece).symbols(symbols).build();
+                    return StructureDefinition.root(piece).constraints(symbols).build();
                 })
                 .recoveryStaticItems(() -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
                 .renderer(() -> new LargeBoilerRenderer(texture, firebox,
@@ -562,7 +562,7 @@ public class GTMachineUtils {
                 .recipeModifier(LargeCombustionEngineMachine::recipeModifier)
                 .appearanceBlock(casing)
                 .structure(definition -> {
-                    var symbols = Symbols.create()
+                    var symbols = StructureConstraints.create()
                             .where('X', blocks(casing.get()))
                             .where('G', blocks(gear.get()))
                             .wherePart('C', blocks(casing.get()).setMinGlobalLimited(3)
@@ -579,13 +579,13 @@ public class GTMachineUtils {
                                     blocks(intake.get())
                                             .addTooltips(Component.translatable("gtceu.multiblock.pattern.clear_amount_1")))
                             .where('Y', controller(definition));
-                    var piece = Piece.start(LEFT, UP, FRONT)
+                    var piece = StructureShape.start(LEFT, UP, FRONT)
                             .aisle("XXX", "XDX", "XXX")
                             .aisle("XCX", "CGC", "XCX")
                             .aisle("XCX", "CGC", "XCX")
                             .aisle("AAA", "AYA", "AAA")
                             .build();
-                    return Structure.root(piece).symbols(symbols).build();
+                    return StructureDefinition.root(piece).constraints(symbols).build();
                 })
                 .recoveryStaticItems(
                         () -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
@@ -621,12 +621,12 @@ public class GTMachineUtils {
                 .recipeModifier(LargeTurbineMachine::recipeModifier)
                 .appearanceBlock(casing)
                 .structure(definition -> {
-                    var symbols = Symbols.create()
+                    var symbols = StructureConstraints.create()
                             .where('S', controller(definition))
                             .where('G', blocks(gear.get()))
                             .where('C', blocks(casing.get()))
                             .where('R',
-                                    new TraceabilityPredicate(
+                                    new StructureCellPredicate(
                                             new SimplePredicate(
                                                     state -> MetaMachine.getMachine(state.getWorld(),
                                                             state.getPos()) instanceof IRotorHolderMachine rotorHolder &&
@@ -644,12 +644,12 @@ public class GTMachineUtils {
                             .wherePart('H', blocks(casing.get())
                                     .or(autoAbilities(definition.getRecipeTypes(), false, false, true, true, true, true))
                                     .or(autoAbilities(true, needsMuffler, false)));
-                    var piece = Piece.start(LEFT, UP, FRONT)
+                    var piece = StructureShape.start(LEFT, UP, FRONT)
                             .aisle("CCCC", "CHHC", "CCCC")
                             .aisle("CHHC", "RGGR", "CHHC")
                             .aisle("CCCC", "CSHC", "CCCC")
                             .build();
-                    return Structure.root(piece).symbols(symbols).build();
+                    return StructureDefinition.root(piece).constraints(symbols).build();
                 })
                 .recoveryStaticItems(
                         () -> GTMaterialItems.MATERIAL_ITEMS.get(TagPrefix.dustTiny, GTMaterials.Ash).get())
