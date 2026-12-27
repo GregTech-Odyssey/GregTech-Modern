@@ -7,14 +7,8 @@ import com.gregtechceu.gtceu.api.machine.trait.StorageCapacity;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.machine.storage.CreativeTankMachine;
 import com.gregtechceu.gtceu.common.machine.storage.QuantumTankMachine;
-import com.gregtechceu.gtceu.core.mixins.GuiGraphicsAccessor;
-import com.gregtechceu.gtceu.uiwidgets.icon.WidgetIcons;
-import com.gregtechceu.gtceu.utils.FormattingUtil;
 
 import com.lowdragmc.lowdraglib.client.utils.RenderBufferUtils;
-import com.lowdragmc.lowdraglib.client.utils.RenderUtils;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
-import com.lowdragmc.lowdraglib.gui.texture.TransformTexture;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -33,9 +27,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import static com.gregtechceu.gtceu.common.machine.storage.QuantumTankMachine.TANK_CAPACITY;
@@ -123,7 +115,6 @@ public class QuantumTankRenderer extends StorageMachineRenderer {
             var texture = ext.getStillTexture(fluid);
             var fluidTexture = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
 
-            poseStack.pushPose();
             VertexConsumer builder = buffer.getBuffer(Sheets.translucentCullBlockSheet());
             var gas = fluid.getFluid().getFluidType().isLighterThanAir();
             var percentFull = isCreative || maxAmount <= storedAmount ? 1f : (float) storedAmount / maxAmount;
@@ -149,48 +140,10 @@ public class QuantumTankRenderer extends StorageMachineRenderer {
             }
             RenderBufferUtils.renderCubeFace(poseStack, builder, MIN, minY, minZ, MAX, maxY, maxZ,
                     ext.getTintColor(fluid) | 0xff000000, 0xf000f0, fluidTexture);
-            poseStack.popPose();
         }
 
-        poseStack.pushPose();
-        RenderSystem.disableDepthTest();
-        poseStack.translate(frontFacing.getStepX() * -1 / 16f, frontFacing.getStepY() * -1 / 16f,
-                frontFacing.getStepZ() * -1 / 16f);
-        RenderUtils.moveToFace(poseStack, 0, 0, 0, frontFacing);
-        if (facingYAxis) {
-            RenderUtils.rotateToFace(poseStack, frontFacing,
-                    frontFacing == Direction.UP ? Direction.SOUTH : Direction.NORTH);
-        } else {
-            RenderUtils.rotateToFace(poseStack, frontFacing, null);
-        }
-        // Keep the overlay just in front of the recessed glass when testing its depth.
-        poseStack.translate(0, 0, 1f / 1024);
-        poseStack.scale(1f / 64, 1f / 64, 0);
-        poseStack.translate(-32, -32, 0);
-        var graphics = GuiGraphicsAccessor.create(Minecraft.getInstance(), poseStack,
-                MultiBufferSource.immediate(Tesselator.getInstance().getBuilder()));
-        if (!fluid.isEmpty()) {
-            TransformTexture text;
-            if (isCreative) {
-                text = new TextTexture("∞").setDropShadow(false).scale(3.0f);
-            } else {
-                var amount = stored.isEmpty() ? "*" : FormattingUtil.formatNumberReadable(storedAmount, true);
-                text = new TextTexture(amount).setDropShadow(false);
-            }
-            text.draw(graphics, 0, 0, 0, 24, 64, 28);
-        }
-        if (!locked.isEmpty() || isVoiding) {
-            // The fluid batch is drawn later, so the icons must write depth to remain in front of it.
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            if (!locked.isEmpty()) WidgetIcons.ACCESS_PRIVATE.draw(graphics, 0, 0, 40, 40, 16, 16);
-            if (isVoiding) WidgetIcons.VOID_OVERFLOW.draw(graphics, 0, 0, 40, 24, 16, 16);
-            RenderSystem.disableBlend();
-        }
-        RenderSystem.enableDepthTest();
-        poseStack.popPose();
+        renderStorageOverlay(poseStack, buffer, frontFacing, fluid.isEmpty() ? null :
+                storageLabel(storedAmount, true, stored.isEmpty(), isCreative), isCreative, !locked.isEmpty(), isVoiding);
     }
 
     @OnlyIn(Dist.CLIENT)

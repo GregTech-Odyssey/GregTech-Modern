@@ -8,9 +8,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
 import com.suried.gtoutils.level.LevelStore;
-import com.suried.gtoutils.schedule.AsyncLane;
+import com.suried.gtoutils.schedule.AsyncScheduler;
 import com.suried.gtoutils.schedule.Cadence;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -28,8 +28,8 @@ public class MultiblockWorldData {
 
     private static final Comparator<IMultiController> COMPARATOR = Comparator.comparingInt(c -> -c.checkPriority());
 
-    private static final ExecutorService SERVICE = Executors.newSingleThreadExecutor(AsyncLane.threadFactory("Multiblock World Data"));
-    private static final AsyncLane STRUCTURE_LANE = AsyncLane.create("gtceu:structure", SERVICE);
+    private static final ExecutorService SERVICE = Executors.newSingleThreadExecutor(AsyncScheduler.threadFactory("Multiblock World Data"));
+    private static final AsyncScheduler STRUCTURE_LANE = AsyncScheduler.create("gtceu:structure", SERVICE);
     private static final int SEARCH_PERIOD = 40;
     private static final int FIRST_SEARCH_DELAY = 200;
     private static final LevelStore<MultiblockWorldData> DATA = LevelStore.createWithLevel(MultiblockWorldData::new, MultiblockWorldData::clear);
@@ -119,7 +119,7 @@ public class MultiblockWorldData {
     public void addAsyncLogic(IMultiController controller) {
         controllers.add(controller);
         if (Task.isActive(subscription)) return;
-        var scheduler = Schedulers.async(level, STRUCTURE_LANE);
+        var scheduler = SchedulerRegistry.async(level, STRUCTURE_LANE);
         if (firstLoad) searchFrom = scheduler.round() + FIRST_SEARCH_DELAY;
         subscription = scheduler.repeat(Cadence.every(SEARCH_PERIOD), this::searchingTask);
     }
@@ -136,7 +136,7 @@ public class MultiblockWorldData {
     }
 
     private void searchingTask() {
-        if (firstLoad && Schedulers.async(level, STRUCTURE_LANE).round() < searchFrom) return;
+        if (firstLoad && SchedulerRegistry.async(level, STRUCTURE_LANE).round() < searchFrom) return;
         firstLoad = false;
         var arr = controllers.toArray(new IMultiController[0]);
         Arrays.parallelSort(arr, COMPARATOR);

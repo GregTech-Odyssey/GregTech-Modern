@@ -40,7 +40,7 @@ import appeng.api.storage.StorageAccess;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.mojang.blaze3d.MethodsReturnNonnullByDefault;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -91,7 +91,7 @@ public class DrumMachine extends MetaMachine implements IAutoOutputFluid, IDropS
     public void onLoad() {
         super.onLoad();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateAutoOutputSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateAutoOutputSubscription);
             this.exportFluidSubs = cache.addChangedListener(this::onFluidChanged);
         }
     }

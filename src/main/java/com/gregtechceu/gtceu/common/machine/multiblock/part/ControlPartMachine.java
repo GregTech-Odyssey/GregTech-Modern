@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.Block;
 
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 
 public class ControlPartMachine extends MultiblockPartMachine implements IControllable {
 
@@ -66,7 +66,7 @@ public class ControlPartMachine extends MultiblockPartMachine implements IContro
     public void addedToController(IMultiController controller) {
         super.addedToController(controller);
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::updateInput);
+            SchedulerRegistry.of(serverLevel).schedule(this::updateInput);
         }
     }
 

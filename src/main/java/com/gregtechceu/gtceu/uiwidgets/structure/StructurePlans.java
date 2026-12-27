@@ -1,10 +1,10 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBlocks;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBlockPlacement;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.uiwidgets.patternbuilder.PatternBuilderModel;
 
@@ -33,7 +33,7 @@ public final class StructurePlans {
 
     private StructurePlans() {}
 
-    public static PatternBuilderModel.Builder modelBuilder(ItemStack controller, Layout layout, boolean includeController) {
+    public static PatternBuilderModel.Builder modelBuilder(ItemStack controller, StructureLayout layout, boolean includeController) {
         var builder = PatternBuilderModel.builder(controller);
         var source = layout.source();
         if (source != null) {
@@ -42,7 +42,7 @@ public final class StructurePlans {
         }
         var cells = layout.cells();
         var whole = layout.exclude(new boolean[0]);
-        var origin = new ArrayList<TraceabilityPredicate>(cells.size());
+        var origin = new ArrayList<StructureCellPredicate>(cells.size());
         for (var cell : cells) origin.add(cell.predicate());
         builder.origin(origin);
         if (whole != layout) {
@@ -53,7 +53,7 @@ public final class StructurePlans {
                 if (layout.isExcluded(i) && full[i] != null) builder.preplace(cells.get(i).predicate(), full[i]);
             }
         }
-        var shown = new Reference2ObjectOpenHashMap<TraceabilityPredicate, BlockInfo>();
+        var shown = new Reference2ObjectOpenHashMap<StructureCellPredicate, BlockInfo>();
         for (int i = 0; i < cells.size(); i++) {
             var cell = cells.get(i);
             var predicate = cell.predicate();
@@ -70,13 +70,13 @@ public final class StructurePlans {
         return builder;
     }
 
-    private static int[] sections(Layout layout) {
+    private static int[] sections(StructureLayout layout) {
         var nodes = layout.nodes();
         for (int i = 0; i < nodes.length; i++) nodes[i] = Math.max(nodes[i], 0);
         return nodes;
     }
 
-    public static Item[] assign(PatternBuilderModel model, Layout layout) {
+    public static Item[] assign(PatternBuilderModel model, StructureLayout layout) {
         var bound = bind(model, layout);
         if (bound == null) {
             model = modelBuilder(ItemStack.EMPTY, layout, true).build(stack -> null);
@@ -86,12 +86,12 @@ public final class StructurePlans {
         return model.assign(bound, layout.placementOrder(), layout.layers(), sections(layout));
     }
 
-    public static boolean restore(PatternBuilderModel model, Layout layout, Item[] items) {
+    public static boolean restore(PatternBuilderModel model, StructureLayout layout, Item[] items) {
         return model.restore(layout.predicates(), layout.placementOrder(), sections(layout), items);
     }
 
     @Nullable
-    private static List<TraceabilityPredicate> bind(PatternBuilderModel model, Layout layout) {
+    private static List<StructureCellPredicate> bind(PatternBuilderModel model, StructureLayout layout) {
         var current = layout.predicates();
         var origin = model.origin();
         if (origin == null) return current;
@@ -100,8 +100,8 @@ public final class StructurePlans {
         boolean same = true;
         for (int i = 0; i < cells.size() && same; i++) same = origin.get(i) == cells.get(i).predicate();
         if (same) return current;
-        var mapping = new Reference2ObjectOpenHashMap<TraceabilityPredicate, TraceabilityPredicate>();
-        var bound = new ArrayList<TraceabilityPredicate>(cells.size());
+        var mapping = new Reference2ObjectOpenHashMap<StructureCellPredicate, StructureCellPredicate>();
+        var bound = new ArrayList<StructureCellPredicate>(cells.size());
         for (int i = 0; i < cells.size(); i++) {
             var now = cells.get(i).predicate();
             var before = origin.get(i);
@@ -117,7 +117,7 @@ public final class StructurePlans {
         return bound;
     }
 
-    private static boolean equivalent(TraceabilityPredicate a, TraceabilityPredicate b) {
+    private static boolean equivalent(StructureCellPredicate a, StructureCellPredicate b) {
         if (a == b) return true;
         if (a.getClass() != b.getClass() || a.testOnly() != b.testOnly() || a.isAny() != b.isAny() || a.isAir() != b.isAir()) return false;
         return equivalent(a.common, b.common) && equivalent(a.limited, b.limited);
@@ -139,7 +139,7 @@ public final class StructurePlans {
         return true;
     }
 
-    public record Preview(Layout layout, Item[] items, BlockState controller, List<ItemStack> parts) {
+    public record Preview(StructureLayout layout, Item[] items, BlockState controller, List<ItemStack> parts) {
 
         public Long2ObjectOpenHashMap<BlockState> blocks() {
             return StructurePlans.blocks(layout, items, controller);
@@ -154,15 +154,15 @@ public final class StructurePlans {
         }
     }
 
-    public static Preview preview(MultiblockMachineDefinition definition, Layout layout) {
+    public static Preview preview(MultiblockMachineDefinition definition, StructureLayout layout) {
         var controller = definition.asStack();
         var model = modelBuilder(controller, layout, true).build(stack -> null);
         model.selectMinimum();
         var items = assign(model, layout);
-        return new Preview(layout, items, StructureBlocks.controllerState(definition), parts(layout, items, controller.getItem()));
+        return new Preview(layout, items, StructureBlockPlacement.controllerState(definition), parts(layout, items, controller.getItem()));
     }
 
-    public static List<ItemStack> parts(Layout layout, Item[] items, Item controller) {
+    public static List<ItemStack> parts(StructureLayout layout, Item[] items, Item controller) {
         var counts = new Reference2IntLinkedOpenHashMap<Item>();
         var cells = layout.cells();
         for (int i = 0; i < cells.size(); i++) {
@@ -180,8 +180,8 @@ public final class StructurePlans {
         return parts;
     }
 
-    public static Long2ObjectOpenHashMap<BlockState> previewBlocks(MultiblockMachineDefinition definition, Layout layout, Item[] items) {
-        return blocks(layout, items, StructureBlocks.controllerState(definition));
+    public static Long2ObjectOpenHashMap<BlockState> previewBlocks(MultiblockMachineDefinition definition, StructureLayout layout, Item[] items) {
+        return blocks(layout, items, StructureBlockPlacement.controllerState(definition));
     }
 
     public static Item[] merge(Item[] chosen, Item[] fallback) {
@@ -192,15 +192,15 @@ public final class StructurePlans {
         return merged;
     }
 
-    public static Long2ObjectOpenHashMap<BlockState> blocks(Layout layout, Item[] items, BlockState controller) {
+    public static Long2ObjectOpenHashMap<BlockState> blocks(StructureLayout layout, Item[] items, BlockState controller) {
         return blocks(layout, items, controller, item -> true);
     }
 
-    public static Long2ObjectOpenHashMap<BlockState> blocks(Layout layout, Item[] items, BlockState controller, Predicate<Item> shown) {
+    public static Long2ObjectOpenHashMap<BlockState> blocks(StructureLayout layout, Item[] items, BlockState controller, Predicate<Item> shown) {
         return blocks(layout, items, controller, shown, false);
     }
 
-    public static Long2ObjectOpenHashMap<BlockState> blocks(Layout layout, Item[] items, BlockState controller, Predicate<Item> shown, boolean flip) {
+    public static Long2ObjectOpenHashMap<BlockState> blocks(StructureLayout layout, Item[] items, BlockState controller, Predicate<Item> shown, boolean flip) {
         var cells = layout.cells();
         var blocks = new Long2ObjectOpenHashMap<BlockState>(cells.size());
         for (int i = 0; i < cells.size(); i++) {
@@ -211,16 +211,16 @@ public final class StructurePlans {
                 continue;
             }
             if (items[i] == null || !shown.test(items[i])) continue;
-            var base = StructureBlocks.stateOf(items[i]);
+            var base = StructureBlockPlacement.stateOf(items[i]);
             if (base == null) continue;
-            var state = StructureBlocks.face(base, layout.outwardPreview(i, flip));
+            var state = StructureBlockPlacement.face(base, layout.outwardPreview(i, flip));
             if (!state.isAir()) blocks.put(pos, state);
         }
         return blocks;
     }
 
     @Nullable
-    private static BlockInfo shown(TraceabilityPredicate predicate) {
+    private static BlockInfo shown(StructureCellPredicate predicate) {
         var found = new BlockInfo[1];
         predicate.forEachSimple(simple -> {
             if (found[0] != null || simple == null || simple.blockInfo == null) return;

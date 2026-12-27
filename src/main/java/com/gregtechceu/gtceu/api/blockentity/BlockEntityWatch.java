@@ -8,9 +8,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import com.suried.gtoutils.level.LevelStore;
 import com.suried.gtoutils.level.LoadedChunks;
-import com.suried.gtoutils.schedule.KeyedSignal;
-import com.suried.gtoutils.schedule.Schedulers;
-import com.suried.gtoutils.schedule.Scope;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
+import com.suried.gtoutils.scope.KeyedSignal;
+import com.suried.gtoutils.scope.Scope;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -67,7 +67,7 @@ public final class BlockEntityWatch {
     }
 
     private void fire(BlockEntity blockEntity) {
-        var lane = Schedulers.of(owner);
+        var lane = SchedulerRegistry.of(owner);
         if (lane.foreign()) {
             lane.schedule(0, null, () -> fire(blockEntity));
             return;

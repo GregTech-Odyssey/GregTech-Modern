@@ -4,8 +4,8 @@ import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDistillationTower;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.ParamKey;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PortKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructurePortKey;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
@@ -20,9 +20,9 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @MethodsReturnNonnullByDefault
 public class DistillationTowerMachine extends WorkableElectricMultiblockMachine implements IDistillationTower {
 
-    public static final PortKey LAYER_IN = PortKey.IN;
-    public static final PortKey LAYER_OUT = PortKey.OUT;
-    public static final ParamKey LAYERS = ParamKey.of("gtceu.multiblock.distillation_tower.layers", "gtceu.multiblock.distillation_tower.layers.desc");
+    public static final StructurePortKey LAYER_IN = StructurePortKey.IN;
+    public static final StructurePortKey LAYER_OUT = StructurePortKey.OUT;
+    public static final StructureParameterKey LAYERS = StructureParameterKey.of("gtceu.multiblock.distillation_tower.layers", "gtceu.multiblock.distillation_tower.layers.desc");
 
     @Getter
     private final List<RecipeHandlerUnit> fluidOutputs = new ArrayList<>();

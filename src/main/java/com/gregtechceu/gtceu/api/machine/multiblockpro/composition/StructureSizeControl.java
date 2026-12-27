@@ -1,10 +1,12 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.composition;
+
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
 
 /**
  * 面板上一个派生尺寸控件：由一对相反方向的测量值换算出总尺寸或控制器位置，读写都落回原始测量值。
  * 总尺寸 = 低侧 + 高侧 + bias，位置 = 低侧测量值；居中控件两侧最多差一格，对称控件两侧相等。
  */
-public final class SizeControl {
+public final class StructureSizeControl {
 
     public enum Kind {
         SPAN,
@@ -13,12 +15,12 @@ public final class SizeControl {
         SYMMETRIC
     }
 
-    private final ParamKey key;
+    private final StructureParameterKey key;
     private final Kind kind;
     private final int low, high, bias, min, max;
     private final int lowMin, lowMax, highMin, highMax;
 
-    SizeControl(ParamKey key, Kind kind, int low, int high, int bias, int min, int max, Structure.Option lowOption, Structure.Option highOption) {
+    public StructureSizeControl(StructureParameterKey key, Kind kind, int low, int high, int bias, int min, int max, StructureDefinition.Option lowOption, StructureDefinition.Option highOption) {
         this.key = key;
         this.kind = kind;
         this.low = low;
@@ -32,7 +34,7 @@ public final class SizeControl {
         this.highMax = highOption.max();
     }
 
-    public ParamKey key() {
+    public StructureParameterKey key() {
         return key;
     }
 
@@ -40,19 +42,19 @@ public final class SizeControl {
         return kind;
     }
 
-    int low() {
+    public int low() {
         return low;
     }
 
-    int high() {
+    public int high() {
         return high;
     }
 
-    boolean spans() {
+    public boolean spans() {
         return kind != Kind.POSITION;
     }
 
-    boolean accepts(int lowValue, int highValue) {
+    public boolean accepts(int lowValue, int highValue) {
         int span = lowValue + highValue + bias;
         if (span < min || span > max) return false;
         return switch (kind) {

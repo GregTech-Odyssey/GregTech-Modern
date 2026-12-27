@@ -1,8 +1,8 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Layout;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureBuild;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.uipro.Horizontal;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.Level;
@@ -44,18 +44,18 @@ final class ReplaceSection extends UIElement {
     private static final long REFRESH_MS = 200;
 
     private final IMultiController controller;
-    private final Layout layout;
+    private final StructureLayout layout;
     private final PatternBuilderModel model;
     private final boolean flip;
-    private final Set<StructureBuild.Swap> kept;
+    private final Set<StructureBuilder.Swap> kept;
     private final UIElement section = UIElement.section();
-    private Object2IntLinkedOpenHashMap<StructureBuild.Swap> swaps = new Object2IntLinkedOpenHashMap<>();
+    private Object2IntLinkedOpenHashMap<StructureBuilder.Swap> swaps = new Object2IntLinkedOpenHashMap<>();
     private int version;
     private long refreshedAt;
     private int replacing = -1;
     private Component countText = Component.empty();
 
-    ReplaceSection(IMultiController controller, Layout layout, PatternBuilderModel model, boolean flip, Set<StructureBuild.Swap> kept) {
+    ReplaceSection(IMultiController controller, StructureLayout layout, PatternBuilderModel model, boolean flip, Set<StructureBuilder.Swap> kept) {
         this.controller = controller;
         this.layout = layout;
         this.model = model;
@@ -112,7 +112,7 @@ final class ReplaceSection extends UIElement {
         UIElement.markLayoutDirty(this);
     }
 
-    private UIElement row(Object2IntMap.Entry<StructureBuild.Swap> entry) {
+    private UIElement row(Object2IntMap.Entry<StructureBuilder.Swap> entry) {
         var swap = entry.getKey();
         var from = new ItemStack(swap.from());
         var to = new ItemStack(swap.to());
