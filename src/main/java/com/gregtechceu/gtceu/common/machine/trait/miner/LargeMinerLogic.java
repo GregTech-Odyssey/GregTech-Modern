@@ -16,9 +16,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import appeng.api.stacks.AEItemKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.recipesearch.IntLongMap;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -32,6 +34,10 @@ public class LargeMinerLogic extends MinerLogic {
     private int overclockAmount = 0;
     @SaveToDisk
     private boolean isChunkMode;
+    @Getter(AccessLevel.NONE)
+    @SaveToDisk
+    @Nullable
+    private Direction scanFacing;
 
     /**
      * Creates the logic for multiblock ore block miners
@@ -46,11 +52,23 @@ public class LargeMinerLogic extends MinerLogic {
     }
 
     @Override
+    public void onMachineRotated(Direction oldFacing, Direction newFacing) {
+        // 旧存档可能在首次成型前就被旋转。
+        if (scanFacing == null) scanFacing = oldFacing;
+    }
+
+    @Override
     public void initPos(@NotNull BlockPos pos, int currentRadius) {
-        // 成形时传入控制器坐标，手动重置后的扫描范围则以钻头为中心。管道始终在原采矿方向的一侧。
-        if (startY == pos.getY() && (pipeY > startY) == (dir == Direction.UP) && pos.equals(getMachine().getPos()) &&
-                (matchesArea(pos, currentRadius) || matchesArea(getMiningPos(), currentRadius)))
-            return;
+        var previousFacing = scanFacing;
+        scanFacing = getMachine().getFrontFacing();
+        if (pos.equals(getMachine().getPos())) {
+            // 旧存档没有水平朝向，范围可能以控制器或手动重置时的钻头为中心。管道位置反映上下方向。
+            if ((previousFacing == null || previousFacing == scanFacing) && startY == pos.getY() &&
+                    (pipeY > startY) == (dir == Direction.UP) &&
+                    (matchesArea(pos, currentRadius) || matchesArea(getMiningPos(), currentRadius)))
+                return;
+            isDone = false;
+        }
         super.initPos(pos, currentRadius);
     }
 

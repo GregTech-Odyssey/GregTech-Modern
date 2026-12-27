@@ -7,6 +7,7 @@ import com.gregtechceu.gtceu.api.gui.fancy.IFancyTooltip;
 import com.gregtechceu.gtceu.api.gui.fancy.TooltipsPanel;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockDisplayText;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
+import com.gregtechceu.gtceu.api.machine.trait.MachineTrait;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.content.KeyIngredient;
@@ -31,6 +32,7 @@ import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.gto.datasynclib.util.holder.ObjHolder;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,6 +55,9 @@ public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMach
     private BlockPos inputPart;
     @SaveToDisk(defaultValue = "-1")
     private int inputIndex = -1;
+    @SaveToDisk
+    private final LongArrayList inputHatches = new LongArrayList(4);
+    private final LongArrayList candidateHatches = new LongArrayList(4);
     @SaveToDisk(defaultValue = "false")
     @SyncToClient
     private boolean isOxygenBoosted;
@@ -163,13 +168,30 @@ public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMach
     }
 
     private static boolean isBoostedRecipe(GTRecipe recipe) {
-        return recipe.getOutputEUt() > recipe.definition.getOutputEUt() * recipe.parallels;
+        // 旧存档的配方被移除时，默认定义的发电量为零，不能据此推断增压。
+        long base = recipe.definition.getOutputEUt();
+        return base > 0 && recipe.getOutputEUt() > base * recipe.parallels;
+    }
+
+    private static void collectHatches(RecipeHandlerUnit unit, LongArrayList hatches) {
+        hatches.clear();
+        for (var handler : unit.fluidHandlers) {
+            if (!(handler instanceof MachineTrait trait)) {
+                hatches.clear();
+                return;
+            }
+            hatches.add(trait.getPos().asLong());
+        }
+        hatches.unstableSort(null);
     }
 
     private void rememberInput(RecipeHandlerUnit unit) {
+        collectHatches(unit, inputHatches);
         inputPart = unit.part == null ? null : unit.part.self().getPos();
         inputIndex = 0;
-        for (var input : getInputUnits()) {
+        var inputs = getInputUnits();
+        for (int i = 0; i < inputs.size(); i++) {
+            var input = inputs.get(i);
             if (input == unit) break;
             if (input.color == unit.color && input.part == unit.part) inputIndex++;
         }
@@ -179,26 +201,29 @@ public class LargeCombustionEngineMachine extends WorkableElectricMultiblockMach
     private RecipeHandlerUnit workingInput(GTRecipe recipe) {
         var unit = recipeLogic.getLastOriginUnit();
         if (unit != null) return unit;
-        // Reloading or regrouping clears the cached unit. Multiple slots can share a part and color.
+        // 切换隔离会改变分组的 part 和顺序，按同色组的实际供液仓恢复，不能借用拆分后剩余的仓。
         int index = inputIndex;
         var inputs = getInputUnits();
         for (int i = 0; i < inputs.size(); i++) {
             var input = inputs.get(i);
             if (input.color != recipe.outputColor) continue;
-            if (inputIndex < 0) {
-                // Old saves only recorded the color. Recover the input only when it is unambiguous.
-                if (unit != null) {
-                    setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
-                    return null;
-                }
-                unit = input;
-                continue;
+            if (!inputHatches.isEmpty()) {
+                if (input.fluidHandlers.length != inputHatches.size()) continue;
+                collectHatches(input, candidateHatches);
+                if (!inputHatches.equals(candidateHatches)) continue;
+            } else if (inputIndex >= 0) {
+                // 没有供液仓记录时沿用原部件和序号。更早的存档只有颜色，必须唯一匹配。
+                if (inputPart == null ? input.part != null : input.part == null || !inputPart.equals(input.part.self().getPos())) continue;
+                if (index-- != 0) continue;
             }
-            if (inputPart == null ? input.part != null : input.part == null || !inputPart.equals(input.part.self().getPos())) continue;
-            if (index-- == 0) return input;
+            if (unit != null) {
+                setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
+                return null;
+            }
+            unit = input;
         }
-        if (unit != null) rememberInput(unit);
-        else setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
+        if (unit == null) setIdleReason(ActionResult.FAIL_NO_CAPABILITIES);
+        else if (inputHatches.isEmpty()) rememberInput(unit);
         return unit;
     }
 

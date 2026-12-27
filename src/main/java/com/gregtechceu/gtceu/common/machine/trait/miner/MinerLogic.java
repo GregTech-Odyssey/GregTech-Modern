@@ -277,7 +277,8 @@ public class MinerLogic extends RecipeLogic {
     @Override
     public void resetRecipeLogic() {
         super.resetRecipeLogic();
-        resetArea(false);
+        // 结构失效时输出仓可能更换，扫描进度留到重新成型时校验。
+        isInventoryFull = false;
     }
 
     private static void setBlock(Level level, BlockPos pos) {
