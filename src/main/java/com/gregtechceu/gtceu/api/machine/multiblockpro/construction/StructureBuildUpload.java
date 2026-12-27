@@ -10,11 +10,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrays;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntLinkedOpenHashMap;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,10 +33,18 @@ public final class StructureBuildUpload {
     private static final int CHUNK_HEADER = 32;
     private static final int EXPIRE_TICKS = 200;
 
-    private static final Object2ObjectOpenHashMap<UUID, Upload> UPLOADS = new Object2ObjectOpenHashMap<>();
+    private static final Object2ObjectLinkedOpenHashMap<UUID, Upload> UPLOADS = new Object2ObjectLinkedOpenHashMap<>();
     private static int lastId;
 
     static {
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, event -> {
+            if (event.phase != TickEvent.Phase.END || UPLOADS.isEmpty()) return;
+            int now = event.getServer().getTickCount();
+            while (!UPLOADS.isEmpty() && now - UPLOADS.get(UPLOADS.firstKey()).touched > EXPIRE_TICKS) {
+                UPLOADS.removeFirst();
+            }
+        });
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ServerStoppedEvent.class, event -> UPLOADS.clear());
         MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, PlayerEvent.PlayerLoggedOutEvent.class,
                 event -> UPLOADS.remove(event.getEntity().getUUID()));
     }
@@ -46,7 +57,10 @@ public final class StructureBuildUpload {
         private final MultiblockMachineDefinition definition;
         private final int[] values;
         private final Item[] palette;
-        private final Item[] choices;
+        private final int cells;
+        private int[] runs = IntArrays.EMPTY_ARRAY;
+        private int runSize;
+        private short[] indices;
         private int filled;
         private int touched;
 
@@ -55,8 +69,33 @@ public final class StructureBuildUpload {
             this.definition = definition;
             this.values = values;
             this.palette = palette;
-            this.choices = new Item[cells];
+            this.cells = cells;
             this.touched = now;
+        }
+
+        private void append(int[] chunk) {
+            if (indices == null) {
+                int size = runSize + chunk.length;
+                // Keep long runs compressed, but never retain more than two bytes per cell.
+                if (size <= cells / 2) {
+                    if (size > runs.length) runs = Arrays.copyOf(runs, Math.min(cells / 2, Math.max(size, runs.length * 2)));
+                    System.arraycopy(chunk, 0, runs, runSize, chunk.length);
+                    runSize = size;
+                    return;
+                }
+                indices = new short[cells];
+                expand(runs, runSize, 0);
+                runs = IntArrays.EMPTY_ARRAY;
+            }
+            expand(chunk, chunk.length, filled);
+        }
+
+        private void expand(int[] data, int size, int cursor) {
+            for (int i = 0; i < size; i += 2) {
+                int end = cursor + data[i + 1];
+                Arrays.fill(indices, cursor, end, (short) data[i]);
+                cursor = end;
+            }
         }
     }
 
@@ -103,6 +142,7 @@ public final class StructureBuildUpload {
     public static void receiveBegin(ServerPlayer player, int id, ResourceLocation definitionId, int[] values, int cells, Item[] palette) {
         var key = player.getUUID();
         UPLOADS.remove(key);
+        if (player.isSpectator() || !player.isAlive()) return;
         if (cells < 0 || cells > MAX_CELLS || palette.length == 0 || palette.length > MAX_PALETTE + 1 || values.length > MAX_VALUES) return;
         if (!(GTRegistries.MACHINES.get(definitionId) instanceof MultiblockMachineDefinition definition)) return;
         UPLOADS.put(key, new Upload(id, definition, values, palette, cells, player.server.getTickCount()));
@@ -113,11 +153,12 @@ public final class StructureBuildUpload {
         var upload = UPLOADS.get(key);
         if (upload == null || upload.id != id) return;
         int now = player.server.getTickCount();
-        if (now - upload.touched > EXPIRE_TICKS || offset != upload.filled || (runs.length & 1) != 0) {
+        if (player.isSpectator() || !player.isAlive() || now - upload.touched > EXPIRE_TICKS ||
+                offset != upload.filled || runs.length == 0 || (runs.length & 1) != 0) {
             UPLOADS.remove(key);
             return;
         }
-        int total = upload.choices.length, cursor = offset;
+        int total = upload.cells, cursor = offset;
         for (int r = 0; r < runs.length; r += 2) {
             int index = runs[r], length = runs[r + 1];
             if (index < 0 || index >= upload.palette.length || length <= 0 || length > total - cursor) {
@@ -126,14 +167,10 @@ public final class StructureBuildUpload {
             }
             cursor += length;
         }
-        cursor = offset;
-        for (int r = 0; r < runs.length; r += 2) {
-            int length = runs[r + 1];
-            Arrays.fill(upload.choices, cursor, cursor + length, upload.palette[runs[r]]);
-            cursor += length;
-        }
+        upload.append(runs);
         upload.filled = cursor;
         upload.touched = now;
+        UPLOADS.getAndMoveToLast(key);
     }
 
     @Nullable
@@ -143,8 +180,19 @@ public final class StructureBuildUpload {
         if (upload == null || upload.id != id) return null;
         UPLOADS.remove(key);
         if (player.server.getTickCount() - upload.touched > EXPIRE_TICKS) return null;
-        if (upload.filled != upload.choices.length || upload.choices.length != expectedCells) return null;
+        if (upload.filled != upload.cells || upload.cells != expectedCells) return null;
         if (upload.definition != definition || !Arrays.equals(upload.values, values)) return null;
-        return upload.choices;
+        var choices = new Item[expectedCells];
+        if (upload.indices != null) {
+            for (int i = 0; i < expectedCells; i++) choices[i] = upload.palette[upload.indices[i]];
+            return choices;
+        }
+        int cursor = 0;
+        for (int i = 0; i < upload.runSize; i += 2) {
+            int end = cursor + upload.runs[i + 1];
+            Arrays.fill(choices, cursor, end, upload.palette[upload.runs[i]]);
+            cursor = end;
+        }
+        return choices;
     }
 }
