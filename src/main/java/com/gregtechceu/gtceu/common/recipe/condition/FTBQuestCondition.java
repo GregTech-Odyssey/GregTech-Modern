@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 
 import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
 import dev.ftb.mods.ftbquests.client.FTBQuestsClient;
+import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
 
 public class FTBQuestCondition extends RecipeCondition {
@@ -28,10 +29,13 @@ public class FTBQuestCondition extends RecipeCondition {
     }
 
     private Component questTitle() {
-        if (GTCEu.isClientSide() && !GTCEu.isClientThread()) {
-            return Component.literal(QuestObjectBase.getCodeString(parsedQuestId));
+        var server = GTCEu.getMinecraftServer();
+        BaseQuestFile file = null;
+        if (server != null && server.isSameThread()) {
+            file = FTBQuestsAPI.api().getQuestFile(false);
+        } else if (GTCEu.isClientThread()) {
+            file = FTBQuestsClient.getClientQuestFile();
         }
-        var file = GTCEu.isClientSide() ? FTBQuestsClient.getClientQuestFile() : FTBQuestsAPI.api().getQuestFile(false);
         var quest = file == null ? null : file.get(parsedQuestId);
         return quest == null ? Component.literal(QuestObjectBase.getCodeString(parsedQuestId)) : quest.getTitle();
     }
