@@ -6,7 +6,7 @@ import com.gregtechceu.gtceu.api.gui.fancy.IFancyConfiguratorButton;
 import com.gregtechceu.gtceu.api.gui.fancy.IFancyUIProvider;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PartCells;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructurePartCells;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.RequestThrottle;
 import com.gregtechceu.gtceu.common.network.packets.SPacketPartCells;
@@ -118,9 +118,9 @@ public final class PartCellsConfigurator implements IFancyConfiguratorButton {
         if (machine.isRemoved() || machine.getLevel() != serverPlayer.level()) return;
         if (serverPlayer.distanceToSqr(Vec3.atCenterOf(machine.getPos())) > MAX_DISTANCE_SQR) return;
         if (!RequestThrottle.PART_CELLS.tryAcquire(serverPlayer)) return;
-        var request = PartCells.request(controller);
+        var request = StructurePartCells.request(controller);
         if (request == null) return;
-        CompletableFuture.supplyAsync(() -> PartCells.candidates(request), Util.backgroundExecutor())
+        CompletableFuture.supplyAsync(() -> StructurePartCells.candidates(request), Util.backgroundExecutor())
                 .thenAcceptAsync(candidates -> deliver(serverPlayer, request, candidates), serverPlayer.server)
                 .exceptionally(error -> {
                     GTCEu.LOGGER.error("Failed to collect part cells of {}", request.origin(), error);
@@ -128,9 +128,9 @@ public final class PartCellsConfigurator implements IFancyConfiguratorButton {
                 });
     }
 
-    private void deliver(ServerPlayer player, PartCells.Request request, long[] candidates) {
+    private void deliver(ServerPlayer player, StructurePartCells.Request request, long[] candidates) {
         if (player.hasDisconnected()) return;
-        var result = PartCells.finish(controller, request, candidates, player.blockPosition());
+        var result = StructurePartCells.finish(controller, request, candidates, player.blockPosition());
         if (result == null) return;
         if (result.shown() == 0) {
             player.displayClientMessage(NONE, true);

@@ -1,6 +1,6 @@
 package com.gregtechceu.gtceu.common.network.packets;
 
-import com.gregtechceu.gtceu.api.machine.multiblockpro.PlayerSupply;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildSupply;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.RequestThrottle;
 
@@ -53,7 +53,7 @@ public class CPacketCarriedStock implements IPacket {
     @Override
     public void execute(IHandlerContext handler) {
         if (!(handler.getPlayer() instanceof ServerPlayer player) || !RequestThrottle.CARRIED_STOCK.tryAcquire(player)) return;
-        var supply = PlayerSupply.of(player, true, network);
+        var supply = StructureBuildSupply.of(player, true, network);
         var counts = supply.count();
         supply.countNetwork(counts, wanted);
         GTNetwork.NETWORK.sendToPlayer(new SPacketCarriedStock(counts), player);

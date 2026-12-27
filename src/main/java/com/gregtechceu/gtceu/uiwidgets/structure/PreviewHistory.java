@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
 import com.gregtechceu.gtceu.uipro.view.scene.SceneView;
 
 import net.minecraft.world.item.Item;
@@ -20,7 +20,7 @@ final class PreviewHistory {
     static final class Page {
 
         final MultiblockMachineDefinition definition;
-        final Structure structure;
+        final StructureDefinition structure;
         final int[] values;
         final boolean[] excluded;
         final ReferenceOpenHashSet<Item> shown = new ReferenceOpenHashSet<>();
@@ -28,7 +28,7 @@ final class PreviewHistory {
         SceneView.Camera camera;
         int layer;
 
-        Page(MultiblockMachineDefinition definition, Structure structure) {
+        Page(MultiblockMachineDefinition definition, StructureDefinition structure) {
             this.definition = definition;
             this.structure = structure;
             this.values = StructureBuildFlow.remembered(definition, structure);

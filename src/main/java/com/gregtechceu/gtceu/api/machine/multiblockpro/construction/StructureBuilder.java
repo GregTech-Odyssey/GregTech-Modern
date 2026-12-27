@@ -1,12 +1,13 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IRotorHolderMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
@@ -45,20 +46,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
-public final class StructureBuild {
+public final class StructureBuilder {
 
-    public static final String RESULT = "gtceu.structure_build.result";
+    private static final String RESULT = "gtceu.structure_build.result";
     public static final String MISSING = "gtceu.structure_build.missing";
     public static final String REPLACED = "gtceu.structure_build.replaced";
     public static final Component INVALID = Component.translatable("gtceu.structure_build.invalid");
-    public static final String DEMOLISHED = "gtceu.structure_build.demolished";
+    private static final String DEMOLISHED = "gtceu.structure_build.demolished";
     public static final Component NO_NETWORK = Component.translatable("gtceu.structure_build.no_network");
     public static final int FLAG_MIRROR = 1;
     public static final int FLAG_NETWORK = 2;
     public static final int FLAG_DEMOLISH = 4;
     public static final int FLAG_REPLACE = 8;
     public static final int ALL_FLAGS = FLAG_MIRROR | FLAG_NETWORK | FLAG_DEMOLISH | FLAG_REPLACE;
-    public static final int MAX_KEPT = 256;
+    static final int MAX_KEPT = 256;
 
     public record Swap(Item from, Item to) {
 
@@ -85,7 +86,7 @@ public final class StructureBuild {
         }
     }
 
-    private StructureBuild() {}
+    private StructureBuilder() {}
 
     public static void build(ServerPlayer player, IMultiController controller, int[] values, Item[] choices) {
         var structure = controller.self().getDefinition().displayStructure();
@@ -97,19 +98,19 @@ public final class StructureBuild {
         build(player, controller, layout, choices);
     }
 
-    public static void build(ServerPlayer player, IMultiController controller, Layout layout, Item[] choices) {
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices) {
         build(player, controller, layout, choices, controller.self().isFlipped() ? FLAG_MIRROR : 0);
     }
 
-    public static void build(ServerPlayer player, IMultiController controller, Layout layout, Item[] choices, int flags) {
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags) {
         build(player, controller, layout, choices, flags, null);
     }
 
-    public static void build(ServerPlayer player, IMultiController controller, Layout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes) {
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes) {
         build(player, controller, layout, choices, flags, demolishNodes, Collections.emptySet());
     }
 
-    public static void build(ServerPlayer player, IMultiController controller, Layout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
                              Set<Swap> kept) {
         if (layout.cells().size() != choices.length) {
             player.sendSystemMessage(INVALID);
@@ -119,7 +120,7 @@ public final class StructureBuild {
         var machine = controller.self();
         boolean flip = (flags & FLAG_MIRROR) != 0 && machine.allowFlip();
         boolean useNetwork = (flags & FLAG_NETWORK) != 0;
-        if (useNetwork && !PlayerSupply.hasNetwork(player)) {
+        if (useNetwork && !StructureBuildSupply.hasNetwork(player)) {
             player.sendSystemMessage(NO_NETWORK);
             useNetwork = false;
         }
@@ -133,9 +134,9 @@ public final class StructureBuild {
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
         boolean ultraWarm = level.dimensionType().ultraWarm();
-        var allowed = new Reference2ObjectOpenHashMap<TraceabilityPredicate, ReferenceOpenHashSet<Item>>();
+        var allowed = new Reference2ObjectOpenHashMap<StructureCellPredicate, ReferenceOpenHashSet<Item>>();
         int placed = 0, replaced = 0, missing = 0;
-        var supply = player.isCreative() ? null : PlayerSupply.of(player, true, useNetwork);
+        var supply = player.isCreative() ? null : StructureBuildSupply.of(player, true, useNetwork);
         var aligned = replace ? alignSwaps(level, origin, front, up, flip, layout, choices) : choices;
         var cells = layout.cells();
         var retry = new IntArrayList();
@@ -150,7 +151,7 @@ public final class StructureBuild {
                 boolean isBlock = item instanceof BlockItem;
                 if (!isBlock && !(item instanceof BucketItem bucket && bucket.getFluid() != Fluids.EMPTY)) continue;
                 if (!isBlock && ultraWarm && ((BucketItem) item).getFluid().is(FluidTags.WATER)) continue;
-                if (!allowed.computeIfAbsent(predicate, StructureBuild::candidates).contains(item)) continue;
+                if (!allowed.computeIfAbsent(predicate, StructureBuilder::candidates).contains(item)) continue;
                 var pos = layout.worldPos(origin, i, front, up, flip);
                 if (!level.isLoaded(pos) || !level.mayInteract(player, pos)) continue;
                 boolean swapping = !level.isEmptyBlock(pos);
@@ -165,13 +166,13 @@ public final class StructureBuild {
                     if (!target.canSurvive(level, pos) || !level.isUnobstructed(target, pos, CollisionContext.of(player))) continue;
                 }
                 if (!isBlock) {
-                    var took = supply == null ? PlayerSupply.FluidTake.STORED : supply.takeFluid(((BucketItem) item).getFluid());
-                    if (took == PlayerSupply.FluidTake.NONE) {
+                    var took = supply == null ? StructureBuildSupply.FluidTake.STORED : supply.takeFluid(((BucketItem) item).getFluid());
+                    if (took == StructureBuildSupply.FluidTake.NONE) {
                         missing++;
                         continue;
                     }
-                    level.setBlock(pos, StructureBlocks.stateOf(item), 3);
-                    if (took == PlayerSupply.FluidTake.BUCKET) player.getInventory().placeItemBackInInventory(new ItemStack(Items.BUCKET));
+                    level.setBlock(pos, StructureBlockPlacement.stateOf(item), 3);
+                    if (took == StructureBuildSupply.FluidTake.BUCKET) player.getInventory().placeItemBackInInventory(new ItemStack(Items.BUCKET));
                     placed++;
                     continue;
                 }
@@ -225,7 +226,7 @@ public final class StructureBuild {
                     }
                 } else {
                     var state = level.getBlockState(pos);
-                    var faced = StructureBlocks.face(state, facing);
+                    var faced = StructureBlockPlacement.face(state, facing);
                     if (faced != state && faced.canSurvive(level, pos)) level.setBlock(pos, faced, 3);
                     if (!savedRotor.isEmpty()) {
                         if (supply != null) supply.giveBack(player, savedRotor);
@@ -257,7 +258,7 @@ public final class StructureBuild {
     /**
      * 对同谓词、同节点内与世界位置错位的可替换部件（如大型涡轮 R 槽位的转子支架与动力仓）重新对齐，避免替换扫描和建造漏判。
      */
-    public static Item[] alignSwaps(Level level, BlockPos origin, Direction front, Direction up, boolean flip, Layout layout, Item[] choices) {
+    public static Item[] alignSwaps(Level level, BlockPos origin, Direction front, Direction up, boolean flip, StructureLayout layout, Item[] choices) {
         var cells = layout.cells();
         int count = Math.min(choices.length, cells.size());
         Item[] aligned = choices;
@@ -307,11 +308,11 @@ public final class StructureBuild {
         return from == Items.AIR || from == chosen ? null : from;
     }
 
-    public static boolean demolishes(@Nullable boolean[] nodes, int node) {
+    private static boolean demolishes(@Nullable boolean[] nodes, int node) {
         return nodes == null || node < 0 || node >= nodes.length || nodes[node];
     }
 
-    public static IntArrayList demolishCells(Layout layout, @Nullable boolean[] nodes) {
+    public static IntArrayList demolishCells(StructureLayout layout, @Nullable boolean[] nodes) {
         var cells = layout.cells();
         var result = new IntArrayList();
         for (int i = 0; i < cells.size(); i++) {
@@ -329,14 +330,14 @@ public final class StructureBuild {
         return result;
     }
 
-    private static void demolish(ServerPlayer player, IMultiController controller, Layout layout, @Nullable boolean[] nodes, boolean flip, boolean useNetwork) {
+    private static void demolish(ServerPlayer player, IMultiController controller, StructureLayout layout, @Nullable boolean[] nodes, boolean flip, boolean useNetwork) {
         var machine = controller.self();
         var level = player.serverLevel();
         var origin = machine.getPos();
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
-        var allowed = new Reference2ObjectOpenHashMap<TraceabilityPredicate, ReferenceOpenHashSet<Item>>();
-        var supply = PlayerSupply.of(player, false, useNetwork);
+        var allowed = new Reference2ObjectOpenHashMap<StructureCellPredicate, ReferenceOpenHashSet<Item>>();
+        var supply = StructureBuildSupply.of(player, false, useNetwork);
         var cells = layout.cells();
         var pos = new BlockPos.MutableBlockPos();
         int removed = 0;
@@ -349,14 +350,14 @@ public final class StructureBuild {
             var state = level.getBlockState(pos);
             if (state.isAir()) continue;
             if (state.getBlock() instanceof LiquidBlock) {
-                if (state.getFluidState().isSource() && allowed.computeIfAbsent(predicate, StructureBuild::candidates).contains(state.getFluidState().getType().getBucket())) {
+                if (state.getFluidState().isSource() && allowed.computeIfAbsent(predicate, StructureBuilder::candidates).contains(state.getFluidState().getType().getBucket())) {
                     level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
                     removed++;
                 }
                 continue;
             }
             if (state.getDestroySpeed(level, pos) < 0) continue;
-            if (!allowed.computeIfAbsent(predicate, StructureBuild::candidates).contains(state.getBlock().asItem())) continue;
+            if (!allowed.computeIfAbsent(predicate, StructureBuilder::candidates).contains(state.getBlock().asItem())) continue;
             var drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos), player, ItemStack.EMPTY);
             level.removeBlock(pos, false);
             if (!player.isCreative()) {
@@ -367,7 +368,7 @@ public final class StructureBuild {
         player.sendSystemMessage(Component.translatable(DEMOLISHED, removed));
     }
 
-    public static ReferenceOpenHashSet<Item> candidates(TraceabilityPredicate predicate) {
+    public static ReferenceOpenHashSet<Item> candidates(StructureCellPredicate predicate) {
         var items = new ReferenceOpenHashSet<Item>();
         predicate.forEachSimple(simple -> {
             if (simple == null || simple.candidates == null) return;

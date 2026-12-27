@@ -9,7 +9,7 @@ import com.gregtechceu.gtceu.api.machine.feature.IMachineLife;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiModule;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureIssue;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureIssue;
 import com.gregtechceu.gtceu.api.misc.TickTimeSampler;
 import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
@@ -38,7 +38,7 @@ import com.gto.datasynclib.LogicalSide;
 import com.gto.datasynclib.annotations.RemoteCall;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.level.LevelStore;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
@@ -133,7 +133,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
         if (getLevel() instanceof ServerLevel serverLevel) {
             getMultiblockState().removeShared();
             MultiblockWorldData.getOrCreate(serverLevel).removeAsyncLogic(this);
-            Schedulers.of(serverLevel).schedule(() -> MultiblockWorldData.getOrCreate(serverLevel).removeMapping(getMultiblockState()));
+            SchedulerRegistry.of(serverLevel).schedule(() -> MultiblockWorldData.getOrCreate(serverLevel).removeMapping(getMultiblockState()));
         } else {
             getHighlightCache(getLevel()).remove(getPos().asLong());
             onStructureInvalidClient();
@@ -208,7 +208,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                 result = structure.match(state, false);
                 if (result && getLevel() instanceof ServerLevel serverLevel) {
                     var c = state.blockEntityCache.longStream().mapToObj(BlockPos::of).toList();
-                    Schedulers.of(serverLevel).schedule(() -> c.forEach(pos -> serverLevel.getChunkAt(pos).removeBlockEntityTicker(pos)));
+                    SchedulerRegistry.of(serverLevel).schedule(() -> c.forEach(pos -> serverLevel.getChunkAt(pos).removeBlockEntityTicker(pos)));
                 }
                 state.clearCache();
             }
@@ -237,7 +237,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
             try {
                 checking = true;
                 if (checkPatternWithTryLock()) {
-                    Schedulers.of(serverLevel).schedule(() -> {
+                    SchedulerRegistry.of(serverLevel).schedule(() -> {
                         // 延时到服务端线程上的那次检查（requiresServerCheck 时是第二遍完整扫描）
                         structureCheckSampler.insertStart(holder.getOffsetTimer());
                         try {
@@ -258,7 +258,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                     });
                 } else {
                     if (sendMessage && getMultiblockState().getReportedIssue() != null && !toldNotFormed && getOwner() != null) {
-                        Schedulers.of(serverLevel).schedule(() -> getOwner().getMembers().forEach(uuid -> {
+                        SchedulerRegistry.of(serverLevel).schedule(() -> getOwner().getMembers().forEach(uuid -> {
                             Player p = serverLevel.getPlayerByUUID(uuid);
                             Component m = Component.translatable("gtocore.multiblock.invalid.message",
                                     getDefinition().get().getName().withStyle(ChatFormatting.YELLOW),
@@ -309,7 +309,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     @MustBeInvokedByOverriders
     public void onStructureFormed() {
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::onStructureFormedAfter);
+            SchedulerRegistry.of(serverLevel).schedule(this::onStructureFormedAfter);
         }
         isFormed = true;
         modules.clear();
@@ -359,7 +359,7 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
         partByClass.clear();
         updatePartPositions();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            Schedulers.of(serverLevel).schedule(this::onStructureInvalidAfter);
+            SchedulerRegistry.of(serverLevel).schedule(this::onStructureInvalidAfter);
         }
     }
 

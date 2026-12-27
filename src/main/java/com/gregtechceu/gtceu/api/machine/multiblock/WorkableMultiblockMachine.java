@@ -34,7 +34,7 @@ import com.gto.datasynclib.annotations.Access;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.level.LoadedChunks;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -282,7 +282,7 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
     @Override
     public void refreshPartHandlers(IWorkableMultiPart part) {
         if (!(getLevel() instanceof ServerLevel level)) return;
-        var lane = Schedulers.of(level);
+        var lane = SchedulerRegistry.of(level);
         if (lane.foreign()) {
             lane.schedule(0, holder, () -> refreshPartHandlers(part));
             return;

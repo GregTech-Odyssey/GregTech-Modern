@@ -1,4 +1,4 @@
-package com.gregtechceu.gtceu.api.machine.multiblockpro;
+package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
@@ -21,12 +21,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.UUID;
 
-public final class BuildUpload {
+public final class StructureBuildUpload {
 
     public static final int MAX_CELLS = 1 << 20;
     public static final int MAX_PALETTE = 4096;
     public static final int MAX_VALUES = 256;
-    public static final int MAX_PAYLOAD = 30000;
+    private static final int MAX_PAYLOAD = 30000;
     private static final int CHUNK_HEADER = 32;
     private static final int EXPIRE_TICKS = 200;
 
@@ -38,7 +38,7 @@ public final class BuildUpload {
                 event -> UPLOADS.remove(event.getEntity().getUUID()));
     }
 
-    private BuildUpload() {}
+    private StructureBuildUpload() {}
 
     private static final class Upload {
 

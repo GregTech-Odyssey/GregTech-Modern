@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 
 import com.suried.gtoutils.level.LoadedChunks;
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 
 /**
  * A machine which may cause explosion. e.g. whether, water around
@@ -44,14 +44,14 @@ public interface IExplosionMachine extends IMachineFeature {
                         executeExplosion(level, explosionPower);
                     } else if (GTValues.RNG.nextInt(10) == 0) {
                         executeExplosion(level, explosionPower);
-                    } else Schedulers.of(level).schedule(() -> setOnFire(additionalFireChance));
+                    } else SchedulerRegistry.of(level).schedule(() -> setOnFire(additionalFireChance));
                 }
             }
         } catch (Exception ignored) {}
     }
 
     default void executeExplosion(ServerLevel serverLevel, float explosionPower) {
-        Schedulers.of(serverLevel).schedule(() -> doExplosion(explosionPower));
+        SchedulerRegistry.of(serverLevel).schedule(() -> doExplosion(explosionPower));
     }
 
     default void doExplosion(float explosionPower) {

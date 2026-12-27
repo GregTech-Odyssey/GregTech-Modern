@@ -10,7 +10,7 @@ import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 
 import net.minecraft.server.level.ServerLevel;
 
-import com.suried.gtoutils.schedule.Schedulers;
+import com.suried.gtoutils.schedule.SchedulerRegistry;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceLinkedOpenHashMap;
@@ -79,7 +79,7 @@ public interface IWorkableMultiController extends IMultiController, IRecipeLogic
     default void arrangeHandlerList() {
         if (self().getLevel() instanceof ServerLevel serverLevel) {
             getRecipeLogic().markLastRecipeDirty();
-            Schedulers.of(serverLevel).schedule(getRecipeLogic()::updateTickSubscription);
+            SchedulerRegistry.of(serverLevel).schedule(getRecipeLogic()::updateTickSubscription);
         }
         getOutputColorMap().clear();
         var outputs = getCapabilitiesProxy(IO.OUT);

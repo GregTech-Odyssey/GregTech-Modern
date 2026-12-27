@@ -6,14 +6,14 @@ import com.gregtechceu.gtceu.api.item.ComponentItem;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.ParamKey;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Size;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureParameterKey;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.composition.StructureSize;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.pattern.Predicates;
-import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
 import com.gregtechceu.gtceu.common.item.tool.behavior.LighterBehavior;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
@@ -64,13 +64,13 @@ public class CharcoalPileIgniterMachine extends WorkableMultiblockMachine implem
     private static final int MAX_RADIUS = 5;
     private static final int MAX_DEPTH = 5;
 
-    public static final ParamKey LEFT_DIST = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.left", "gtceu.multiblock.charcoal_pile_igniter.left.desc");
-    public static final ParamKey RIGHT_DIST = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.right", "gtceu.multiblock.charcoal_pile_igniter.right.desc");
-    public static final ParamKey FRONT_DIST = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.front", "gtceu.multiblock.charcoal_pile_igniter.front.desc");
-    public static final ParamKey BACK_DIST = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.back", "gtceu.multiblock.charcoal_pile_igniter.back.desc");
-    public static final ParamKey WIDTH = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.width", "gtceu.multiblock.charcoal_pile_igniter.width.desc");
-    public static final ParamKey DEPTH = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.depth", "gtceu.multiblock.charcoal_pile_igniter.depth.desc");
-    public static final ParamKey HEIGHT = ParamKey.of("gtceu.multiblock.charcoal_pile_igniter.height", "gtceu.multiblock.charcoal_pile_igniter.height.desc");
+    public static final StructureParameterKey LEFT_DIST = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.left", "gtceu.multiblock.charcoal_pile_igniter.left.desc");
+    public static final StructureParameterKey RIGHT_DIST = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.right", "gtceu.multiblock.charcoal_pile_igniter.right.desc");
+    public static final StructureParameterKey FRONT_DIST = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.front", "gtceu.multiblock.charcoal_pile_igniter.front.desc");
+    public static final StructureParameterKey BACK_DIST = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.back", "gtceu.multiblock.charcoal_pile_igniter.back.desc");
+    public static final StructureParameterKey WIDTH = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.width", "gtceu.multiblock.charcoal_pile_igniter.width.desc");
+    public static final StructureParameterKey DEPTH = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.depth", "gtceu.multiblock.charcoal_pile_igniter.depth.desc");
+    public static final StructureParameterKey HEIGHT = StructureParameterKey.of("gtceu.multiblock.charcoal_pile_igniter.height", "gtceu.multiblock.charcoal_pile_igniter.height.desc");
 
     private final Collection<BlockPos> logPos = new OpenCacheHashSet<>();
 
@@ -146,17 +146,17 @@ public class CharcoalPileIgniterMachine extends WorkableMultiblockMachine implem
     @Override
     public void setWorkingEnabled(boolean isWorkingAllowed) {}
 
-    public static Structure structure(MultiblockMachineDefinition definition) {
+    public static StructureDefinition structure(MultiblockMachineDefinition definition) {
         var floor = Predicates.blocks(Blocks.BRICKS);
-        var wallBelow = new TraceabilityPredicate(state -> LoadedChunks.blockState(state.world, state.getPos().below()).is(CustomTags.CHARCOAL_PILE_IGNITER_WALLS), null, null);
-        var symbols = Symbols.create()
+        var wallBelow = new StructureCellPredicate(state -> LoadedChunks.blockState(state.world, state.getPos().below()).is(CustomTags.CHARCOAL_PILE_IGNITER_WALLS), null, null);
+        var symbols = StructureConstraints.create()
                 .where('S', Predicates.controller(definition))
                 .wherePart('B', Predicates.blocks(Blocks.BRICKS))
                 .where('W', Predicates.blockTag(CustomTags.CHARCOAL_PILE_IGNITER_WALLS))
                 .where('L', logPredicate())
                 .where('A', Predicates.any());
-        return Structure.root(Piece.sized(CharcoalPileIgniterMachine::pile))
-                .symbols(symbols)
+        return StructureDefinition.root(StructureShape.sized(CharcoalPileIgniterMachine::pile))
+                .constraints(symbols)
                 .measure(m -> m.param(LEFT_DIST).toward(LEFT).until(wallBelow).range(MIN_RADIUS, MAX_RADIUS))
                 .measure(m -> m.param(RIGHT_DIST).toward(RIGHT).until(wallBelow).range(MIN_RADIUS, MAX_RADIUS))
                 .measure(m -> m.param(FRONT_DIST).toward(FRONT).until(wallBelow).range(MIN_RADIUS, MAX_RADIUS))
@@ -168,7 +168,7 @@ public class CharcoalPileIgniterMachine extends WorkableMultiblockMachine implem
                 .build();
     }
 
-    private static Piece pile(Size size) {
+    private static StructureShape pile(StructureSize size) {
         int width = size.get(LEFT_DIST) + size.get(RIGHT_DIST) + 1;
         int depth = size.get(FRONT_DIST) + size.get(BACK_DIST) + 1;
         int centerChar = size.get(RIGHT_DIST);
@@ -195,13 +195,13 @@ public class CharcoalPileIgniterMachine extends WorkableMultiblockMachine implem
             wallLayer[j] = m.toString();
             ceilingLayer[j] = c.toString();
         }
-        var builder = Piece.start(LEFT, FRONT, UP).aisle(floorLayer);
+        var builder = StructureShape.start(LEFT, FRONT, UP).aisle(floorLayer);
         for (int k = 0; k < size.get(HEIGHT) - 1; k++) builder.aisle(wallLayer);
         return builder.aisle(ceilingLayer).build();
     }
 
-    protected static TraceabilityPredicate logPredicate() {
-        return new TraceabilityPredicate(multiblockState -> {
+    protected static StructureCellPredicate logPredicate() {
+        return new StructureCellPredicate(multiblockState -> {
             BlockState state = multiblockState.getBlockState();
             long pos = multiblockState.getPos().asLong();
             boolean log = state.is(BlockTags.LOGS_THAT_BURN);

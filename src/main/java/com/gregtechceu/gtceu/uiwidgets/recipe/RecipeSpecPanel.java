@@ -31,7 +31,7 @@ import java.util.function.Supplier;
  *  ────────────────────────────────────
  *  耗时                         21.9 秒     数值行：名称靠左、数值靠右，隔行加底纹方便横向对行
  *  ────────────────────────────────────
- *  ▪ 可通过科技节点[太空电梯]解锁             说明行：配方条件等整句，前面一个小方块
+ *  可通过科技节点[太空电梯]解锁               说明行：配方条件等整句
  * </pre>
  *
  * 行高固定（{@link #ROW_HEIGHT}），面板高度可以不建控件就算出（{@link #heightFor}）。文字放不下时截断，悬停看全文。
@@ -46,9 +46,6 @@ public class RecipeSpecPanel extends UIElement {
     /// 隔行底纹、行内文字离底纹左右边的距离
     private static final int STRIPE_COLOR = 0x1A000000;
     private static final int ROW_INSET = 2;
-    /// 说明行前的小方块
-    private static final int BULLET = 3;
-    private static final int BULLET_SPACE = BULLET + 3;
     private static final int TEXT_LINE = 8;
     private static final int LINK_ARROW_WIDTH = 4;
     private static final int LINK_ARROW_SPACE = LINK_ARROW_WIDTH + 3;
@@ -129,7 +126,7 @@ public class RecipeSpecPanel extends UIElement {
     @OnlyIn(Dist.CLIENT)
     public static boolean fitsPair(Component first, Component second, int panelWidth) {
         var font = Minecraft.getInstance().font;
-        int half = (panelWidth - 2 * UISizes.PANEL_PADDING - PAIR_GAP) / 2 - 2 * ROW_INSET - BULLET_SPACE;
+        int half = (panelWidth - 2 * UISizes.PANEL_PADDING - PAIR_GAP) / 2 - 2 * ROW_INSET;
         return font.width(first) <= half && font.width(second) <= half;
     }
 
@@ -248,24 +245,20 @@ public class RecipeSpecPanel extends UIElement {
             if (label == null && onClick != null) {
                 boolean hovered = isMouseOverElement(mouseX, mouseY);
                 if (hovered) graphics.fill(x, y, x + width, y + ROW_HEIGHT, UITheme.SEGMENT_HOVER);
-                int bulletY = y + (ROW_HEIGHT - BULLET) / 2;
-                graphics.fill(left, bulletY, left + BULLET, bulletY + BULLET, UITheme.LINK_TEXT);
-                int textWidth = inner - BULLET_SPACE - LINK_ARROW_SPACE;
+                int textWidth = inner - LINK_ARROW_SPACE;
                 truncated = shownValue.width > textWidth;
                 String clipped = shownValue.clip(font, textWidth);
-                graphics.drawString(font, clipped, left + BULLET_SPACE, textY, UITheme.LINK_TEXT, false);
+                graphics.drawString(font, clipped, left, textY, UITheme.LINK_TEXT, false);
                 if (hovered) {
-                    graphics.fill(left + BULLET_SPACE, textY + TEXT_LINE, left + BULLET_SPACE + font.width(clipped), textY + TEXT_LINE + 1,
+                    graphics.fill(left, textY + TEXT_LINE, left + font.width(clipped), textY + TEXT_LINE + 1,
                             UITheme.LINK_TEXT);
                 }
                 UITheme.LINK_ARROW.draw(graphics, mouseX, mouseY, left + inner - LINK_ARROW_WIDTH, y, LINK_ARROW_WIDTH, ROW_HEIGHT);
                 return;
             }
             if (label == null) {
-                int bulletY = y + (ROW_HEIGHT - BULLET) / 2;
-                graphics.fill(left, bulletY, left + BULLET, bulletY + BULLET, UITheme.TEXT_SECONDARY);
-                truncated = shownValue.width > inner - BULLET_SPACE;
-                graphics.drawString(font, shownValue.clip(font, inner - BULLET_SPACE), left + BULLET_SPACE, textY, UITheme.TEXT, false);
+                truncated = shownValue.width > inner;
+                graphics.drawString(font, shownValue.clip(font, inner), left, textY, UITheme.TEXT, false);
                 return;
             }
             // 数值最多占 2/3，名称用剩下的宽度（截断）

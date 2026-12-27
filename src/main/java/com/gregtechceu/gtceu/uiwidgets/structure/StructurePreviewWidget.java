@@ -1,7 +1,7 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
 import com.gregtechceu.gtceu.uipro.ILocalUI;
 import com.gregtechceu.gtceu.uipro.LayoutStyle;
 import com.gregtechceu.gtceu.uipro.Level;
@@ -35,20 +35,20 @@ public final class StructurePreviewWidget extends UIElement implements ILocalUI 
     private static final int TITLE_INSET = 3;
 
     private final MultiblockMachineDefinition definition;
-    private final Structure structure;
+    private final StructureDefinition structure;
     private final StructureScene scene;
     private int drawnFrames;
     private boolean sceneShown;
 
-    public StructurePreviewWidget(MultiblockMachineDefinition definition, Structure structure, Runnable openFull) {
+    public StructurePreviewWidget(MultiblockMachineDefinition definition, StructureDefinition structure, Runnable openFull) {
         this(definition, structure, WIDTH, HEIGHT, openFull);
     }
 
-    public StructurePreviewWidget(MultiblockMachineDefinition definition, Structure structure, int width, int height, Runnable openFull) {
+    public StructurePreviewWidget(MultiblockMachineDefinition definition, StructureDefinition structure, int width, int height, Runnable openFull) {
         this(definition, structure, width, height, openFull, Collections.emptyList());
     }
 
-    public StructurePreviewWidget(MultiblockMachineDefinition definition, Structure structure, int width, int height, Runnable openFull,
+    public StructurePreviewWidget(MultiblockMachineDefinition definition, StructureDefinition structure, int width, int height, Runnable openFull,
                                   List<? extends Widget> actions) {
         this.definition = definition;
         this.structure = structure;

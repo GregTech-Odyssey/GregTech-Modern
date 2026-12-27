@@ -6,9 +6,9 @@ import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Piece;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Structure;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.Symbols;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.StructureDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureConstraints;
+import com.gregtechceu.gtceu.api.machine.multiblockpro.shape.StructureShape;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.api.tooltip.ElectricText;
 import com.gregtechceu.gtceu.api.tooltip.Tips;
@@ -60,7 +60,7 @@ public class GTResearchMachines {
                     Tips.requirement(Component.translatable("gtceu.machine.data_bank.tooltip.3", ElectricText.power(DataBankMachine.EUT_PER_HATCH))),
                     Tips.requirement(Component.translatable("gtceu.machine.data_bank.tooltip.4", ElectricText.power(DataBankMachine.EUT_PER_HATCH_CHAINED))))
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .where('X', blocks(COMPUTER_HEAT_VENT.get()))
                         .where('D', blocks(COMPUTER_CASING.get()).setMinGlobalLimited(3)
@@ -71,12 +71,12 @@ public class GTResearchMachines {
                         .wherePart('C', blocks(HIGH_POWER_CASING.get()).setMinGlobalLimited(4)
                                 .or(abilities(PartAbility.INPUT_ENERGY).setMinGlobalLimited(1).setMaxGlobalLimited(2, 1))
                                 .or(autoAbilities(true, false, false)));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XDDDX", "XDDDX", "XDDDX")
                         .aisle("XDDDX", "XAAAX", "XDDDX")
                         .aisle("XCCCX", "XCSCX", "XCCCX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .workableCasingRenderer(GTCEu.id("block/casings/hpca/high_power_casing"),
                     GTCEu.id("block/multiblock/data_bank"))
@@ -94,7 +94,7 @@ public class GTResearchMachines {
                     Tips.supported(Component.translatable("gtceu.machine.network_switch.tooltip.2")),
                     Tips.requirement(Component.translatable("gtceu.machine.network_switch.tooltip.3", ElectricText.power(NetworkSwitchMachine.EUT_PER_HATCH))))
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .where('A', blocks(ADVANCED_COMPUTER_CASING.get()))
                         .wherePart('X', blocks(COMPUTER_CASING.get()).setMinGlobalLimited(7)
@@ -102,12 +102,12 @@ public class GTResearchMachines {
                                 .or(abilities(PartAbility.COMPUTATION_DATA_TRANSMISSION).setMinGlobalLimited(1, 1))
                                 .or(abilities(PartAbility.COMPUTATION_DATA_RECEPTION).setMinGlobalLimited(1, 2))
                                 .or(autoAbilities(true, false, false)));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("XXX", "XXX", "XXX")
                         .aisle("XXX", "XAX", "XXX")
                         .aisle("XXX", "XSX", "XXX")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .sidedWorkableCasingRenderer("block/casings/hpca/computer_casing",
                     GTCEu.id("block/multiblock/network_switch"))
@@ -129,7 +129,7 @@ public class GTResearchMachines {
                 l.add(Tips.warning(Component.translatable("gtceu.machine.high_performance_computation_array.tooltip.3")));
             })
             .structure(definition -> {
-                var symbols = Symbols.create()
+                var symbols = StructureConstraints.create()
                         .where('S', controller(definition))
                         .where('A', blocks(ADVANCED_COMPUTER_CASING.get()))
                         .where('V', blocks(COMPUTER_HEAT_VENT.get()))
@@ -139,14 +139,14 @@ public class GTResearchMachines {
                                 .or(abilities(PartAbility.IMPORT_FLUIDS).setMaxGlobalLimited(1))
                                 .or(abilities(PartAbility.COMPUTATION_DATA_TRANSMISSION).setExactLimit(1))
                                 .or(autoAbilities(true, false, false)));
-                var piece = Piece.start(LEFT, UP, FRONT)
+                var piece = StructureShape.start(LEFT, UP, FRONT)
                         .aisle("AA", "CC", "CC", "CC", "AA")
                         .aisle("VA", "XV", "XV", "XV", "VA")
                         .aisle("VA", "XV", "XV", "XV", "VA")
                         .aisle("VA", "XV", "XV", "XV", "VA")
                         .aisle("SA", "CC", "CC", "CC", "AA")
                         .build();
-                return Structure.root(piece).symbols(symbols).build();
+                return StructureDefinition.root(piece).constraints(symbols).build();
             })
             .sidedWorkableCasingRenderer("block/casings/hpca/computer_casing",
                     GTCEu.id("block/multiblock/hpca"))
