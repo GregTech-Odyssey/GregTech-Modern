@@ -91,6 +91,8 @@ public class ForgeCommonEventListener {
 
     public static void init() {
         MinecraftForge.EVENT_BUS.register(ForgeCommonEventListener.class);
+        // 配方和会话清理仍可能读取当前注册表，等常规停服回调完成再释放。
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ServerStoppedEvent.class, event -> GTRegistries.resetFrozenRegistry());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -216,7 +218,6 @@ public class ForgeCommonEventListener {
         if (GTCEu.Mods.isFTBQuestsLoaded()) {
             FTBQuestCondition.clearCache();
         }
-        GTRegistries.resetFrozenRegistry();
     }
 
     @SubscribeEvent

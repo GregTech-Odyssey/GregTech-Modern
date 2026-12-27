@@ -43,6 +43,8 @@ import com.suried.gtoutils.schedule.SchedulerRegistry;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.longs.LongSets;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import it.unimi.dsi.fastutil.objects.ReferenceSets;
 import lombok.Getter;
 import org.jetbrains.annotations.MustBeInvokedByOverriders;
 import org.jetbrains.annotations.Nullable;
@@ -332,9 +334,12 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
             });
         }
         isFormed = true;
+        var assemblyParts = getAssembly().getParts();
+        // 洁净室缩层复检成功时不会先解体，覆盖旧列表前只解绑退出结构的实例。
+        detachMissingParts(assemblyParts);
         modules.clear();
-        var list = new ArrayList<IMultiPart>();
-        for (IMultiPart part : getAssembly().getParts()) {
+        var list = new ArrayList<IMultiPart>(assemblyParts.size());
+        for (IMultiPart part : assemblyParts) {
             if (shouldAddPartToController(part)) {
                 if (part instanceof IMultiModule<?> module) {
                     modules.add(module);
@@ -377,16 +382,22 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
 
     private void detachParts() {
         isFormed = false;
-        for (var module : modules) {
-            if (module.getController() == this) module.removedFromController(this);
-        }
-        for (var part : parts) {
-            if (part.getControllers().contains(this)) part.removedFromController(this);
-        }
+        detachMissingParts(ReferenceSets.emptySet());
         modules.clear();
         this.parts = new IMultiPart[0];
         partByClass.clear();
         updatePartPositions();
+    }
+
+    private void detachMissingParts(ReferenceSet<IMultiPart> assemblyParts) {
+        for (var module : modules) {
+            if (assemblyParts.contains(module) && shouldAddPartToController(module)) continue;
+            if (module.getController() == this) module.removedFromController(this);
+        }
+        for (var part : parts) {
+            if (assemblyParts.contains(part) && shouldAddPartToController(part)) continue;
+            if (part.getControllers().contains(this)) part.removedFromController(this);
+        }
     }
 
     @Override
