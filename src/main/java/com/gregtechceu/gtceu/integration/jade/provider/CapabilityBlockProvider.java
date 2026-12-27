@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.integration.jade.provider;
 
 import com.gregtechceu.gtceu.utils.GTUtil;
 
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -18,9 +19,15 @@ import snownee.jade.api.IBlockComponentProvider;
 import snownee.jade.api.IServerDataProvider;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
+import snownee.jade.api.ui.BoxStyle;
 
 @Getter
 public abstract class CapabilityBlockProvider<C> implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
+
+    protected static final BoxStyle PROGRESS_BOX = Util.make(new BoxStyle(), style -> {
+        style.borderWidth = 1;
+        style.borderColor = 0xFF555555;
+    });
 
     public final ResourceLocation uid;
 

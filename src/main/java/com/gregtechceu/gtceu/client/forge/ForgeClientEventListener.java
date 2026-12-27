@@ -16,7 +16,6 @@ import com.gregtechceu.gtceu.common.machine.storage.QuantumTankMachine;
 import com.gregtechceu.gtceu.common.network.GTNetwork;
 import com.gregtechceu.gtceu.common.network.packets.CPacketSprayCanAction;
 import com.gregtechceu.gtceu.common.network.packets.CPacketToolSetting;
-import com.gregtechceu.gtceu.common.recipe.condition.FTBQuestCondition;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.ClientCacheManager;
 import com.gregtechceu.gtceu.integration.map.GroupingMapRenderer;
@@ -136,9 +135,6 @@ public class ForgeClientEventListener {
         WaypointManager.clear();
         SceneView.releaseAll();
         MachineOwner.clearCache();
-        if (GTCEu.Mods.isFTBQuestsLoaded()) {
-            FTBQuestCondition.clearCache();
-        }
     }
 
     @SubscribeEvent

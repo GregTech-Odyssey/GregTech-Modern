@@ -5,7 +5,6 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IEnergyInfoProvider;
 import com.gregtechceu.gtceu.api.tooltip.ElectricText;
 
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -19,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
-import snownee.jade.api.ui.BoxStyle;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -45,10 +43,12 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
     @Override
     protected void addTooltip(CompoundTag capData, ITooltip tooltip, Player player, BlockAccessor block,
                               BlockEntity blockEntity, IPluginConfig config) {
-        if (!capData.contains("Energy") && !capData.contains("MaxEnergy")) return;
+        var stored = capData.getByteArray("Energy");
+        var capacity = capData.getByteArray("MaxEnergy");
+        if (stored.length == 0 || capacity.length == 0) return;
 
-        var energy = new BigInteger(capData.getByteArray("Energy"));
-        var maxEnergy = new BigInteger(capData.getByteArray("MaxEnergy"));
+        var energy = new BigInteger(stored);
+        var maxEnergy = new BigInteger(capacity);
         if (maxEnergy.compareTo(BigInteger.ZERO) <= 0) return;
         var progress = getProgress(energy, maxEnergy);
 
@@ -59,7 +59,7 @@ public class ElectricContainerBlockProvider extends CapabilityBlockProvider<IEne
                         progress,
                         Component.translatable("gtceu.jade.energy_stored", ElectricText.chargeExact(energy, maxEnergy)),
                         helper.progressStyle().color(0xFFEEE600, 0xFFEEE600).textColor(-1),
-                        Util.make(BoxStyle.DEFAULT, style -> style.borderColor = 0xFF555555),
+                        PROGRESS_BOX,
                         true));
     }
 
