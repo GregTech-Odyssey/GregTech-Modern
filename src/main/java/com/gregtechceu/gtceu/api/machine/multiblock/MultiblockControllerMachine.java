@@ -38,6 +38,7 @@ import com.gto.datasynclib.LogicalSide;
 import com.gto.datasynclib.annotations.RemoteCall;
 import com.gto.datasynclib.annotations.SyncToClient;
 import com.suried.gtoutils.level.LevelStore;
+import com.suried.gtoutils.level.LoadedChunks;
 import com.suried.gtoutils.schedule.SchedulerRegistry;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -56,7 +57,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @MethodsReturnNonnullByDefault
 public class MultiblockControllerMachine extends MetaMachine implements IMultiController, IMachineLife {
 
-    protected MultiblockState multiblockState;
+    protected volatile MultiblockState multiblockState;
     protected IMultiPart[] parts = new IMultiPart[0];
     protected final List<IMultiModule<?>> modules = new ArrayList<>();
     protected final ClassInstanceCache<IMultiPart> partByClass = new ClassInstanceCache<>(() -> Arrays.asList(parts));
@@ -131,9 +132,15 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     public void onUnload() {
         super.onUnload();
         if (getLevel() instanceof ServerLevel serverLevel) {
-            getMultiblockState().removeShared();
-            MultiblockWorldData.getOrCreate(serverLevel).removeAsyncLogic(this);
-            SchedulerRegistry.of(serverLevel).schedule(() -> MultiblockWorldData.getOrCreate(serverLevel).removeMapping(getMultiblockState()));
+            var state = getMultiblockState();
+            var data = MultiblockWorldData.getOrCreate(serverLevel);
+            data.removeAsyncLogic(this);
+            checking = false;
+            state.removeShared();
+            // 区块卸载只解绑运行中的关联，不能走解体逻辑重置配方进度。
+            if (isFormed) detachParts();
+            // 清理必须在宿主移除后仍能执行，且只能移除本次加载的状态。
+            SchedulerRegistry.of(serverLevel).schedule(() -> data.removeMapping(state));
         } else {
             getHighlightCache(getLevel()).remove(getPos().asLong());
             onStructureInvalidClient();
@@ -206,9 +213,11 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
             boolean result = false;
             if (structure != null) {
                 result = structure.match(state, false);
-                if (result && getLevel() instanceof ServerLevel serverLevel) {
+                if (result && !state.blockEntityCache.isEmpty() && getLevel() instanceof ServerLevel serverLevel) {
                     var c = state.blockEntityCache.longStream().mapToObj(BlockPos::of).toList();
-                    SchedulerRegistry.of(serverLevel).schedule(() -> c.forEach(pos -> serverLevel.getChunkAt(pos).removeBlockEntityTicker(pos)));
+                    SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> {
+                        if (state == multiblockState) c.forEach(pos -> serverLevel.getChunkAt(pos).removeBlockEntityTicker(pos));
+                    });
                 }
                 state.clearCache();
             }
@@ -230,35 +239,43 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
 
     @Override
     public void asyncCheckPattern(MultiblockWorldData data) {
-        if (checking) return;
+        if (checking || isRemoved()) return;
         if (getLevel() instanceof ServerLevel serverLevel) {
+            var state = getMultiblockState();
             // 结构检查的耗时：这一段跑在 MultiblockWorldData 的异步线程上，Jade 在服务端线程读（见 TickTimeSampler）
             structureCheckSampler.insertStart(holder.getOffsetTimer());
             try {
                 checking = true;
-                if (checkPatternWithTryLock()) {
-                    SchedulerRegistry.of(serverLevel).schedule(() -> {
+                boolean matched = checkPatternWithTryLock();
+                if (state != multiblockState || isRemoved()) {
+                    checking = false;
+                    return;
+                }
+                if (matched) {
+                    SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> {
+                        // 同一个方块实体也可能已重新加载，旧回调不能改写新一轮的 checking。
+                        if (state != multiblockState) return;
                         // 延时到服务端线程上的那次检查（requiresServerCheck 时是第二遍完整扫描）
                         structureCheckSampler.insertStart(holder.getOffsetTimer());
                         try {
-                            if ((requiresServerCheck() || hasRemovedParts()) && !checkPatternWithLock()) {
-                                checking = false;
+                            if (LoadedChunks.blockEntity(serverLevel, getPos()) != holder) {
+                                state.removeShared();
                                 return;
                             }
-                            isFlipped = getMultiblockState().isNeededFlip();
+                            if ((requiresServerCheck() || hasRemovedParts()) && !checkPatternWithLock()) return;
+                            isFlipped = state.isNeededFlip();
                             onStructureFormed();
                             requestSync();
-                            var mwsd = MultiblockWorldData.getOrCreate(serverLevel);
-                            mwsd.addMapping(getMultiblockState());
-                            mwsd.removeAsyncLogic(this);
-                            checking = false;
+                            data.addMapping(state);
+                            data.removeAsyncLogic(this);
                         } finally {
+                            checking = false;
                             structureCheckSampler.insertEnd();
                         }
                     });
                 } else {
-                    if (sendMessage && getMultiblockState().getReportedIssue() != null && !toldNotFormed && getOwner() != null) {
-                        SchedulerRegistry.of(serverLevel).schedule(() -> getOwner().getMembers().forEach(uuid -> {
+                    if (sendMessage && state.getReportedIssue() != null && !toldNotFormed && getOwner() != null) {
+                        SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> getOwner().getMembers().forEach(uuid -> {
                             Player p = serverLevel.getPlayerByUUID(uuid);
                             Component m = Component.translatable("gtocore.multiblock.invalid.message",
                                     getDefinition().get().getName().withStyle(ChatFormatting.YELLOW),
@@ -309,7 +326,10 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     @MustBeInvokedByOverriders
     public void onStructureFormed() {
         if (getLevel() instanceof ServerLevel serverLevel) {
-            SchedulerRegistry.of(serverLevel).schedule(this::onStructureFormedAfter);
+            var state = multiblockState;
+            SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> {
+                if (isFormed && state == multiblockState) onStructureFormedAfter();
+            });
         }
         isFormed = true;
         modules.clear();
@@ -349,18 +369,24 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     @MustBeInvokedByOverriders
     public void onStructureInvalid() {
         getMultiblockState().removeShared();
+        detachParts();
+        if (getLevel() instanceof ServerLevel serverLevel) {
+            SchedulerRegistry.of(serverLevel).schedule(0, holder, this::onStructureInvalidAfter);
+        }
+    }
+
+    private void detachParts() {
         isFormed = false;
-        modules.forEach(m -> m.removedFromController(this));
-        for (IMultiPart part : parts) {
-            part.removedFromController(this);
+        for (var module : modules) {
+            if (module.getController() == this) module.removedFromController(this);
+        }
+        for (var part : parts) {
+            if (part.getControllers().contains(this)) part.removedFromController(this);
         }
         modules.clear();
         this.parts = new IMultiPart[0];
         partByClass.clear();
         updatePartPositions();
-        if (getLevel() instanceof ServerLevel serverLevel) {
-            SchedulerRegistry.of(serverLevel).schedule(this::onStructureInvalidAfter);
-        }
     }
 
     @Override

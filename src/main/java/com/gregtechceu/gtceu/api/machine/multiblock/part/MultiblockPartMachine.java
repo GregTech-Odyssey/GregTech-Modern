@@ -77,12 +77,11 @@ public class MultiblockPartMachine extends MetaMachine implements IMultiPart {
     @MustBeInvokedByOverriders
     public void onUnload() {
         super.onUnload();
-        if (getLevel() instanceof ServerLevel serverLevel) {
-            for (IMultiController controller : controllers) {
-                if (serverLevel.isLoaded(controller.self().getPos())) {
-                    removedFromController(controller);
-                    controller.requestCheck();
-                }
+        if (getLevel() instanceof ServerLevel serverLevel && !controllers.isEmpty()) {
+            // 解绑回调会从 controllers 删除当前项，不能遍历原集合。
+            for (var controller : controllers.toArray(IMultiController[]::new)) {
+                removedFromController(controller);
+                if (serverLevel.isLoaded(controller.self().getPos())) controller.requestCheck();
             }
         }
         controllerPositions.clear();

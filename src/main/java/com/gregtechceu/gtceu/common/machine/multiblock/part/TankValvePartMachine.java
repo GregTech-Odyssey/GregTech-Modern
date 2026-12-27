@@ -76,8 +76,10 @@ public class TankValvePartMachine extends MultiblockPartMachine implements IAuto
     }
 
     private void unsubscribeChanges() {
-        if (tankChangeListener != null)
+        if (tankChangeListener != null) {
             tankChangeListener.unsubscribe();
+            tankChangeListener = null;
+        }
     }
 
     @Override

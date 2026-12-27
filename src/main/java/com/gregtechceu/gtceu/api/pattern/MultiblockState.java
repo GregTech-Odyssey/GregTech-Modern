@@ -59,6 +59,8 @@ public class MultiblockState {
     public final PatternMatchContext matchContext;
     public final LongOpenHashSet cache = new LongOpenHashSet();
     public final LongOpenHashSet sharedCache = new LongOpenHashSet();
+    // 匹配途中也会写入候选坐标，只有成功登记后才可在卸载或重查时释放。
+    private boolean sharedRegistered;
 
     private Long2ObjectOpenHashMap<LevelChunk> chunkCache;
     public final LongOpenHashSet blockEntityCache;
@@ -111,12 +113,16 @@ public class MultiblockState {
         this.tileEntityInitialized = false;
     }
 
-    public void removeShared() {
-        if (data != null) this.sharedCache.forEach(data::removeShared);
+    public synchronized void removeShared() {
+        if (!sharedRegistered) return;
+        sharedCache.forEach(data::removeShared);
+        sharedRegistered = false;
     }
 
-    public void addShared() {
-        if (data != null) this.sharedCache.forEach(data::addShared);
+    public synchronized void addShared() {
+        if (data == null || sharedCache.isEmpty() || controller.self().isRemoved() || controller.getMultiblockState() != this) return;
+        sharedCache.forEach(data::addShared);
+        sharedRegistered = true;
     }
 
     public void update(BlockPos posIn, StructureCellPredicate predicate) {
