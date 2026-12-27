@@ -10,6 +10,7 @@ import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 
 import com.lowdragmc.lowdraglib.gui.editor.ColorPattern;
+import com.lowdragmc.lowdraglib.gui.factory.HeldItemUIFactory;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
@@ -142,7 +143,8 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
     public void detectAndSendChanges() {
         int side = chunkRadius * 2 - 1;
         if (chunkIndex < side * side) {
-            chunkIndex = ProspectorScannerBehavior.scanBatch(gui, true, mode, playerChunkX, playerChunkZ, side, chunkIndex,
+            boolean drainHeld = gui.holder instanceof HeldItemUIFactory.HeldItemHolder;
+            chunkIndex = ProspectorScannerBehavior.scanBatch(gui, drainHeld, mode, playerChunkX, playerChunkZ, side, chunkIndex,
                     packet -> writeUpdateInfo(-1, packet::writePacketData));
         }
     }
