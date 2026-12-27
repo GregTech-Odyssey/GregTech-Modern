@@ -106,7 +106,9 @@ public final class StructureBuildFlow {
             var layout = preview.layout();
             var chosen = chosen(definition, preview.values(), layout.excludedNodes());
             var items = chosen != null ? StructurePlans.assign(chosen, layout) : StructurePlans.preview(definition, layout).items();
-            StructureProjection.project(controller, layout, items, modes.isMirror());
+            boolean flip = modes.isMirror();
+            if (modes.isReplace()) items = ReplaceScan.align(controller, layout, items, flip);
+            StructureProjection.project(controller, layout, items, flip);
             preview.closePreview();
         });
         StructurePreviewScreen.open(definition, structure, null, modes, project, action(StructurePreviewScreen.BUILD, (layout, values, navigator, preview) -> {
