@@ -94,7 +94,6 @@ public class VeinedVeinGenerator extends VeinGenerator {
         DensityFunction veinRidged = mapToNoise(densityFunctions.get(GTFeatures.NEW_ORE_VEIN_RIDGED), randomState);
         int size = entry.clusterSize().sample(random);
         int radius = Mth.ceil(size / 2.0F);
-        int placedCount = 0;
         int randOffsetX = random.nextInt(16);
         int randOffsetY = random.nextInt(16);
         int randOffsetZ = random.nextInt(16);
