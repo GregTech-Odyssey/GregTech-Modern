@@ -40,6 +40,14 @@ public interface IRecipeHandler extends IFilteredHandler {
         return 0;
     }
 
+    /**
+     * 自定义输入仓可提供内容版本，规划到提交之间发生变化时整份预留失效，包括不实扣的催化剂。
+     * 数组仓直接读存储版本，未提供版本的自定义仓仍由 commitInput 自行校验。
+     */
+    default int inputVersion(AEKeyType type) {
+        return 0;
+    }
+
     default boolean commitInput(PlanScratch plan, int member, AEKeyType type) {
         return true;
     }
@@ -68,8 +76,8 @@ public interface IRecipeHandler extends IFilteredHandler {
     default boolean forEachKey(AEKeyType type, KeyVisitor visitor) {
         var inv = storage(type);
         if (inv == null) return false;
-        int size = inv.size();
-        for (int i = 0; i < size; i++) {
+        int high = inv.high();
+        for (int i = 0; i < high; i++) {
             long amount = inv.amountAt(i);
             if (amount > 0 && visitor.visit(inv.rawKeyAt(i), amount)) return true;
         }

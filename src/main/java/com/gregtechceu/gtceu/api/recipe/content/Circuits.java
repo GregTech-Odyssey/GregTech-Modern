@@ -29,6 +29,8 @@ public final class Circuits {
         private static final int UID = IUnique.getUid(ITEM);
 
         static {
+            // 0 是有效电路。带额外 NBT 的非标准键也必须与精确匹配使用相同的未命中值。
+            CONFIGURATIONS.defaultReturnValue(-1);
             for (int i = 0; i <= MAX; i++) {
                 var k = AEItemKey.of(IntCircuitBehaviour.stack(i));
                 KEYS[i] = k;

@@ -17,6 +17,7 @@ public abstract class NotifiableContentHandler extends NotifiableRecipeHandlerTr
     protected boolean isEmpty;
     protected boolean emptyChanged = true;
     protected boolean searchMapChanged = true;
+    private GTRecipeType searchType;
     private int searchGeneration;
     private int searchMapVersion;
 
@@ -40,6 +41,14 @@ public abstract class NotifiableContentHandler extends NotifiableRecipeHandlerTr
 
     protected abstract void fillSearchMap(@NotNull GTRecipeType type, @NotNull IntLongMap map);
 
+    @Override
+    public void onMachineLoad() {
+        super.onMachineLoad();
+        // 读档直接恢复槽位，不会触发正常插取的内容变更回调。
+        emptyChanged = true;
+        searchMapChanged = true;
+    }
+
     public void onContentsChanged() {
         emptyChanged = true;
         searchMapChanged = true;
@@ -58,11 +67,13 @@ public abstract class NotifiableContentHandler extends NotifiableRecipeHandlerTr
     @Override
     public final IntLongMap getSearchMap(@NotNull GTRecipeType type) {
         int generation = GTRecipeType.searchGeneration();
-        if (searchMapChanged || searchGeneration != generation) {
+        if (searchMapChanged || searchGeneration != generation || searchType != type) {
+            searchType = null;
             searchMapChanged = false;
-            searchGeneration = generation;
             searchMap.clear();
             fillSearchMap(type, searchMap);
+            searchGeneration = generation;
+            searchType = type;
             searchMapVersion++;
         }
         return searchMap;

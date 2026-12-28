@@ -39,6 +39,8 @@ public final class PlanScratch {
     long[] outLeft = new long[16];
     long[] itemNeed = new long[16];
     long[] fluidNeed = new long[16];
+    int outBound;
+    boolean outClaimed;
 
     private OverlapParallel overlap;
 

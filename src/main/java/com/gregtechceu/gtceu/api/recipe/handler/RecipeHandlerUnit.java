@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.api.machine.trait.NotifiableContentHandler;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeDefinition;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.api.recipe.RecipeDB;
 import com.gregtechceu.gtceu.api.recipe.content.CircuitIngredient;
 import com.gregtechceu.gtceu.api.recipe.content.Circuits;
 import com.gregtechceu.gtceu.api.recipe.content.ContentList;
@@ -28,6 +29,7 @@ import net.minecraft.world.level.material.Fluid;
 
 import appeng.api.stacks.*;
 import com.gto.recipesearch.IntLongMap;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,6 +84,8 @@ public class RecipeHandlerUnit {
     private int searchStamp;
     private long searchActiveMask;
     private int[] searchKeys;
+    // 当前 intIngredientMap 快照在该不可变 RecipeDB 下无任何候选配方命中时记录，重建映射或切换/重建 DB 时失效
+    private @Nullable RecipeDB searchEmptyDb;
 
     protected RecipeHandlerUnit(IO handlerIO, IMultiPart part, IRecipeHandler... handlers) {
         this.handlerIO = handlerIO;
@@ -116,11 +120,10 @@ public class RecipeHandlerUnit {
         this.fluidStores = stores(fluidHandlers, AEKeyTypes.FLUIDS);
         this.contentHandlers = searchs.toArray(new IRecipeHandler[0]);
         this.allHandlerTraits = traits.toArray(new IRecipeHandlerTrait[0]);
-        boolean cacheable = true;
-        for (var handler : contentHandlers) {
-            if (!(handler instanceof NotifiableContentHandler)) {
+        boolean cacheable = contentHandlers.length <= 64;
+        for (int i = 0; cacheable && i < contentHandlers.length; i++) {
+            if (!(contentHandlers[i] instanceof NotifiableContentHandler)) {
                 cacheable = false;
-                break;
             }
         }
         this.searchCacheable = cacheable;
@@ -241,13 +244,15 @@ public class RecipeHandlerUnit {
                 var h = (NotifiableContentHandler) handlers[i];
                 boolean active = h.isActive();
                 if (active) {
-                    activeMask |= (i < 64 ? 1L << i : 0L);
+                    activeMask |= 1L << i;
                     h.getSearchMap(type);
                     stamp += h.searchMapVersion();
                 }
             }
             if (searchType == type && searchStamp == stamp && searchActiveMask == activeMask) return map;
         }
+        searchType = null;
+        searchEmptyDb = null;
         searchKeys = null;
         map.clear();
         for (var s : handlers) {
@@ -260,6 +265,16 @@ public class RecipeHandlerUnit {
             searchActiveMask = activeMask;
         }
         return map;
+    }
+
+    @ApiStatus.Internal
+    public boolean isSearchEmpty(RecipeDB db, IntLongMap map) {
+        return searchCacheable && searchEmptyDb == db && map == intIngredientMap;
+    }
+
+    @ApiStatus.Internal
+    public void markSearchEmpty(RecipeDB db, IntLongMap map) {
+        if (searchCacheable && map == intIngredientMap) searchEmptyDb = db;
     }
 
     public int[] searchKeys(IntLongMap map) {
@@ -305,6 +320,49 @@ public class RecipeHandlerUnit {
         p.begin(slots);
     }
 
+    // 输入规划只访问 [0, high)，空仓仍记录版本。负偏移表示该仓在规划时已关闭。
+    private void beginInputPlan(PlanScratch p) {
+        var items = itemStores;
+        var fluids = fluidStores;
+        int itemCount = items.length;
+        int fluidCount = fluids.length;
+        p.ensureMembers(itemCount, fluidCount);
+        var offsets = p.itemOffsets;
+        var versions = p.itemVersions;
+        int slots = 0;
+        for (int h = 0; h < itemCount; h++) {
+            if (!itemHandlers[h].isActive()) {
+                offsets[h] = -1;
+                continue;
+            }
+            var inv = items[h];
+            offsets[h] = slots;
+            if (inv != null) {
+                versions[h] = inv.version();
+                slots += inv.high();
+            } else {
+                versions[h] = itemHandlers[h].inputVersion(AEKeyTypes.ITEMS);
+            }
+        }
+        offsets = p.fluidOffsets;
+        versions = p.fluidVersions;
+        for (int h = 0; h < fluidCount; h++) {
+            if (!fluidHandlers[h].isActive()) {
+                offsets[h] = -1;
+                continue;
+            }
+            var inv = fluids[h];
+            offsets[h] = slots;
+            if (inv != null) {
+                versions[h] = inv.version();
+                slots += inv.high();
+            } else {
+                versions[h] = fluidHandlers[h].inputVersion(AEKeyTypes.FLUIDS);
+            }
+        }
+        p.begin(slots);
+    }
+
     private static boolean planInputList(PlanScratch p, ContentList list, IRecipeHandler[] members, KeyInventory<?>[] stores, int[] offsets, AEKeyType type, long @Nullable [] needs, byte fluidFlag, long scale, boolean emptyRecipe) {
         int n = list.size();
         if (n == 0) return true;
@@ -318,13 +376,15 @@ public class RecipeHandlerUnit {
             var ing = list.ingredient(i);
             byte flags = consume ? (byte) (fluidFlag | PlanScratch.FLAG_CONSUME) : fluidFlag;
             for (int h = 0; h < memberCount && need > 0; h++) {
+                if (offsets[h] < 0) continue;
                 var m = members[h];
-                if (!m.isActive()) continue;
                 if (consume && m.isNotConsumable()) continue;
                 if (emptyRecipe && m.isOnlyRecipe()) continue;
                 var inv = stores[h];
                 if (inv == null) {
                     need -= m.reserveInput(p, h, type, i, ing, need, consume);
+                } else if (inv.high() == 0) {
+                    continue;
                 } else if (!consume && m.isPresenceOnly()) {
                     if (sumArray(inv, ing, 1) > 0) need = 0;
                 } else {
@@ -337,70 +397,65 @@ public class RecipeHandlerUnit {
     }
 
     private static long reserveArray(PlanScratch p, int member, int offset, KeyInventory<?> inv, KeyIngredient ing, int entry, long need, byte flags) {
+        int high = inv.high();
+        if (high == 0) return 0;
         Object o = ing;
-        if (o instanceof AEItemKey k) return k.hasTag() ? reserveKey(p, member, offset, inv, k, entry, need, flags) : reserveUid(p, member, offset, inv, k.uid, entry, need, flags);
-        if (o instanceof AEFluidKey k) return k.hasTag() ? reserveKey(p, member, offset, inv, k, entry, need, flags) : reserveUid(p, member, offset, inv, k.uid, entry, need, flags);
-        if (o instanceof ItemTagIngredient t) return reserveItemTag(p, member, offset, inv, t.tag, entry, need, flags);
-        if (o instanceof FluidTagIngredient t) return reserveFluidTag(p, member, offset, inv, t.tag, entry, need, flags);
-        if (o instanceof CircuitIngredient c) return reserveCircuit(p, member, offset, inv, c.config, entry, need, flags);
-        return reserveTest(p, member, offset, inv, ing, entry, need, flags);
+        if (o instanceof AEItemKey k) return k.hasTag() ? reserveKey(p, member, offset, inv, high, k, entry, need, flags) : reserveUid(p, member, offset, inv, high, k, k.uid, entry, need, flags);
+        if (o instanceof AEFluidKey k) return k.hasTag() ? reserveKey(p, member, offset, inv, high, k, entry, need, flags) : reserveUid(p, member, offset, inv, high, k, k.uid, entry, need, flags);
+        if (o instanceof ItemTagIngredient t) return reserveItemTag(p, member, offset, inv, high, t.tag, entry, need, flags);
+        if (o instanceof FluidTagIngredient t) return reserveFluidTag(p, member, offset, inv, high, t.tag, entry, need, flags);
+        if (o instanceof CircuitIngredient c) return reserveKey(p, member, offset, inv, high, Circuits.key(c.config), entry, need, flags);
+        return reserveTest(p, member, offset, inv, high, ing, entry, need, flags);
     }
 
-    private static long reserveKey(PlanScratch p, int member, int offset, KeyInventory<?> inv, AEKey key, int entry, long need, byte flags) {
-        int size = inv.size();
+    private static long reserveKey(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, AEKey key, int entry, long need, byte flags) {
+        if (inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            return s >= 0 ? take(p, member, offset + s, s, inv.amountAt(s), need, entry, flags) : 0;
+        }
         long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
+        for (int s = 0; s < high && got < need; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && inv.rawKeyAt(s) == key) got += take(p, member, offset + s, s, a, need - got, entry, flags);
         }
         return got;
     }
 
-    private static long reserveUid(PlanScratch p, int member, int offset, KeyInventory<?> inv, int uid, int entry, long need, byte flags) {
-        int size = inv.size();
+    private static long reserveUid(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, AEKey key, int uid, int entry, long need, byte flags) {
+        // 无标签原料也匹配同 UID 的带标签物品。存在多个候选时必须按槽序预留，与无索引仓一致。
+        if (inv.hasIndex() && !inv.hasTagged()) {
+            int s = inv.indexOf(key);
+            return s >= 0 ? take(p, member, offset + s, s, inv.amountAt(s), need, entry, flags) : 0;
+        }
         long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
+        for (int s = 0; s < high && got < need; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && inv.uidAt(s) == uid) got += take(p, member, offset + s, s, a, need - got, entry, flags);
         }
         return got;
     }
 
-    private static long reserveItemTag(PlanScratch p, int member, int offset, KeyInventory<?> inv, TagKey<Item> tag, int entry, long need, byte flags) {
-        int size = inv.size();
+    private static long reserveItemTag(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, TagKey<Item> tag, int entry, long need, byte flags) {
         long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
+        for (int s = 0; s < high && got < need; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ((AEItemKey) inv.rawKeyAt(s)).item.builtInRegistryHolder().is(tag)) got += take(p, member, offset + s, s, a, need - got, entry, flags);
         }
         return got;
     }
 
-    private static long reserveFluidTag(PlanScratch p, int member, int offset, KeyInventory<?> inv, TagKey<Fluid> tag, int entry, long need, byte flags) {
-        int size = inv.size();
+    private static long reserveFluidTag(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, TagKey<Fluid> tag, int entry, long need, byte flags) {
         long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
+        for (int s = 0; s < high && got < need; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ((AEFluidKey) inv.rawKeyAt(s)).fluid.is(tag)) got += take(p, member, offset + s, s, a, need - got, entry, flags);
         }
         return got;
     }
 
-    private static long reserveCircuit(PlanScratch p, int member, int offset, KeyInventory<?> inv, int config, int entry, long need, byte flags) {
-        int size = inv.size();
-        int uid = Circuits.uid();
+    private static long reserveTest(PlanScratch p, int member, int offset, KeyInventory<?> inv, int high, KeyIngredient ing, int entry, long need, byte flags) {
         long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
-            long a = inv.amountAt(s);
-            if (a > 0 && inv.uidAt(s) == uid && Circuits.key(config) == inv.rawKeyAt(s)) got += take(p, member, offset + s, s, a, need - got, entry, flags);
-        }
-        return got;
-    }
-
-    private static long reserveTest(PlanScratch p, int member, int offset, KeyInventory<?> inv, KeyIngredient ing, int entry, long need, byte flags) {
-        int size = inv.size();
-        long got = 0;
-        for (int s = 0; s < size && got < need; s++) {
+        for (int s = 0; s < high && got < need; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ing.test(inv.rawKeyAt(s))) got += take(p, member, offset + s, s, a, need - got, entry, flags);
         }
@@ -417,19 +472,24 @@ public class RecipeHandlerUnit {
     }
 
     private static long sumArray(KeyInventory<?> inv, KeyIngredient ing, long stop) {
+        int high = inv.high();
+        if (high == 0) return 0;
         Object o = ing;
-        if (o instanceof AEItemKey k) return k.hasTag() ? sumKey(inv, k, stop) : sumUid(inv, k.uid, stop);
-        if (o instanceof AEFluidKey k) return k.hasTag() ? sumKey(inv, k, stop) : sumUid(inv, k.uid, stop);
-        if (o instanceof ItemTagIngredient t) return sumItemTag(inv, t.tag, stop);
-        if (o instanceof FluidTagIngredient t) return sumFluidTag(inv, t.tag, stop);
-        if (o instanceof CircuitIngredient c) return sumCircuit(inv, c.config, stop);
-        return sumTest(inv, ing, stop);
+        if (o instanceof AEItemKey k) return k.hasTag() ? sumKey(inv, high, k, stop) : sumUid(inv, high, k, k.uid, stop);
+        if (o instanceof AEFluidKey k) return k.hasTag() ? sumKey(inv, high, k, stop) : sumUid(inv, high, k, k.uid, stop);
+        if (o instanceof ItemTagIngredient t) return sumItemTag(inv, high, t.tag, stop);
+        if (o instanceof FluidTagIngredient t) return sumFluidTag(inv, high, t.tag, stop);
+        if (o instanceof CircuitIngredient c) return sumKey(inv, high, Circuits.key(c.config), stop);
+        return sumTest(inv, high, ing, stop);
     }
 
-    private static long sumKey(KeyInventory<?> inv, AEKey key, long stop) {
-        int size = inv.size();
+    private static long sumKey(KeyInventory<?> inv, int high, AEKey key, long stop) {
+        if (inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            return s >= 0 ? inv.amountAt(s) : 0;
+        }
         long sum = 0;
-        for (int s = 0; s < size; s++) {
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && inv.rawKeyAt(s) == key) {
                 sum = Keys.add(sum, a);
@@ -439,10 +499,26 @@ public class RecipeHandlerUnit {
         return sum;
     }
 
-    private static long sumUid(KeyInventory<?> inv, int uid, long stop) {
-        int size = inv.size();
+    private static long sumUid(KeyInventory<?> inv, int high, AEKey key, int uid, long stop) {
+        if (inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            if (!inv.hasTagged()) {
+                return s >= 0 ? inv.amountAt(s) : 0;
+            }
+            long sum = s >= 0 ? inv.amountAt(s) : 0;
+            if (sum >= stop) return sum;
+            for (int i = 0; i < high; i++) {
+                if (i == s) continue;
+                long a = inv.amountAt(i);
+                if (a > 0 && inv.uidAt(i) == uid) {
+                    sum = Keys.add(sum, a);
+                    if (sum >= stop) break;
+                }
+            }
+            return sum;
+        }
         long sum = 0;
-        for (int s = 0; s < size; s++) {
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && inv.uidAt(s) == uid) {
                 sum = Keys.add(sum, a);
@@ -452,10 +528,9 @@ public class RecipeHandlerUnit {
         return sum;
     }
 
-    private static long sumItemTag(KeyInventory<?> inv, TagKey<Item> tag, long stop) {
-        int size = inv.size();
+    private static long sumItemTag(KeyInventory<?> inv, int high, TagKey<Item> tag, long stop) {
         long sum = 0;
-        for (int s = 0; s < size; s++) {
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ((AEItemKey) inv.rawKeyAt(s)).item.builtInRegistryHolder().is(tag)) {
                 sum = Keys.add(sum, a);
@@ -465,10 +540,9 @@ public class RecipeHandlerUnit {
         return sum;
     }
 
-    private static long sumFluidTag(KeyInventory<?> inv, TagKey<Fluid> tag, long stop) {
-        int size = inv.size();
+    private static long sumFluidTag(KeyInventory<?> inv, int high, TagKey<Fluid> tag, long stop) {
         long sum = 0;
-        for (int s = 0; s < size; s++) {
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ((AEFluidKey) inv.rawKeyAt(s)).fluid.is(tag)) {
                 sum = Keys.add(sum, a);
@@ -478,24 +552,9 @@ public class RecipeHandlerUnit {
         return sum;
     }
 
-    private static long sumCircuit(KeyInventory<?> inv, int config, long stop) {
-        int size = inv.size();
-        int uid = Circuits.uid();
+    private static long sumTest(KeyInventory<?> inv, int high, KeyIngredient ing, long stop) {
         long sum = 0;
-        for (int s = 0; s < size; s++) {
-            long a = inv.amountAt(s);
-            if (a > 0 && inv.uidAt(s) == uid && Circuits.key(config) == inv.rawKeyAt(s)) {
-                sum = Keys.add(sum, a);
-                if (sum >= stop) break;
-            }
-        }
-        return sum;
-    }
-
-    private static long sumTest(KeyInventory<?> inv, KeyIngredient ing, long stop) {
-        int size = inv.size();
-        long sum = 0;
-        for (int s = 0; s < size; s++) {
+        for (int s = 0; s < high; s++) {
             long a = inv.amountAt(s);
             if (a > 0 && ing.test(inv.rawKeyAt(s))) {
                 sum = Keys.add(sum, a);
@@ -506,9 +565,24 @@ public class RecipeHandlerUnit {
     }
 
     public boolean planInputs(GTRecipe recipe, PlanScratch p, long scale, boolean rolled) {
-        beginPlan(p);
+        beginInputPlan(p);
         boolean emptyRecipe = recipe == GTRecipe.EMPTY;
-        return planInputList(p, recipe.itemInputs, itemHandlers, itemStores, p.itemOffsets, AEKeyTypes.ITEMS, rolled ? p.itemNeed : null, (byte) 0, scale, emptyRecipe) &&
+        var items = recipe.itemInputs;
+        if (itemStores.length == 1 && items.size() == 1 && recipe.fluidInputs.isEmpty() && !emptyRecipe &&
+                items.isConsumable(0) && itemStores[0] != null && (Object) items.ingredient(0) instanceof AEItemKey key) {
+            long need = rolled ? p.itemNeed[0] : items.effective(0, scale);
+            if (need <= 0) return true;
+            if (p.itemOffsets[0] < 0 || itemHandlers[0].isNotConsumable()) return false;
+            var inv = itemStores[0];
+            // 单项输入没有更早的预留。先看首槽，避免后面的无标签键抢先，跨槽仍按原顺序预留。
+            if (inv.high() > 0 && inv.amountAt(0) >= need && (key.hasTag() ? inv.rawKeyAt(0) == key : inv.uidAt(0) == key.uid)) {
+                p.addReserved(0, need);
+                p.log(0, 0, 0, need, PlanScratch.FLAG_CONSUME);
+                return true;
+            }
+            return reserveArray(p, 0, 0, inv, items.ingredient(0), 0, need, PlanScratch.FLAG_CONSUME) == need;
+        }
+        return planInputList(p, items, itemHandlers, itemStores, p.itemOffsets, AEKeyTypes.ITEMS, rolled ? p.itemNeed : null, (byte) 0, scale, emptyRecipe) &&
                 planInputList(p, recipe.fluidInputs, fluidHandlers, fluidStores, p.fluidOffsets, AEKeyTypes.FLUIDS, rolled ? p.fluidNeed : null, PlanScratch.FLAG_FLUID, scale, emptyRecipe);
     }
 
@@ -556,20 +630,23 @@ public class RecipeHandlerUnit {
         for (int h = 0; h < items.length; h++) {
             var m = items[h];
             if (m.isLossyRollback() != lossy || stores[h] != null || !hasLogs(p, h, false)) continue;
-            if (!m.commitInput(p, h, AEKeyTypes.ITEMS)) {
+            if (!m.isActive() || m.inputVersion(AEKeyTypes.ITEMS) != p.itemVersions[h] || !m.commitInput(p, h, AEKeyTypes.ITEMS)) {
                 rollback(p, lossy, h - 1, -1);
                 return false;
             }
+            // 实扣会改变版本，后续校验仍需覆盖只作催化剂的仓和其他成员触发的变更。
+            p.itemVersions[h] = m.inputVersion(AEKeyTypes.ITEMS);
         }
         var fluids = fluidHandlers;
         stores = fluidStores;
         for (int h = 0; h < fluids.length; h++) {
             var m = fluids[h];
             if (m.isLossyRollback() != lossy || stores[h] != null || !hasLogs(p, h, true)) continue;
-            if (!m.commitInput(p, h, AEKeyTypes.FLUIDS)) {
+            if (!m.isActive() || m.inputVersion(AEKeyTypes.FLUIDS) != p.fluidVersions[h] || !m.commitInput(p, h, AEKeyTypes.FLUIDS)) {
                 rollback(p, lossy, items.length - 1, h - 1);
                 return false;
             }
+            p.fluidVersions[h] = m.inputVersion(AEKeyTypes.FLUIDS);
         }
         return true;
     }
@@ -601,17 +678,19 @@ public class RecipeHandlerUnit {
         var versions = p.itemVersions;
         var members = itemHandlers;
         for (int h = 0; h < stores.length; h++) {
-            if (!members[h].isActive()) continue;
+            if (p.itemOffsets[h] < 0) continue;
+            if (!members[h].isActive()) return false;
             var inv = stores[h];
-            if (inv != null && inv.version() != versions[h]) return false;
+            if ((inv != null ? inv.version() : members[h].inputVersion(AEKeyTypes.ITEMS)) != versions[h]) return false;
         }
         stores = fluidStores;
         versions = p.fluidVersions;
         members = fluidHandlers;
         for (int h = 0; h < stores.length; h++) {
-            if (!members[h].isActive()) continue;
+            if (p.fluidOffsets[h] < 0) continue;
+            if (!members[h].isActive()) return false;
             var inv = stores[h];
-            if (inv != null && inv.version() != versions[h]) return false;
+            if ((inv != null ? inv.version() : members[h].inputVersion(AEKeyTypes.FLUIDS)) != versions[h]) return false;
         }
         return true;
     }
@@ -707,7 +786,9 @@ public class RecipeHandlerUnit {
                 continue;
             }
             int size = inv.size();
+            int high = inv.high();
             boolean unique = inv.isUniqueKeys();
+            boolean indexed = inv.hasIndex();
             int spill = 0;
             for (int i = 0; i < n; i++) {
                 if (!activeOutput(list, i)) continue;
@@ -717,23 +798,48 @@ public class RecipeHandlerUnit {
                 long c = 0;
                 long empty = 0;
                 boolean hasSlot = false;
-                for (int s = 0; s < size; s++) {
-                    long stored = inv.amountAt(s);
-                    if (stored > 0) {
-                        if (inv.rawKeyAt(s) == key) {
-                            hasSlot = true;
-                            long space = limit - stored;
-                            if (space > 0) c = saturatedAdd(c, space);
+                boolean unrestricted = inv.unrestrictedEmpty(key);
+                if (indexed) {
+                    int s = inv.indexOf(key);
+                    if (s >= 0) {
+                        hasSlot = true;
+                        long space = limit - inv.amountAt(s);
+                        if (space > 0) c = space;
+                    }
+                } else {
+                    for (int s = 0; s < high; s++) {
+                        long stored = inv.amountAt(s);
+                        if (stored > 0) {
+                            if (inv.rawKeyAt(s) == key) {
+                                hasSlot = true;
+                                long space = limit - stored;
+                                if (space > 0) c = saturatedAdd(c, space);
+                            }
+                        } else if (!unique && (unrestricted || inv.acceptsEmpty(s, key))) {
+                            empty++;
                         }
-                    } else if (!unique && inv.acceptsEmpty(s, key)) {
-                        empty++;
                     }
                 }
-                if (unique && !hasSlot) {
-                    for (int s = 0; s < size; s++) {
-                        if (inv.amountAt(s) <= 0 && inv.acceptsEmpty(s, key)) {
+                if (unique) {
+                    if (!hasSlot) {
+                        if (high < size && unrestricted) {
                             empty = 1;
-                            break;
+                        } else {
+                            int lim = unrestricted ? high : size;
+                            for (int s = 0; s < lim; s++) {
+                                if (inv.amountAt(s) <= 0 && (unrestricted || inv.acceptsEmpty(s, key))) {
+                                    empty = 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } else if (high < size) {
+                    if (unrestricted) {
+                        empty += size - high;
+                    } else {
+                        for (int s = high; s < size; s++) {
+                            if (inv.acceptsEmpty(s, key)) empty++;
                         }
                     }
                 }
@@ -776,6 +882,10 @@ public class RecipeHandlerUnit {
             var m = members[h];
             if (!m.isActive()) continue;
             var inv = stores[h];
+            if (inv != null) {
+                p.outBound = inv.high();
+                p.outClaimed = false;
+            }
             boolean remaining = false;
             for (int i = 0; i < n; i++) {
                 long l = left[i];
@@ -800,31 +910,49 @@ public class RecipeHandlerUnit {
         boolean unique = inv.isUniqueKeys();
         long left = amount;
         boolean hasSlot = false;
-        for (int s = 0; s < size && left > 0; s++) {
-            int idx = offset + s;
-            long stored = inv.amountAt(s);
-            boolean same;
-            if (stored > 0) {
-                same = inv.rawKeyAt(s) == key;
-            } else {
-                int c = p.claim(idx);
-                same = c > 0 && list.outputKey(c - 1) == key;
+        if (!p.outClaimed && inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            if (s >= 0) {
+                hasSlot = true;
+                int idx = offset + s;
+                long space = limit - inv.amountAt(s) - p.reserved(idx);
+                if (space > 0) {
+                    long t = left < space ? left : space;
+                    p.addReserved(idx, t);
+                    left -= t;
+                }
             }
-            if (!same) continue;
-            hasSlot = true;
-            long space = limit - stored - p.reserved(idx);
-            if (space <= 0) continue;
-            long t = left < space ? left : space;
-            p.addReserved(idx, t);
-            left -= t;
+        } else {
+            int bound = p.outBound;
+            for (int s = 0; s < bound && left > 0; s++) {
+                int idx = offset + s;
+                long stored = inv.amountAt(s);
+                boolean same;
+                if (stored > 0) {
+                    same = inv.rawKeyAt(s) == key;
+                } else {
+                    int c = p.claim(idx);
+                    same = c > 0 && list.outputKey(c - 1) == key;
+                }
+                if (!same) continue;
+                hasSlot = true;
+                long space = limit - stored - p.reserved(idx);
+                if (space <= 0) continue;
+                long t = left < space ? left : space;
+                p.addReserved(idx, t);
+                left -= t;
+            }
         }
         if (left > 0 && !(hasSlot && unique)) {
+            boolean unrestricted = inv.unrestrictedEmpty(key);
             for (int s = 0; s < size && left > 0; s++) {
                 int idx = offset + s;
-                if (inv.amountAt(s) > 0 || p.claim(idx) > 0 || !inv.acceptsEmpty(s, key)) continue;
+                if (inv.amountAt(s) > 0 || p.claim(idx) > 0 || (!unrestricted && !inv.acceptsEmpty(s, key))) continue;
                 long t = left < limit ? left : limit;
                 p.setClaim(idx, entry + 1);
                 p.addReserved(idx, t);
+                p.outClaimed = true;
+                if (s >= p.outBound) p.outBound = s + 1;
                 left -= t;
                 if (unique) break;
             }
@@ -866,23 +994,38 @@ public class RecipeHandlerUnit {
         long limit = inv.limitFor(key);
         if (limit <= 0) return 0;
         int size = inv.size();
+        int high = inv.high();
         boolean unique = inv.isUniqueKeys();
         long left = amount;
         boolean hasSlot = false;
-        for (int s = 0; s < size && left > 0; s++) {
-            long stored = inv.amountAt(s);
-            if (stored > 0 && inv.rawKeyAt(s) == key) {
+        if (inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            if (s >= 0) {
                 hasSlot = true;
-                long space = limit - stored;
-                if (space <= 0) continue;
-                long t = left < space ? left : space;
-                inv.insertQuiet(s, key, t);
-                left -= t;
+                long space = limit - inv.amountAt(s);
+                if (space > 0) {
+                    long t = left < space ? left : space;
+                    inv.insertQuiet(s, key, t);
+                    left -= t;
+                }
+            }
+        } else {
+            for (int s = 0; s < high && left > 0; s++) {
+                long stored = inv.amountAt(s);
+                if (stored > 0 && inv.rawKeyAt(s) == key) {
+                    hasSlot = true;
+                    long space = limit - stored;
+                    if (space <= 0) continue;
+                    long t = left < space ? left : space;
+                    inv.insertQuiet(s, key, t);
+                    left -= t;
+                }
             }
         }
         if (left > 0 && !(hasSlot && unique)) {
+            boolean unrestricted = inv.unrestrictedEmpty(key);
             for (int s = 0; s < size && left > 0; s++) {
-                if (inv.amountAt(s) > 0 || !inv.acceptsEmpty(s, key)) continue;
+                if (inv.amountAt(s) > 0 || (!unrestricted && !inv.acceptsEmpty(s, key))) continue;
                 long t = left < limit ? left : limit;
                 inv.insertQuiet(s, key, t);
                 left -= t;
@@ -937,6 +1080,8 @@ public class RecipeHandlerUnit {
             var inv = stores[h];
             if (inv == null) {
                 avail = Keys.add(avail, m.available(type, ing));
+            } else if (inv.high() == 0) {
+                continue;
             } else if (!consume && m.isPresenceOnly()) {
                 if (sumArray(inv, ing, 1) > 0) avail = Long.MAX_VALUE;
             } else {
@@ -955,7 +1100,7 @@ public class RecipeHandlerUnit {
         if (amount <= 0) return true;
         var p = PlanScratch.acquire();
         try {
-            beginPlan(p);
+            beginInputPlan(p);
             boolean fluid = ing.isFluid();
             var members = fluid ? fluidHandlers : itemHandlers;
             var stores = fluid ? fluidStores : itemStores;
@@ -965,9 +1110,14 @@ public class RecipeHandlerUnit {
             long need = amount;
             for (int h = 0; h < members.length && need > 0; h++) {
                 var m = members[h];
-                if (!m.isActive() || m.isNotConsumable() || m.isOnlyRecipe()) continue;
+                if (offsets[h] < 0 || m.isNotConsumable() || m.isOnlyRecipe()) continue;
                 var inv = stores[h];
-                need -= inv != null ? reserveArray(p, h, offsets[h], inv, ing, 0, need, flags) : m.reserveInput(p, h, type, 0, ing, need, true);
+                if (inv != null) {
+                    if (inv.high() == 0) continue;
+                    need -= reserveArray(p, h, offsets[h], inv, ing, 0, need, flags);
+                } else {
+                    need -= m.reserveInput(p, h, type, 0, ing, need, true);
+                }
             }
             boolean ok = need <= 0;
             if (ok && !simulate) {
@@ -991,7 +1141,12 @@ public class RecipeHandlerUnit {
             if (!m.isActive()) continue;
             if (consumable && m.isNotConsumable()) continue;
             var inv = stores[h];
-            total = Keys.add(total, inv != null ? sumArray(inv, ing, Long.MAX_VALUE) : m.available(type, ing));
+            if (inv != null) {
+                if (inv.high() == 0) continue;
+                total = Keys.add(total, sumArray(inv, ing, Long.MAX_VALUE));
+            } else {
+                total = Keys.add(total, m.available(type, ing));
+            }
         }
         return total;
     }
@@ -1048,20 +1203,31 @@ public class RecipeHandlerUnit {
         long limit = inv.limitFor(key);
         if (limit <= 0) return 0;
         int size = inv.size();
+        int high = inv.high();
         boolean unique = inv.isUniqueKeys();
         long left = amount;
         boolean hasSlot = false;
-        for (int s = 0; s < size && left > 0; s++) {
-            long stored = inv.amountAt(s);
-            if (stored > 0 && inv.rawKeyAt(s) == key) {
+        if (inv.hasIndex()) {
+            int s = inv.indexOf(key);
+            if (s >= 0) {
                 hasSlot = true;
-                long space = limit - stored;
+                long space = limit - inv.amountAt(s);
                 if (space > 0) left -= Math.min(left, space);
+            }
+        } else {
+            for (int s = 0; s < high && left > 0; s++) {
+                long stored = inv.amountAt(s);
+                if (stored > 0 && inv.rawKeyAt(s) == key) {
+                    hasSlot = true;
+                    long space = limit - stored;
+                    if (space > 0) left -= Math.min(left, space);
+                }
             }
         }
         if (left > 0 && !(hasSlot && unique)) {
+            boolean unrestricted = inv.unrestrictedEmpty(key);
             for (int s = 0; s < size && left > 0; s++) {
-                if (inv.amountAt(s) > 0 || !inv.acceptsEmpty(s, key)) continue;
+                if (inv.amountAt(s) > 0 || (!unrestricted && !inv.acceptsEmpty(s, key))) continue;
                 left -= Math.min(left, limit);
                 if (unique) break;
             }
@@ -1130,7 +1296,7 @@ public class RecipeHandlerUnit {
     }
 
     public boolean matchCircuit(int configuration) {
-        return getCircuit(false, configuration) >= 0;
+        return configuration >= 0 && configuration <= Circuits.MAX && getCircuit(false, configuration) >= 0;
     }
 
     public int getCircuit(boolean sum) {
@@ -1141,14 +1307,20 @@ public class RecipeHandlerUnit {
         int circuit = 0;
         boolean found = false;
         int circuitUid = Circuits.uid();
+        var wantedKey = wanted >= 0 ? Circuits.key(wanted) : null;
         var members = itemHandlers;
         var stores = itemStores;
         for (int h = 0; h < members.length; h++) {
             if (!members[h].isActive() || !members[h].isNotConsumable()) continue;
             var inv = stores[h];
             if (inv == null) continue;
-            int size = inv.size();
-            for (int s = 0; s < size; s++) {
+            int high = inv.high();
+            if (high == 0) continue;
+            if (wanted >= 0 && inv.hasIndex()) {
+                if (inv.indexOf(wantedKey) >= 0) return wanted;
+                continue;
+            }
+            for (int s = 0; s < high; s++) {
                 if (inv.amountAt(s) <= 0 || inv.uidAt(s) != circuitUid) continue;
                 int c = Circuits.configOf(((AEItemKey) inv.rawKeyAt(s)));
                 if (wanted >= 0) {

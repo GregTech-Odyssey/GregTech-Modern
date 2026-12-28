@@ -223,7 +223,7 @@ public interface KeyIngredient {
         Object o = ing;
         if (o instanceof AEItemKey ik) return ik.hasTag() ? ik.matches(stack) : stack.getItem() == ik.item;
         if (o instanceof ItemTagIngredient t) return stack.is(t.tag);
-        if (o instanceof CircuitIngredient c) return Circuits.configOf(stack) == c.config;
+        if (o instanceof CircuitIngredient c) return c.key().matches(stack);
         if (o instanceof UnionIngredient u) return u.matches(stack.getItem());
         if (o instanceof PredicateIngredient p) return p.ingredient.test(stack);
         var k = AEItemKey.of(stack);
