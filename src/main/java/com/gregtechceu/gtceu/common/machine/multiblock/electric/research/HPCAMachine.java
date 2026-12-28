@@ -370,6 +370,8 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
             computationProviders.clear();
             numBridges = 0;
             allocationClosed = allocatedCWUt > 0;
+            cachedCWUt = 0;
+            cachedEUt = 0;
             maxCWUt = 0;
             maxCoolingDemand = 0;
             upkeepEUt = 0;
