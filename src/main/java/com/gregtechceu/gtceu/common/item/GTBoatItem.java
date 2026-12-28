@@ -43,7 +43,6 @@ public class GTBoatItem extends Item {
             return InteractionResultHolder.pass(itemstack);
         } else {
             Vec3 vec3 = player.getViewVector(1.0F);
-            double d0 = 5.0;
             List<Entity> list = level.getEntities(player,
                     player.getBoundingBox().expandTowards(vec3.scale(5.0)).inflate(1.0), ENTITY_PREDICATE);
             if (!list.isEmpty()) {

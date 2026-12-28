@@ -62,6 +62,14 @@ public class VirtualEnderRegistry extends SavedData {
         return getRegistry(owner).contains(type, name);
     }
 
+    /**
+     * Resolves the stored key for an eight-digit color without merging legacy channels.
+     * Use on the server when binding a cover. A miss may scan this owner's entries of the given type.
+     */
+    public String resolveChannelName(@Nullable UUID owner, EntryTypes<?> type, String prefix, String color) {
+        return getRegistry(owner).resolveChannelName(type, prefix, color);
+    }
+
     public @NotNull <T extends VirtualEntry> T getOrCreateEntry(@Nullable UUID owner, EntryTypes<T> type, String name) {
         if (!hasEntry(owner, type, name)) addEntry(owner, name, type.createInstance());
         return getEntry(owner, type, name);

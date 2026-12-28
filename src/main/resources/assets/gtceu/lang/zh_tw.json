@@ -2329,7 +2329,7 @@
     "cover.ender_link.ui.current": "目前",
     "cover.ender_link.ui.already_current": "已是目前頻道",
     "cover.ender_link.ui.no_description": "無描述",
-    "cover.ender_link.ui.clear_description": "清除頻道描述",
+    "cover.ender_link.ui.clear_description": "清除描述，閒置且無庫存的頻道將被刪除",
     "cover.ender_link.ui.empty": "空",
     "cover.ender_link.ui.fluid": "流體",
     "cover.ender_link.ui.amount": "存量",

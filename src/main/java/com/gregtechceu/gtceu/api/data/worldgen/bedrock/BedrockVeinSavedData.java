@@ -22,7 +22,9 @@ import com.gto.datasynclib.datastream.codec.StreamCodec;
 import com.gto.datasynclib.util.ByteBufCodecExtends;
 import com.gto.datasynclib.util.FileUtil;
 import io.netty.buffer.Unpooled;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import org.jetbrains.annotations.ApiStatus;
@@ -51,11 +53,15 @@ public final class BedrockVeinSavedData<D extends BedrockVeinDefinition> extends
             ByteBufCodecs.VAR_INT_ARRAY, Stored::operations,
             Stored::new);
 
+    // 仅淘汰能按种子和坐标重算的结果。实际矿脉的产量和剩余次数始终保留在 veins。
+    private static final int QUERY_CACHE_SIZE = 4096;
+
     private final BedrockVeinKind<D> kind;
     private final ServerLevel level;
     private final Long2ObjectOpenHashMap<BedrockVeinEntry<D>> veins = new Long2ObjectOpenHashMap<>();
     private final Reference2IntOpenHashMap<Holder<Biome>> totalWeights = new Reference2IntOpenHashMap<>();
-    private final Long2ObjectOpenHashMap<D> origins = new Long2ObjectOpenHashMap<>();
+    private final LongLinkedOpenHashSet emptyChunks = new LongLinkedOpenHashSet();
+    private final Long2ObjectLinkedOpenHashMap<D> origins = new Long2ObjectLinkedOpenHashMap<>();
 
     private record Stored(List<ResourceLocation> palette, long[] positions, int[] veins, int[] yields, int[] operations) {}
 
@@ -82,10 +88,7 @@ public final class BedrockVeinSavedData<D extends BedrockVeinDefinition> extends
 
     @Override
     public CompoundTag save(CompoundTag nbt) {
-        int size = 0;
-        for (var it = veins.values().iterator(); it.hasNext();) {
-            if (it.next().definition() != null) size++;
-        }
+        int size = veins.size();
         var palette = new ObjectArrayList<ResourceLocation>();
         var index = new Reference2IntOpenHashMap<D>();
         index.defaultReturnValue(-1);
@@ -95,7 +98,6 @@ public final class BedrockVeinSavedData<D extends BedrockVeinDefinition> extends
             var entry = it.next();
             var vein = entry.getValue();
             var definition = vein.definition();
-            if (definition == null) continue;
             int id = index.getInt(definition);
             if (id < 0) {
                 id = palette.size();
@@ -140,13 +142,13 @@ public final class BedrockVeinSavedData<D extends BedrockVeinDefinition> extends
         long pos = ChunkPos.asLong(chunkX, chunkZ);
         var entry = veins.get(pos);
         if (entry != null) return entry;
+        if (emptyChunks.contains(pos)) return BedrockVeinEntry.empty();
         kind.layout().generate(this, chunkX, chunkZ);
         entry = veins.get(pos);
-        if (entry == null) {
-            entry = BedrockVeinEntry.empty();
-            veins.put(pos, entry);
-        }
-        return entry;
+        if (entry != null) return entry;
+        if (emptyChunks.size() == QUERY_CACHE_SIZE) emptyChunks.removeFirstLong();
+        emptyChunks.add(pos);
+        return BedrockVeinEntry.empty();
     }
 
     @Nullable
@@ -184,6 +186,7 @@ public final class BedrockVeinSavedData<D extends BedrockVeinDefinition> extends
         var definition = origins.get(pos);
         if (definition == null && !origins.containsKey(pos)) {
             definition = selectDefinition(Math.floorDiv(chunkX, groupSize), Math.floorDiv(chunkZ, groupSize), chunkX, chunkZ);
+            if (origins.size() == QUERY_CACHE_SIZE) origins.removeFirst();
             origins.put(pos, definition);
         }
         return definition;

@@ -230,26 +230,10 @@ public class TankWidget extends Widget implements IRecipeIngredientSlot, IConfig
         return List.of(lastFluidInTank);
     }
 
-    private List<Object> getXEIIngredients(CycleFluidStackHandler handler, int index) {
-        FluidStackList stackList = handler.getStackList(index);
-        if (GTCEu.Mods.isEMILoaded()) {
-            return EMICallWrapper.getEMIIngredients(stackList, getXEIChance());
-        }
-        return Collections.emptyList();
-    }
-
     private List<Object> getXEIIngredientsClickable(CycleFluidStackHandler handler, int index) {
         FluidStackList stackList = handler.getStackList(index);
         if (GTCEu.Mods.isEMILoaded()) {
             return EMICallWrapper.getEMIIngredients(stackList, getXEIChance());
-        }
-        return Collections.emptyList();
-    }
-
-    private List<Object> getXEIIngredients(CycleFluidEntryHandler handler, int index) {
-        FluidEntryList entryList = handler.getEntry(index);
-        if (GTCEu.Mods.isEMILoaded()) {
-            return EMICallWrapper.getEMIIngredients(entryList, getXEIChance());
         }
         return Collections.emptyList();
     }
