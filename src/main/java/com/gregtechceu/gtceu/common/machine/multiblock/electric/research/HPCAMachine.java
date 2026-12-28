@@ -172,6 +172,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     public void tick() {
         if (isWorkingEnabled()) {
+            long previousEUt = hpcaHandler.cachedEUt;
             hpcaHandler.tick(getOffsetTimer());
             // 本刻先于扣电失败发出的算力也要结算。重试只追缴已交付的费用，不累加空载费。
             long previousDebt = unpaidEU;
@@ -181,8 +182,10 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
             if (useEnergy(hpcaHandler.cachedEUt, false)) {
                 unpaidEU = 0;
                 getRecipeLogic().setStatus(RecipeLogic.WORKING);
-            } else if (!getRecipeLogic().isWaiting()) {
-                getRecipeLogic().setWaiting(Component.translatable("gtceu.issue.eu_short", ElectricText.power(hpcaHandler.cachedEUt)));
+            } else if (!getRecipeLogic().isWaiting() || previousEUt != hpcaHandler.cachedEUt) {
+                // 等待期间结转的负载会改变欠费，只刷新提示，不重复触发部件的 onWaiting。
+                setIdleReason(() -> Component.translatable("gtceu.issue.eu_short", ElectricText.power(hpcaHandler.cachedEUt)));
+                getRecipeLogic().setWaiting(null);
             }
             if (hpcaHandler.cachedCWUt > 0 || previousDebt != unpaidEU || previousBuffer != energyBuffer) onChanged();
             // forcibly use active coolers at full rate if temperature is half-way to damaging temperature
