@@ -11,7 +11,6 @@ import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.FluidFilterCover;
 import com.gregtechceu.gtceu.common.cover.FluidRegulatorCover;
 import com.gregtechceu.gtceu.common.cover.PumpCover;
-import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 
 import net.minecraft.core.Direction;
 
@@ -45,11 +44,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     public static boolean checkImportCover(CoverBehavior cover, boolean onPipe, AEFluidKey key) {
-        if (cover == null) return true;
-        if (cover instanceof FluidFilterCover filter) {
-            return (filter.getFilterMode() != FilterMode.FILTER_BOTH && (filter.getFilterMode() != FilterMode.FILTER_INSERT || !onPipe) && (filter.getFilterMode() != FilterMode.FILTER_EXTRACT || onPipe)) || filter.getFluidFilter().test(Keys.displayFluid(key));
-        }
-        return true;
+        return !(cover instanceof FluidFilterCover filter) || filter.test(onPipe ? IO.IN : IO.OUT, key.getReadOnlyStack());
     }
 
     public long fillFirst(AEFluidKey key, long amount, boolean simulate) {
@@ -92,7 +87,9 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
         var handler = routePath.getHandler(net.getLevel());
         if (handler == null) return 0;
 
-        var regulator = getOutputRegulator(routePath);
+        var pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
+        if (pipeCover instanceof FluidFilterCover filter && !filter.test(IO.OUT, key.getReadOnlyStack())) return 0;
+        var regulator = getOutputRegulator(routePath, pipeCover);
         if (regulator != null) {
             switch (regulator.getTransferMode()) {
                 case KEEP_EXACT -> {
@@ -118,10 +115,10 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     @Nullable
-    private FluidRegulatorCover getOutputRegulator(FluidRoutePath routePath) {
+    private FluidRegulatorCover getOutputRegulator(FluidRoutePath routePath, @Nullable CoverBehavior pipeCover) {
         var target = routePath.getTargetPipe();
         var side = routePath.getTargetFacing();
-        if (target.getCoverContainer().getCoverAtSide(side) instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.OUT) return regulator;
+        if (pipeCover instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.OUT) return regulator;
         if (getCoverOnPipeNeighbour(target, side) instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.IN) return regulator;
         return null;
     }

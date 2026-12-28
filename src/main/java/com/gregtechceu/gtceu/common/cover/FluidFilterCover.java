@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.api.cover.CoverDefinition;
 import com.gregtechceu.gtceu.api.cover.IUICover;
 import com.gregtechceu.gtceu.api.cover.filter.FluidFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SimpleFluidFilter;
+import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyHandlerView;
 import com.gregtechceu.gtceu.common.cover.data.FilterMode;
@@ -24,6 +25,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKeyTypes;
@@ -73,6 +75,13 @@ public class FluidFilterCover extends CoverBehavior implements IUICover {
     public void setAllowFlow(ManualIOMode allowFlow) {
         this.allowFlow = allowFlow;
         coverHolder.onChanged();
+    }
+
+    public boolean test(IO io, FluidStack stack) {
+        if (!filterMode.filters(io) && allowFlow != ManualIOMode.FILTERED) {
+            return allowFlow == ManualIOMode.UNFILTERED;
+        }
+        return getFluidFilter().test(stack);
     }
 
     @Override
@@ -134,14 +143,12 @@ public class FluidFilterCover extends CoverBehavior implements IUICover {
 
         @Override
         protected boolean canInsert(AEFluidKey key) {
-            if (filterMode == FilterMode.FILTER_EXTRACT) return allowFlow == ManualIOMode.UNFILTERED;
-            return getFluidFilter().test(key.getReadOnlyStack());
+            return test(IO.IN, key.getReadOnlyStack());
         }
 
         @Override
         protected boolean canExtract(AEFluidKey key) {
-            if (filterMode == FilterMode.FILTER_INSERT) return allowFlow == ManualIOMode.UNFILTERED;
-            return getFluidFilter().test(key.getReadOnlyStack());
+            return test(IO.OUT, key.getReadOnlyStack());
         }
     }
 }

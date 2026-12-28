@@ -19,6 +19,7 @@ import net.minecraftforge.common.crafting.IIngredientSerializer;
 import net.minecraftforge.fluids.FluidActionResult;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.fluids.capability.templates.VoidFluidHandler;
 
 import appeng.api.stacks.AEFluidKey;
@@ -123,8 +124,11 @@ public class FluidContainerIngredient extends Ingredient {
 
     @Override
     public boolean test(@Nullable ItemStack stack) {
-        if (stack == null || stack.isEmpty() || fluid == null) return false;
-        return FluidUtil.getFluidContained(stack).map(fluid::test).orElse(false) && FluidUtil.tryEmptyContainer(stack, VoidFluidHandler.INSTANCE, Keys.saturatedInt(amount), null, false).isSuccess();
+        if (stack == null || stack.isEmpty() || fluid == null || amount <= 0 || amount > Integer.MAX_VALUE) return false;
+        var handler = FluidUtil.getFluidHandler(stack.copyWithCount(1)).orElse(null);
+        if (handler == null) return false;
+        var drained = handler.drain((int) amount, FluidAction.SIMULATE);
+        return drained.getAmount() == amount && fluid.test(drained);
     }
 
     @Override

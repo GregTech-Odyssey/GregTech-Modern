@@ -139,6 +139,7 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
     @Override
     @MustBeInvokedByOverriders
     public void onUnload() {
+        recipeLogicAvailable = false;
         super.onUnload();
         activeState = ActiveBlock.State.UNKNOWN;
         activeBlocksSubs = Task.cancel(activeBlocksSubs);

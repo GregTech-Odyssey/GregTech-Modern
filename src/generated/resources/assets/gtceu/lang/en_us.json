@@ -1870,7 +1870,7 @@
   "cover.ender_link.ui.back": "Back",
   "cover.ender_link.ui.channel": "Channel",
   "cover.ender_link.ui.channel_name.tooltip": "Channel name: 8-digit hex color (RRGGBBAA); missing digits are filled with F. Press Enter to apply",
-  "cover.ender_link.ui.clear_description": "Clear channel description",
+  "cover.ender_link.ui.clear_description": "Clear description and remove the channel if empty and unused",
   "cover.ender_link.ui.count": "Count",
   "cover.ender_link.ui.current": "Current",
   "cover.ender_link.ui.description.placeholder": "Channel description",

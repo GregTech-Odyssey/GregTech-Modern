@@ -173,8 +173,8 @@ final class EnderLinkUI {
                 .disabled(() -> ctx.isCurrent(key), ALREADY_CURRENT)
                 .setOnServerClick(() -> ctx.select(key));
         var clear = Button.glyph("×")
-                .disabled(() -> !ctx.hasDescription(key), NO_DESCRIPTION)
-                .setOnServerClick(() -> ctx.clearDescription(key));
+                .disabled(() -> !ctx.canClear(key), NO_DESCRIPTION)
+                .setOnServerClick(() -> ctx.clearChannel(key));
         clear.tooltips(CLEAR_DESCRIPTION);
 
         return row.addChildren(EnderColorBlock.constant(parseColor(colorText)), info, select, clear);
@@ -269,9 +269,9 @@ final class EnderLinkUI {
             return key.equals(cover.getChannelName());
         }
 
-        boolean hasDescription(String key) {
+        boolean canClear(String key) {
             var entry = entry(key);
-            return entry != null && !entry.getDescription().isEmpty();
+            return entry != null && (!entry.getDescription().isEmpty() || entry.canRemove());
         }
 
         Component descriptionOf(String key) {
@@ -296,10 +296,11 @@ final class EnderLinkUI {
             revision++;
         }
 
-        void clearDescription(String key) {
+        void clearChannel(String key) {
             var entry = entry(key);
             if (entry == null) return;
             entry.setDescription("");
+            VirtualEnderRegistry.getInstance().deleteEntryIf(cover.getOwner(), cover.getEntryType(), key, VirtualEntry::canRemove);
             revision++;
         }
 
@@ -307,7 +308,7 @@ final class EnderLinkUI {
             if (!canAccess() || text == null || text.isEmpty() || text.length() > COLOR_LENGTH ||
                     !AbstractEnderLinkCover.COLOR_INPUT_PATTERN.matcher(text).matches())
                 return;
-            var color = (text + "F".repeat(COLOR_LENGTH - text.length())).toUpperCase(Locale.ROOT);
+            var color = text + "F".repeat(COLOR_LENGTH - text.length());
             if (color.equals(cover.colorStr)) return;
             cover.setChannelName(color);
             revision++;

@@ -12,7 +12,6 @@ public enum DistributionMode implements EnumSelectorWidget.SelectableEnum {
     INSERT_FIRST("insert_first");
 
     public static final DistributionMode[] VALUES = values();
-    private static final float OFFSET = 1.0f / VALUES.length;
 
     public final String localeName;
 
