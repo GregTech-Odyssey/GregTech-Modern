@@ -243,16 +243,14 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
     public void asyncCheckPattern(MultiblockWorldData data) {
         if (checking || isRemoved()) return;
         if (getLevel() instanceof ServerLevel serverLevel) {
-            var state = getMultiblockState();
             // 结构检查的耗时：这一段跑在 MultiblockWorldData 的异步线程上，Jade 在服务端线程读（见 TickTimeSampler）
             structureCheckSampler.insertStart(holder.getOffsetTimer());
+            boolean scheduled = false;
+            checking = true;
+            var state = getMultiblockState();
             try {
-                checking = true;
                 boolean matched = checkPatternWithTryLock();
-                if (state != multiblockState || isRemoved()) {
-                    checking = false;
-                    return;
-                }
+                if (state != multiblockState || isRemoved()) return;
                 if (matched) {
                     SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> {
                         // 同一个方块实体也可能已重新加载，旧回调不能改写新一轮的 checking。
@@ -268,13 +266,15 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                             isFlipped = state.isNeededFlip();
                             onStructureFormed();
                             requestSync();
+                            if (!isFormed || state != multiblockState) return;
                             data.addMapping(state);
                             data.removeAsyncLogic(this);
                         } finally {
-                            checking = false;
+                            if (state == multiblockState) checking = false;
                             structureCheckSampler.insertEnd();
                         }
                     });
+                    scheduled = true;
                 } else {
                     if (sendMessage && state.getReportedIssue() != null && !toldNotFormed && getOwner() != null) {
                         SchedulerRegistry.of(serverLevel).schedule(0, holder, () -> getOwner().getMembers().forEach(uuid -> {
@@ -287,9 +287,13 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                         }));
                         toldNotFormed = true;
                     }
-                    checking = false;
                 }
+            } catch (RuntimeException | Error e) {
+                // 匹配可能已经登记了独占部件，但服务端回调还没有接管。
+                state.removeShared();
+                throw e;
             } finally {
+                if (!scheduled && state == multiblockState) checking = false;
                 structureCheckSampler.insertEnd();
             }
         }
@@ -467,11 +471,13 @@ public class MultiblockControllerMachine extends MetaMachine implements IMultiCo
                     if (requiresServerCheck() && checkPatternWithLock()) {
                         isFlipped = getMultiblockState().isNeededFlip();
                         onStructureFormed();
-                        requestSync();
-                        return;
+                        if (isFormed) {
+                            requestSync();
+                            return;
+                        }
                     }
                     isFlipped = false;
-                    onStructureInvalid();
+                    if (isFormed) onStructureInvalid();
                     requestSync();
                     var mwsd = MultiblockWorldData.getOrCreate(serverLevel);
                     mwsd.removeMapping(getMultiblockState());

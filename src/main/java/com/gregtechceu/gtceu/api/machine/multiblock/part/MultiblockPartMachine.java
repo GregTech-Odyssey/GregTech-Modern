@@ -48,7 +48,7 @@ public class MultiblockPartMachine extends MetaMachine implements IMultiPart {
     @MustBeInvokedByOverriders
     public void onRotated(Direction oldFacing, Direction newFacing) {
         super.onRotated(oldFacing, newFacing);
-        for (var controller : controllers) {
+        for (var controller : controllers.toArray(IMultiController[]::new)) {
             controller.requestCheck();
         }
     }
