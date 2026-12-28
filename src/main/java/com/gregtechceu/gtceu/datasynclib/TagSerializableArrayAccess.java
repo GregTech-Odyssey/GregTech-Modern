@@ -86,7 +86,7 @@ public final class TagSerializableArrayAccess extends AbstractFieldAccess<ITagSe
     protected void doReadBuffer(@NotNull LogicalSide side, ITagSerializable @NotNull [] instance, @NotNull FriendlyByteBuf data) {
         for (var element : instance) {
             var type = TagTypes.getType(data.readByte());
-            if (type == EndTag.TYPE) return;
+            if (type == EndTag.TYPE) continue;
             try {
                 var nbt = type.load(new ByteBufInputStream(data), 0, NbtAccounter.UNLIMITED);
                 if (element != null) element.deserializeNBT(nbt);

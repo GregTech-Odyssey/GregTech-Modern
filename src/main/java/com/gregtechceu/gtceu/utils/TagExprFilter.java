@@ -92,22 +92,26 @@ public class TagExprFilter {
 
         private static class StringExpr extends MatchExpr {
 
-            String value;
+            private final Pattern pattern;
+            private final boolean emptyTag;
 
             public StringExpr(String value) {
-                this.value = value;
+                emptyTag = "$".equals(value);
+                if (value == null || value.isEmpty() || emptyTag) {
+                    pattern = null;
+                } else {
+                    pattern = Pattern.compile(quote(value.contains(":") || value.startsWith("*") ? value : "forge:" + value));
+                }
             }
 
             @Override
             public boolean matches(Set<String> input) {
-                if (value == null || value.isEmpty()) return false;
-                if (value.equals("$") && input.isEmpty()) return true;
-                if (!value.contains(":") && !(!value.isEmpty() && value.charAt(0) == '*')) {
-                    value = "forge:" + value;
+                if (emptyTag) return input.isEmpty();
+                if (pattern == null) return false;
+                for (var tag : input) {
+                    if (pattern.matcher(tag).matches()) return true;
                 }
-
-                String val = quote(value);
-                return input.stream().anyMatch(inp -> Pattern.matches(val, inp));
+                return false;
             }
 
             private String quote(String str) {

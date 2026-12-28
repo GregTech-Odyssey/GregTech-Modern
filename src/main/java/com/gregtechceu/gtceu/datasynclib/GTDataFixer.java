@@ -176,7 +176,7 @@ public class GTDataFixer {
         var list = ops.getList(data);
         var size = list.size();
         var i = 0;
-        if (ops.isNull(list.getFirst())) {
+        if (size > 0 && ops.isNull(list.getFirst())) {
             inventory.isInputLimited = true;
             i++;
         }

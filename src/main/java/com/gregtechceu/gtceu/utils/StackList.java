@@ -93,7 +93,7 @@ public class StackList<K> extends ObjectArrayList<K> {
 
         @Override
         public GenericStack setCount(GenericStack stack, long amount) {
-            return new GenericStack(stack.what(), stack.amount() + amount);
+            return new GenericStack(stack.what(), amount);
         }
     };
 
@@ -122,14 +122,11 @@ public class StackList<K> extends ObjectArrayList<K> {
             return super.add(stack);
         }
         var current = get(entry.index());
-        if (entry.copied()) {
-            ops.setCount(current, ops.getCount(current) + ops.getCount(stack));
-        } else {
-            var merged = ops.copy(current);
-            ops.setCount(merged, ops.getCount(merged) + ops.getCount(stack));
-            set(entry.index(), merged);
+        if (!entry.copied()) {
+            current = ops.copy(current);
             index.put(stack, new Entry(entry.index(), true));
         }
+        set(entry.index(), ops.setCount(current, ops.getCount(current) + ops.getCount(stack)));
         return true;
     }
 
