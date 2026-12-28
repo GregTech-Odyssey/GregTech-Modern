@@ -85,25 +85,27 @@ public class MachineRenderer extends TextureOverrideRenderer
                 ((MultiBufferSource.BufferSource) buffer).endBatch();
                 RenderSystem.setShaderLights(GUI_LIGHT_0, GUI_LIGHT_1);
             }
+            var previous = IItemRendererProvider.disabled.get();
             IItemRendererProvider.disabled.set(true);
-            Minecraft.getInstance().getItemRenderer().render(stack, transformType, leftHand, matrixStack, buffer,
-                    combinedLight, combinedOverlay,
-                    new ItemBakedModel() {
+            try {
+                Minecraft.getInstance().getItemRenderer().render(stack, transformType, leftHand, matrixStack, buffer,
+                        combinedLight, combinedOverlay,
+                        new ItemBakedModel() {
 
-                        @Override
-                        @OnlyIn(Dist.CLIENT)
-                        public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction direction,
-                                                        RandomSource random) {
-                            List<BakedQuad> quads = new LinkedList<>();
-                            renderMachine(quads, machineItem.getDefinition(), null, Direction.NORTH, direction, random,
-                                    direction, BlockModelRotation.X0_Y0);
-                            return quads;
-                        }
-                    });
-            IItemRendererProvider.disabled.set(false);
-            if (gui) {
-                ((MultiBufferSource.BufferSource) buffer).endBatch();
-                Lighting.setupFor3DItems();
+                            @Override
+                            @OnlyIn(Dist.CLIENT)
+                            public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction direction,
+                                                            RandomSource random) {
+                                List<BakedQuad> quads = new LinkedList<>();
+                                renderMachine(quads, machineItem.getDefinition(), null, Direction.NORTH, direction, random,
+                                        direction, BlockModelRotation.X0_Y0);
+                                return quads;
+                            }
+                        });
+                if (gui) ((MultiBufferSource.BufferSource) buffer).endBatch();
+            } finally {
+                IItemRendererProvider.disabled.set(previous);
+                if (gui) Lighting.setupFor3DItems();
             }
         }
     }

@@ -170,12 +170,16 @@ public class WorkableOverlayModel {
     @OnlyIn(Dist.CLIENT)
     public void renderItem(ItemStack stack, ItemDisplayContext transformType, boolean leftHand, PoseStack matrixStack,
                            MultiBufferSource buffer, int combinedLight, int combinedOverlay, BakedModel model) {
+        var previous = IItemRendererProvider.disabled.get();
         IItemRendererProvider.disabled.set(true);
-        Minecraft.getInstance().getItemRenderer().render(stack, transformType, leftHand, matrixStack, buffer,
-                combinedLight, combinedOverlay,
-                (ItemBakedModel) (state, direction, random) -> bakeQuads(direction, BlockModelRotation.X0_Y0,
-                        false, false));
-        IItemRendererProvider.disabled.set(false);
+        try {
+            Minecraft.getInstance().getItemRenderer().render(stack, transformType, leftHand, matrixStack, buffer,
+                    combinedLight, combinedOverlay,
+                    (ItemBakedModel) (state, direction, random) -> bakeQuads(direction, BlockModelRotation.X0_Y0,
+                            false, false));
+        } finally {
+            IItemRendererProvider.disabled.set(previous);
+        }
     }
 
     @OnlyIn(Dist.CLIENT)

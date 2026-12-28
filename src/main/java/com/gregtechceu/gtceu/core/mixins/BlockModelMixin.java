@@ -12,6 +12,8 @@ import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelState;
 import net.minecraft.resources.ResourceLocation;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.datafixers.util.Either;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -31,23 +33,17 @@ public class BlockModelMixin {
     private static final ThreadLocal<SpriteOverrider> gtceu$spriteOverriderThreadLocal = new ThreadLocal<>();
 
     // We want to remap our materials
-    @Inject(method = "bake(Lnet/minecraft/client/resources/model/ModelBaker;Lnet/minecraft/client/renderer/block/model/BlockModel;Ljava/util/function/Function;Lnet/minecraft/client/resources/model/ModelState;Lnet/minecraft/resources/ResourceLocation;Z)Lnet/minecraft/client/resources/model/BakedModel;",
-            at = @At(value = "HEAD"))
-    private void beforeBake(ModelBaker baker, BlockModel model, Function<Material, TextureAtlasSprite> spriteGetter,
-                            ModelState state, ResourceLocation location, boolean guiLight3d,
-                            CallbackInfoReturnable<BakedModel> cir) {
-        if (spriteGetter instanceof SpriteOverrider spriteOverrider) {
-            gtceu$spriteOverriderThreadLocal.set(spriteOverrider);
-        }
-    }
-
-    @Inject(method = "bake(Lnet/minecraft/client/resources/model/ModelBaker;Lnet/minecraft/client/renderer/block/model/BlockModel;Ljava/util/function/Function;Lnet/minecraft/client/resources/model/ModelState;Lnet/minecraft/resources/ResourceLocation;Z)Lnet/minecraft/client/resources/model/BakedModel;",
-            at = @At(value = "RETURN"))
-    private void afterBake(ModelBaker baker, BlockModel model, Function<Material, TextureAtlasSprite> spriteGetter,
-                           ModelState state, ResourceLocation location, boolean guiLight3d,
-                           CallbackInfoReturnable<BakedModel> cir) {
-        if (spriteGetter instanceof SpriteOverrider) {
-            gtceu$spriteOverriderThreadLocal.remove();
+    @WrapMethod(method = "bake(Lnet/minecraft/client/resources/model/ModelBaker;Lnet/minecraft/client/renderer/block/model/BlockModel;Ljava/util/function/Function;Lnet/minecraft/client/resources/model/ModelState;Lnet/minecraft/resources/ResourceLocation;Z)Lnet/minecraft/client/resources/model/BakedModel;")
+    private BakedModel gtceu$bake(ModelBaker baker, BlockModel model, Function<Material, TextureAtlasSprite> spriteGetter,
+                                  ModelState state, ResourceLocation location, boolean guiLight3d, Operation<BakedModel> original) {
+        var previous = gtceu$spriteOverriderThreadLocal.get();
+        if (spriteGetter instanceof SpriteOverrider overrider) gtceu$spriteOverriderThreadLocal.set(overrider);
+        else gtceu$spriteOverriderThreadLocal.remove();
+        try {
+            return original.call(baker, model, spriteGetter, state, location, guiLight3d);
+        } finally {
+            if (previous == null) gtceu$spriteOverriderThreadLocal.remove();
+            else gtceu$spriteOverriderThreadLocal.set(previous);
         }
     }
 
