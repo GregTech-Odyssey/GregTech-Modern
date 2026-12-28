@@ -7,6 +7,7 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.forge.GTForgeCapability;
 import com.gregtechceu.gtceu.api.capability.item.IElectricItem;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OrePlacer;
+import com.gregtechceu.gtceu.api.item.IGTTool;
 import com.gregtechceu.gtceu.api.item.armor.ArmorComponentItem;
 import com.gregtechceu.gtceu.api.item.tool.GTToolItem;
 import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
@@ -90,6 +91,8 @@ public class ForgeCommonEventListener {
 
     public static void init() {
         MinecraftForge.EVENT_BUS.register(ForgeCommonEventListener.class);
+        // 配方和会话清理仍可能读取当前注册表，等常规停服回调完成再释放。
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ServerStoppedEvent.class, event -> GTRegistries.resetFrozenRegistry());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -207,6 +210,7 @@ public class ForgeCommonEventListener {
     @SubscribeEvent
     public static void serverStopped(ServerStoppedEvent event) {
         MultiblockControllerMachine.MESSAGE_CACHE.clear();
+        IGTTool.PLAYED_SOUNDS.clear();
         ServerCache.instance.clear();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
