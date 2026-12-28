@@ -10,6 +10,7 @@ import com.gregtechceu.gtceu.api.cover.filter.SimpleItemFilter;
 import com.gregtechceu.gtceu.api.cover.filter.SmartItemFilter;
 import com.gregtechceu.gtceu.api.machine.MachineCoverContainer;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyHandlerView;
 import com.gregtechceu.gtceu.common.cover.data.FilterMode;
@@ -88,6 +89,13 @@ public class ItemFilterCover extends CoverBehavior implements IUICover {
         coverHolder.onChanged();
     }
 
+    public boolean test(IO io, ItemStack stack) {
+        if (!filterMode.filters(io) && allowFlow != ManualIOMode.FILTERED) {
+            return allowFlow == ManualIOMode.UNFILTERED;
+        }
+        return getItemFilter().test(stack);
+    }
+
     @Override
     public boolean canAttach() {
         return super.canAttach() && coverHolder.acceptsFilter(attachedSide, AEKeyTypes.ITEMS);
@@ -136,14 +144,12 @@ public class ItemFilterCover extends CoverBehavior implements IUICover {
 
         @Override
         protected boolean canInsert(AEItemKey key) {
-            if (filterMode == FilterMode.FILTER_EXTRACT) return allowFlow == ManualIOMode.UNFILTERED;
-            return getItemFilter().test(key.getReadOnlyStack());
+            return test(IO.IN, key.getReadOnlyStack());
         }
 
         @Override
         protected boolean canExtract(AEItemKey key) {
-            if (filterMode == FilterMode.FILTER_INSERT) return allowFlow == ManualIOMode.UNFILTERED;
-            return getItemFilter().test(key.getReadOnlyStack());
+            return test(IO.OUT, key.getReadOnlyStack());
         }
     }
 }
