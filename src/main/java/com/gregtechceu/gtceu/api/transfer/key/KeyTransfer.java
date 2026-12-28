@@ -1,5 +1,6 @@
 package com.gregtechceu.gtceu.api.transfer.key;
 
+import com.gregtechceu.gtceu.api.transfer.forge.ForgeFluidView;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeItemView;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeStackAdapter;
 
@@ -23,6 +24,7 @@ public final class KeyTransfer {
         while (handler instanceof KeyHandlerView<?> view) handler = view.getDelegate();
         var raw = handler instanceof KeyHandlerList<?> ? handler : handler.unrestricted();
         if (raw instanceof KeyHandlerList<?> list && list.handlers().length == 1) return storageIdentity(list.handlers()[0]);
+        if (raw instanceof ForgeFluidView view) return view.getHandler();
         if (raw instanceof ForgeItemView view) {
             var items = view.getHandler();
             if (items instanceof ForgeStackAdapter adapter) return adapter.getInventory();
@@ -95,6 +97,10 @@ public final class KeyTransfer {
     }
 
     public static <K extends AEKey> long transfer(IKeyHandler<K> from, IKeyHandler<K> to, long maxAmount, @Nullable AEKeyFilter filter) {
+        return transfer(from, to, maxAmount, filter, null);
+    }
+
+    public static <K extends AEKey> long transfer(IKeyHandler<K> from, IKeyHandler<K> to, long maxAmount, @Nullable AEKeyFilter filter, @Nullable Remainder<K> remainder) {
         long left = maxAmount;
         if (from.enumerateByKey()) {
             var type = from.keyType();
@@ -104,25 +110,30 @@ public final class KeyTransfer {
                 if (amount <= 0 || key.getType() != type || (filter != null && !filter.matches(key))) continue;
                 @SuppressWarnings("unchecked")
                 K k = (K) key;
-                left -= transferKey(from, to, k, Math.min(left, amount));
-                if (left < 1) break;
+                left -= transferKey(from, to, k, Math.min(left, amount), null, remainder);
+                if (left < 1 || (remainder != null && remainder.failed())) break;
             }
         } else {
             int size = from.size();
             for (int i = 0; i < size && left > 0; i++) {
-                left -= transferSlot(from, i, to, left, filter);
+                left -= transferSlot(from, i, to, left, filter, remainder);
+                if (remainder != null && remainder.failed()) break;
             }
         }
         return maxAmount - left;
     }
 
     public static <K extends AEKey> long transferSlot(IKeyHandler<K> from, int slot, IKeyHandler<K> to, long maxAmount, @Nullable AEKeyFilter filter) {
+        return transferSlot(from, slot, to, maxAmount, filter, null);
+    }
+
+    private static <K extends AEKey> long transferSlot(IKeyHandler<K> from, int slot, IKeyHandler<K> to, long maxAmount, @Nullable AEKeyFilter filter, @Nullable Remainder<K> remainder) {
         if (maxAmount <= 0) return 0;
         long stored = from.amountAt(slot);
         if (stored <= 0) return 0;
         K key = from.keyAt(slot);
         if (filter != null && !filter.matches(key)) return 0;
-        return to.transferFrom(from, slot, key, Math.min(stored, maxAmount), false, null, null);
+        return to.transferFrom(from, slot, key, Math.min(stored, maxAmount), false, null, remainder);
     }
 
     public static <K extends AEKey> long transferBundle(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount) {
@@ -135,12 +146,16 @@ public final class KeyTransfer {
     }
 
     public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount, @Nullable Object origin) {
-        long want = from.extract(key, amount, true);
-        if (want <= 0) return 0;
-        return to.transferFrom(from, -1, key, want, false, origin, null);
+        return transferKey(from, to, key, amount, origin, null);
     }
 
-    /** 由入口管道负责无法退回的余量。发生一次后本轮不再从来源扣料。 */
+    public static <K extends AEKey> long transferKey(IKeyHandler<K> from, IKeyHandler<K> to, K key, long amount, @Nullable Object origin, @Nullable Remainder<K> remainder) {
+        long want = from.extract(key, amount, true);
+        if (want <= 0) return 0;
+        return to.transferFrom(from, -1, key, want, false, origin, remainder);
+    }
+
+    /** 由发起传输的管道或覆盖板负责无法退回的余量。发生一次后本轮不再从来源扣料。 */
     public interface Remainder<K extends AEKey> {
 
         void recover(K key, long amount);

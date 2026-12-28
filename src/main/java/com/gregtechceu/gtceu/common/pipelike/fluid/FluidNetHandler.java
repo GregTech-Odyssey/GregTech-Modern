@@ -28,6 +28,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     @Getter
     private final Direction facing;
     private int simulatedTransfers = 0;
+    private KeyTransfer.Reservations simulatedInserts;
 
     public FluidNetHandler(FluidPipeNet net, FluidPipeBlockEntity pipe, Direction facing) {
         this.net = net;
@@ -52,6 +53,19 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     private long fillFirst(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        if (simulate && !atomic && reservations == null) {
+            if (simulatedInserts == null) simulatedInserts = new KeyTransfer.Reservations();
+            simulatedInserts.begin(amount);
+            try {
+                return fillRoutes(key, amount, true, false, origin, simulatedInserts);
+            } finally {
+                simulatedInserts.clear();
+            }
+        }
+        return fillRoutes(key, amount, simulate, atomic, origin, reservations);
+    }
+
+    private long fillRoutes(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         long total = 0;
         var data = net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing);
         if (simulate) {
@@ -95,7 +109,9 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
                 case KEEP_EXACT -> {
                     int rate = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
                     if (rate <= 0) return 0;
-                    allowed = Math.min(allowed, rate - countFluid(handler, key));
+                    long missing = rate - countFluid(handler, key);
+                    if (reservations != null) missing -= reservations.reserved(KeyTransfer.storageIdentity(handler));
+                    allowed = Math.min(allowed, missing);
                     if (allowed <= 0 || (atomic && allowed < amount)) return 0;
                 }
                 case TRANSFER_EXACT -> {
@@ -108,8 +124,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
         }
 
         // 整批只能落到一个出口，不能把同一储罐不同面的模拟余量相加。
-        long moved = atomic ? handler.insertRouted(key, allowed, simulate, true, origin, reservations) :
-                handler.insert(key, allowed, simulate);
+        long moved = handler.insertRouted(key, allowed, simulate, atomic, origin, reservations);
         if (!ignoreLimit) transfer(simulate, Keys.saturatedInt(moved));
         return moved;
     }
