@@ -16,7 +16,10 @@ import com.gregtechceu.gtceu.uiwidgets.cover.CoverUIs;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import appeng.api.stacks.AEFluidKey;
@@ -31,7 +34,11 @@ import javax.annotation.ParametersAreNonnullByDefault;
 
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
-public class FluidRegulatorCover extends PumpCover {
+public class FluidRegulatorCover extends PumpCover implements KeyTransfer.Remainder<AEFluidKey> {
+
+    private static final String PENDING_FLUID = "gtceu:pending_fluid";
+    @SaveToDisk
+    private FluidStack pendingFluid = FluidStack.EMPTY;
 
     private static final int MAX_STACK_SIZE = 2048000000; // Capacity of quantum tank IX
     @Getter
@@ -56,11 +63,56 @@ public class FluidRegulatorCover extends PumpCover {
         this(definition, coverHolder, attachedSide, tier, PUMP_SCALING.applyAsInt(tier));
     }
 
+    @Override
+    public void onAttached(ItemStack itemStack, ServerPlayer player) {
+        super.onAttached(itemStack, player);
+        var tag = attachItem.getTagElement(PENDING_FLUID);
+        if (tag != null) {
+            pendingFluid = FluidStack.loadFluidStackFromNBT(tag);
+            attachItem.removeTagKey(PENDING_FLUID);
+        }
+    }
+
+    @Override
+    public ItemStack getPickItem() {
+        if (pendingFluid.isEmpty()) return super.getPickItem();
+        var stack = super.getPickItem().copy();
+        stack.addTagElement(PENDING_FLUID, pendingFluid.writeToNBT(new CompoundTag()));
+        return stack;
+    }
+
+    @Override
+    public void recover(AEFluidKey key, long amount) {
+        pendingFluid = key.toStack((int) amount);
+        coverHolder.onChanged();
+    }
+
+    @Override
+    public boolean failed() {
+        return !pendingFluid.isEmpty();
+    }
+
     //////////////////////////////////////
     // ***** Transfer Logic ******//
     //////////////////////////////////////
     @Override
     protected int doTransferFluidsInternal(IKeyHandler<AEFluidKey> source, IKeyHandler<AEFluidKey> destination, int platformTransferLimit) {
+        // 目标在扣料后拒收且来源不能回填时，先送完已扣的余量，再开始下一批。
+        if (!pendingFluid.isEmpty()) {
+            int amount = pendingFluid.getAmount();
+            if (!filterHandler.test(pendingFluid)) return 0;
+            if (platformTransferLimit < amount - fluidTransferBuffered) {
+                fluidTransferBuffered += platformTransferLimit;
+                return platformTransferLimit;
+            }
+            int moved = (int) destination.insertBundle(AEFluidKey.of(pendingFluid), amount, false);
+            if (moved == 0) return 0;
+            pendingFluid.shrink(moved);
+            coverHolder.onChanged();
+            int charged = Math.max(0, moved - fluidTransferBuffered);
+            fluidTransferBuffered = 0;
+            return charged;
+        }
         return switch (transferMode) {
             case TRANSFER_ANY -> transferAny(source, destination, platformTransferLimit);
             case TRANSFER_EXACT -> transferExact(source, destination, platformTransferLimit);
@@ -83,13 +135,12 @@ public class FluidRegulatorCover extends PumpCover {
                 break;
             }
             if (source.extract(key, supplyAmount, true) != supplyAmount) continue;
-            if (destination.insert(key, supplyAmount, true) != supplyAmount) continue;
-            long extracted = source.extract(key, supplyAmount, false);
-            long moved = extracted == supplyAmount ? destination.insert(key, extracted, false) : 0;
-            if (moved < extracted) source.unrestricted().insert(key, extracted - moved, false);
-            if (moved == 0) continue;
-            fluidLeftToTransfer -= Math.max(0, (int) moved - fluidTransferBuffered);
-            fluidTransferBuffered = 0;
+            long moved = destination.transferFrom(source, -1, key, supplyAmount, true, KeyTransfer.storageIdentity(source), this);
+            if (moved > 0) {
+                fluidLeftToTransfer -= Math.max(0, (int) moved - fluidTransferBuffered);
+                fluidTransferBuffered = 0;
+            }
+            if (failed()) break;
         }
         return platformTransferLimit - fluidLeftToTransfer;
     }
