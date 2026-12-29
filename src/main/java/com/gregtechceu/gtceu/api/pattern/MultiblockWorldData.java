@@ -150,7 +150,11 @@ public class MultiblockWorldData {
         firstLoad = true;
         subscription = Task.cancel(subscription);
         controllers.clear();
-        shareds.clear();
-        chunkPosMapping.clear();
+        synchronized (shareds) {
+            shareds.clear();
+        }
+        synchronized (chunkPosMapping) {
+            chunkPosMapping.clear();
+        }
     }
 }

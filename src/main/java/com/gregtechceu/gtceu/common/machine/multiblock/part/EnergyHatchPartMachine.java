@@ -103,7 +103,7 @@ public class EnergyHatchPartMachine extends WorkableTieredIOPartMachine implemen
     //////////////////////////////////////
     protected void updateExplosionSubscription() {
         if (ConfigHolder.INSTANCE.machines.shouldWeatherOrTerrainExplosion && shouldWeatherOrTerrainExplosion() && energyContainer.getEnergyStored() > 0) {
-            explosionSubs = subscribeAsyncTick(explosionSubs, this::checkExplosion, 100);
+            explosionSubs = subscribeServerTick(explosionSubs, this::checkExplosion, 100);
         } else if (explosionSubs != null) {
             explosionSubs.cancel();
             explosionSubs = null;

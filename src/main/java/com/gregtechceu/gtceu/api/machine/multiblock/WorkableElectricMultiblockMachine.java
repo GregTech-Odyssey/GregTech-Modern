@@ -90,8 +90,8 @@ public class WorkableElectricMultiblockMachine extends WorkableMultiblockMachine
         var containers = getCapabilitiesFlat(IO.IN, GTCapability.ENERGY_CONTAINER);
         if (containers.length == 0) containers = getCapabilitiesFlat(IO.OUT, GTCapability.ENERGY_CONTAINER);
         var providers = getCapabilitiesFlat(IO.IN, GTCapability.COMPUTATION_PROVIDER);
-        if (containers.length > 0) energyContainer = new EnergyContainerList(containers);
-        if (providers.length > 0) computationProviderList = new ComputationProviderList(providers);
+        energyContainer = containers.length == 0 ? EnergyContainerList.EMPTY : new EnergyContainerList(containers);
+        computationProviderList = providers.length == 0 ? ComputationProviderList.EMPTY : new ComputationProviderList(providers);
         this.tier = GTUtil.getFloorTierByVoltage(getMaxVoltage());
         energyBufferCapacity = IBufferedEnergyMachine.bufferCapacity(getOverclockVoltage());
     }

@@ -69,9 +69,9 @@ public class BatteryBufferMachine extends TieredEnergyMachine implements IContro
             allBatteries = null;
             nonEmptyBatteries = null;
             nonFullBatteries = null;
+            checkEnergyStored = true;
             energyContainer.checkOutputSubscription();
             energyContainer.energyCapacity = 0L;
-            checkEnergyStored = true;
             for (Object battery : getAllBatteries()) {
                 if (battery instanceof IElectricItem electricItem) {
                     energyContainer.energyCapacity = GTMath.saturatedAdd(energyContainer.energyCapacity, electricItem.getMaxCharge());
