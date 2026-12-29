@@ -201,6 +201,12 @@ public class FusionReactorMachine extends WorkableElectricMultiblockMachine {
     }
 
     @Override
+    public boolean regressWhenWaiting() {
+        // 暂停冷却后先等启动储能补足，运行耗电不足仍按原规则回退。
+        return missingStartEnergy() <= energyContainer.getEnergyStored() && super.regressWhenWaiting();
+    }
+
+    @Override
     public void onWorking() {
         super.onWorking();
         GTRecipe recipe = recipeLogic.getLastRecipe();
