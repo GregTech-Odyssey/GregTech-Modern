@@ -14,13 +14,28 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 public final class FluidPipeNet extends PipeNet<FluidPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<LoopIterator<FluidRoutePath>[]> netData = new Long2ObjectOpenHashMap<>();
+    private static final Routes EMPTY = new Routes(new FluidRoutePath[0]);
+    private final Long2ObjectOpenHashMap<Routes[]> netData = new Long2ObjectOpenHashMap<>();
+
+    static final class Routes {
+
+        final LoopIterator<FluidRoutePath> paths;
+        int next;
+
+        Routes(FluidRoutePath[] paths) {
+            this.paths = new LoopIterator<>(paths);
+        }
+    }
 
     public FluidPipeNet(LevelPipeNet<FluidPipeProperties, ? extends PipeNet<FluidPipeProperties>> world) {
         super(world);
     }
 
     public LoopIterator<FluidRoutePath> getNetData(long pipePos, BlockPos pos, Direction facing) {
+        return getRoutes(pipePos, pos, facing).paths;
+    }
+
+    Routes getRoutes(long pipePos, BlockPos pos, Direction facing) {
         int side = facing == null ? 6 : facing.ordinal();
         var routes = netData.get(pipePos);
         var data = routes == null ? null : routes[side];
@@ -28,11 +43,11 @@ public final class FluidPipeNet extends PipeNet<FluidPipeProperties> {
             var datas = FluidNetWalker.createNetData(this, pos, facing);
             if (datas == null) {
                 // walker failed, don't cache so it tries again on next insertion
-                return LoopIterator.empty();
+                return EMPTY;
             }
-            data = new LoopIterator<>(datas.toArray(new FluidRoutePath[0]));
+            data = new Routes(datas.toArray(new FluidRoutePath[0]));
             if (routes == null) {
-                routes = new LoopIterator[7];
+                routes = new Routes[7];
                 netData.put(pipePos, routes);
             }
             routes[side] = data;

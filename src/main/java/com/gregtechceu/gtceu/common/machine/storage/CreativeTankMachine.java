@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeFluidAdapter;
+import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.InfiniteKeySource;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.uipro.elements.Form;
@@ -189,6 +190,11 @@ public class CreativeTankMachine extends QuantumTankMachine {
         @Override
         public long count(AEFluidKey key) {
             return source.count(key);
+        }
+
+        @Override
+        protected IKeyHandler<AEFluidKey> exportSource() {
+            return this;
         }
 
         @Override

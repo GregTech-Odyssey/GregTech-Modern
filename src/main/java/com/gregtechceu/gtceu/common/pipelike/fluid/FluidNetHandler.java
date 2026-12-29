@@ -67,25 +67,20 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
 
     private long fillRoutes(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         long total = 0;
-        var data = net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing);
-        if (simulate) {
-            for (var inv : data.array) {
-                if (pipe.autoTransfer && inv.getTargetPipe() == pipe && inv.getTargetFacing() != pipe.blockedSide) continue;
-                long fill = fill(inv, key, amount, simulate, false, atomic, origin, reservations);
-                if (atomic && fill > 0) return fill;
-                amount -= fill;
-                total += fill;
-                if (amount <= 0) break;
-            }
-        } else {
-            for (var inv : data) {
-                if (pipe.autoTransfer && inv.getTargetPipe() == pipe && inv.getTargetFacing() != pipe.blockedSide) continue;
-                long fill = fill(inv, key, amount, simulate, false, atomic, origin, reservations);
-                if (atomic && fill > 0) return fill;
-                amount -= fill;
-                total += fill;
-                if (amount <= 0) break;
-            }
+        var data = net.getRoutes(pipe.getPipeLongPos(), pipe.getPipePos(), facing);
+        var paths = data.paths.array;
+        // 不同出口的整批量可能不同。模拟从同一入口游标开始，只有实际访问才推进游标。
+        int next = data.next;
+        for (int i = 0; i < paths.length; i++) {
+            var inv = paths[next];
+            if (++next == paths.length) next = 0;
+            if (!simulate) data.next = next;
+            if (pipe.autoTransfer && inv.getTargetPipe() == pipe && inv.getTargetFacing() != pipe.blockedSide) continue;
+            long fill = fill(inv, key, amount, simulate, false, atomic, origin, reservations);
+            if (atomic && fill > 0) return fill;
+            amount -= fill;
+            total += fill;
+            if (amount <= 0) break;
         }
         return total;
     }
