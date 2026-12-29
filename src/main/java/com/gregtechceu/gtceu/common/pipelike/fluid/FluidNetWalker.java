@@ -5,10 +5,10 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.data.chemical.material.properties.FluidPipeProperties;
 import com.gregtechceu.gtceu.api.pipenet.PipeNetWalker;
+import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.FluidFilterCover;
 import com.gregtechceu.gtceu.common.cover.ShutterCover;
-import com.gregtechceu.gtceu.common.cover.data.FilterMode;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -117,6 +117,14 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
         }
     }
 
+    private record CoverFilter(FluidFilterCover cover, IO io) implements Predicate<FluidStack> {
+
+        @Override
+        public boolean test(FluidStack stack) {
+            return cover.test(io, stack);
+        }
+    }
+
     @Override
     protected boolean isValidPipe(FluidPipeBlockEntity currentPipe, FluidPipeBlockEntity neighbourPipe, BlockPos pipePos,
                                   Direction faceToNeighbour) {
@@ -125,16 +133,14 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
         List<Predicate<FluidStack>> filters = new ArrayList<>();
         if (thisCover instanceof ShutterCover shutter) {
             filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (thisCover instanceof FluidFilterCover fluidFilterCover &&
-                fluidFilterCover.getFilterMode() != FilterMode.FILTER_INSERT) {
-                    filters.add(fluidFilterCover.getFluidFilter());
-                }
+        } else if (thisCover instanceof FluidFilterCover filter) {
+            filters.add(new CoverFilter(filter, IO.OUT));
+        }
         if (neighbourCover instanceof ShutterCover shutter) {
             filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (neighbourCover instanceof FluidFilterCover fluidFilterCover &&
-                fluidFilterCover.getFilterMode() != FilterMode.FILTER_EXTRACT) {
-                    filters.add(fluidFilterCover.getFluidFilter());
-                }
+        } else if (neighbourCover instanceof FluidFilterCover filter) {
+            filters.add(new CoverFilter(filter, IO.IN));
+        }
         if (!filters.isEmpty()) {
             nextFilters.put(faceToNeighbour, filters);
         }

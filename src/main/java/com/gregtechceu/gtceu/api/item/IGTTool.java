@@ -27,6 +27,7 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
+import com.google.common.cache.CacheBuilder;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import org.jetbrains.annotations.Nullable;
@@ -34,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public interface IGTTool extends HeldItemUIFactory.IHeldItemUIHolder, ItemLike {
 
@@ -243,13 +244,15 @@ public interface IGTTool extends HeldItemUIFactory.IHeldItemUIHolder, ItemLike {
         };
     }
 
-    Map<UUID, Long> PLAYED_SOUNDS = new ConcurrentHashMap<>();
+    int SOUND_COOLDOWN_MS = 100;
+    Map<UUID, Long> PLAYED_SOUNDS = CacheBuilder.newBuilder().concurrencyLevel(1).maximumSize(4096)
+            .expireAfterWrite(SOUND_COOLDOWN_MS + 1, TimeUnit.MILLISECONDS).<UUID, Long>build().asMap();
 
     static boolean canPlaySound(@Nullable Player player) {
         if (player == null) return false;
         long currentTime = System.currentTimeMillis();
         Long lastTime = PLAYED_SOUNDS.get(player.getUUID());
-        if (lastTime == null || Math.abs(currentTime - lastTime) > 100) {
+        if (lastTime == null || Math.abs(currentTime - lastTime) > SOUND_COOLDOWN_MS) {
             PLAYED_SOUNDS.put(player.getUUID(), currentTime);
             return true;
         }

@@ -48,10 +48,8 @@ public class LargeMinerMachine extends WorkableElectricMultiblockMachine impleme
     public static final int CHUNK_LENGTH = 16;
     private static final Component CHUNK_MODE = Component.translatable("gtceu.multiblock.large_miner.chunk_mode");
     private static final Component CHUNK_MODE_LOCKED = Component.translatable("gtceu.multiblock.large_miner.chunk_mode.locked");
-    private static final Component WORKING_AREA = Component.translatable("gtceu.multiblock.large_miner.working_area");
     private static final Component ENCHANTMENT = Component.translatable("gtceu.multiblock.large_miner.enchantment");
     private static final Component ENCHANTMENT_TOOLTIP = Component.translatable("gtceu.multiblock.large_miner.enchantment.tooltip");
-    private static final Component WORKING_AREA_CHUNKS = Component.translatable("gtceu.multiblock.large_miner.working_area_chunks");
     @Getter
     private final int tier;
     @Getter

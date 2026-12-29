@@ -10,7 +10,6 @@ import net.minecraft.resources.ResourceLocation;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
-import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
@@ -20,14 +19,8 @@ import java.util.function.Function;
 
 public class MaterialParser {
 
-    private static final SimpleCommandExceptionType ERROR_NO_TAGS_ALLOWED = new SimpleCommandExceptionType(
-            Component.translatable("argument.item.tag.disallowed"));
     private static final DynamicCommandExceptionType ERROR_UNKNOWN_ITEM = new DynamicCommandExceptionType(
             id -> Component.translatable("argument.item.id.invalid", id));
-    private static final DynamicCommandExceptionType ERROR_UNKNOWN_TAG = new DynamicCommandExceptionType(
-            tag -> Component.translatable("arguments.item.tag.unknown", tag));
-    private static final char SYNTAX_START_NBT = '{';
-    private static final char SYNTAX_TAG = '#';
     private static final Function<SuggestionsBuilder, CompletableFuture<Suggestions>> SUGGEST_NOTHING = SuggestionsBuilder::buildFuture;
     private final MaterialRegistry materials;
     private final StringReader reader;

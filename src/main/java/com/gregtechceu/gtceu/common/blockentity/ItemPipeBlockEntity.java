@@ -4,13 +4,11 @@ import com.gregtechceu.gtceu.api.blockentity.BlockEntityWatch;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.blockentity.PipeBlockEntity;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
-import com.gregtechceu.gtceu.api.cover.filter.ItemFilter;
 import com.gregtechceu.gtceu.api.data.chemical.material.properties.ItemPipeProperties;
 import com.gregtechceu.gtceu.api.machine.feature.IAutoOutput;
 import com.gregtechceu.gtceu.api.transfer.forge.ForgeAdapters;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
-import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.block.ItemPipeBlock;
 import com.gregtechceu.gtceu.common.cover.ItemFilterCover;
 import com.gregtechceu.gtceu.common.pipelike.item.ItemNetHandler;
@@ -32,7 +30,6 @@ import net.minecraftforge.items.wrapper.EmptyHandler;
 
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeyTypes;
-import appeng.api.storage.AEKeyFilter;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.MEStorageHost;
 import appeng.api.storage.StorageAccess;
@@ -301,7 +298,8 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
                 var handler = (IKeyHandler<AEItemKey>) blockEntityDirectionCache.getAdjacentKeyHandler(be, facing, AEKeyTypes.ITEMS, StorageAccess.EXTRACT);
                 if (handler != null) {
                     hasHandler = true;
-                    throughput -= (int) KeyTransfer.transfer(handler, handlers.getOrDefault(facing, defaultHandler), throughput, getCoverContainer().getCoverAtSide(facing) instanceof ItemFilterCover filterCover ? itemFilter(filterCover.getItemFilter()) : null);
+                    var target = getCoverContainer().getCoverAtSide(facing) instanceof ItemFilterCover ? exposedHandler(facing) : handlers.getOrDefault(facing, defaultHandler);
+                    throughput -= (int) KeyTransfer.transfer(handler, target, throughput);
                     if (throughput <= 0) break;
                 }
             }
@@ -311,10 +309,6 @@ public final class ItemPipeBlockEntity extends PipeBlockEntity<ItemPipeType, Ite
             transferSubs.cancel();
             transferSubs = null;
         }
-    }
-
-    private static AEKeyFilter itemFilter(ItemFilter filter) {
-        return key -> key instanceof AEItemKey itemKey && filter.test(Keys.displayStack(itemKey));
     }
 
     @Nullable

@@ -103,6 +103,11 @@ public final class GTRegistries {
         FROZEN = registryAccess;
     }
 
+    @ApiStatus.Internal
+    public static void resetFrozenRegistry() {
+        FROZEN = BLANK;
+    }
+
     public static RegistryAccess builtinRegistry() {
         if (GTCEu.isClientThread()) {
             return ClientHelpers.getClientRegistries();
