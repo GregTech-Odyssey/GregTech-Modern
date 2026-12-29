@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
@@ -195,13 +196,30 @@ public class FormattingUtil {
         return String.format(Locale.ROOT, "%,.2f", number);
     }
 
-    /** To avoids (un)boxing. */
     public static String formatNumbers(int number) {
-        return NUMBER_FORMAT.format(number);
+        return formatNumbers((long) number);
     }
 
     public static String formatNumbers(long number) {
-        return NUMBER_FORMAT.format(number);
+        if (number > -1000 && number < 1000) return Long.toString(number);
+
+        // Locale.ROOT uses ASCII digits and groups of three. Stay negative to include Long.MIN_VALUE.
+        var digits = new byte[26]; // 19 digits, 6 separators and a sign
+        int pos = digits.length;
+        long remaining = number > 0 ? -number : number;
+        do {
+            for (int i = 0; i < 3; i++) {
+                digits[--pos] = (byte) ('0' - remaining % 10);
+                remaining /= 10;
+            }
+            digits[--pos] = ',';
+        } while (remaining <= -1000);
+        do {
+            digits[--pos] = (byte) ('0' - remaining % 10);
+            remaining /= 10;
+        } while (remaining != 0);
+        if (number < 0) digits[--pos] = '-';
+        return new String(digits, pos, digits.length - pos, StandardCharsets.ISO_8859_1);
     }
 
     public static String formatNumbers(double number) {
