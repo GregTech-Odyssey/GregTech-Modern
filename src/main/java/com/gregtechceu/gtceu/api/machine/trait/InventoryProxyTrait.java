@@ -118,6 +118,30 @@ public class InventoryProxyTrait<K extends AEKey> extends MachineTrait implement
     }
 
     @Override
+    public long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        var p = proxy;
+        return p != null && canCapInput() ? p.insertRouted(key, amount, simulate, atomic, origin, reservations) : 0;
+    }
+
+    @Override
+    public boolean routesTransfers() {
+        return proxy != null && proxy.routesTransfers();
+    }
+
+    @Override
+    public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        if (!routesTransfers()) return IKeyHandler.super.transferFrom(source, slot, key, amount, atomic, origin, remainder);
+        var p = proxy;
+        return p != null && canCapInput() ? p.transferFrom(source, slot, key, amount, atomic, origin, remainder) : 0;
+    }
+
+    @Override
+    public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
+        var p = proxy;
+        return p != null && canCapInput() ? p.stockFrom(source, maxAmount, limit) : 0;
+    }
+
+    @Override
     public long extract(K key, long amount, boolean simulate) {
         var p = proxy;
         return p != null && canCapOutput() ? p.extract(key, amount, simulate) : 0;
