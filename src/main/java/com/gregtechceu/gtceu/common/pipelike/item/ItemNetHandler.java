@@ -15,6 +15,7 @@ import com.gregtechceu.gtceu.common.cover.ItemFilterCover;
 import com.gregtechceu.gtceu.common.cover.RobotArmCover;
 import com.gregtechceu.gtceu.common.cover.data.DistributionMode;
 import com.gregtechceu.gtceu.common.cover.data.TransferMode;
+import com.gregtechceu.gtceu.utils.FacingPos;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.Containers;
@@ -27,6 +28,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKeySet;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
+import com.gto.fastcollection.fastutil.O2IOpenCacheHashMap;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -54,9 +56,11 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
     private StockLimit<AEItemKey> stockLimit;
     private ItemRoutePath[] sortRoutes;
     private long[] sortScores;
+    private long[] quotaOrder;
     private int[] capacities;
     private int[] allocations;
     private Object[] probedStores;
+    private O2IOpenCacheHashMap<FacingPos> outletIndices;
 
     public ItemNetHandler(ItemPipeNet net, ItemPipeBlockEntity pipe, Direction facing) {
         this.net = net;
@@ -296,16 +300,16 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
     private long insertRoundRobin(ItemRoutePath[] routes, AEItemKey key, long amount, boolean simulate, boolean atomic) {
         int len = routes.length;
         if (len == 0) return 0;
-        if (atomic) {
-            if (len == 1) return insertOrderedAtomic(routes, null, key, amount, simulate);
-            return insertRoundRobinAtomic(routes, len, key, amount, simulate);
+        if (len == 1) return shouldSkipRoute(routes[0]) ? 0 : insert(routes[0], key, amount, simulate, false, atomic);
+        ensureRouteCapacity(len);
+        try {
+            return atomic ? insertRoundRobinAtomic(routes, len, key, amount, simulate) : insertToHandlersEnhanced(routes, key, amount, simulate);
+        } finally {
+            outletIndices.clear();
         }
-        if (len == 1) return shouldSkipRoute(routes[0]) ? 0 : insert(routes[0], key, amount, simulate);
-        return insertToHandlersEnhanced(routes, key, amount, simulate);
     }
 
     private long insertRoundRobinAtomic(ItemRoutePath[] routes, int len, AEItemKey key, long amount, boolean simulate) {
-        ensureRouteCapacity(len);
         var order = sortScores;
         // 高 32 位为已传输量，低 32 位为原路由序号。同分时保留原路由优先级。
         for (int i = 0; i < len; i++) order[i] = ((long) didTransferTo(routes[i]) << 32) | i;
@@ -317,35 +321,52 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
         if (sortRoutes == null || sortRoutes.length < len) {
             sortRoutes = new ItemRoutePath[len];
             sortScores = new long[len];
+            quotaOrder = new long[len];
             capacities = new int[len];
             allocations = new int[len];
             probedStores = new Object[len];
+            outletIndices = new O2IOpenCacheHashMap<>(len);
         }
     }
 
     private long insertToHandlersEnhanced(ItemRoutePath[] array, AEItemKey key, long total, boolean simulate) {
-        ensureRouteCapacity(array.length);
+        if (!simulate) {
+            simulatedTransfers = pipe.getProjectedTransferredItems();
+            simulatedIdlePeriods = pipe.getProjectedIdlePeriods();
+        }
         var routes = sortRoutes;
         var scores = sortScores;
         var caps = capacities;
         var amounts = allocations;
         int n = 0;
         try {
-            long capacity = 0;
             int max = 0;
             int min = Integer.MAX_VALUE;
-            int count = Keys.saturatedInt(total);
+            int requested = Keys.saturatedInt(total);
             for (var inv : array) {
                 if (shouldSkipRoute(inv)) continue;
-                int ins = (int) insert(inv, key, count, true, true, false, simulate ? n : -1);
+                int rate = maxPerPeriod(inv);
+                if (rate <= simulatedTransfers) continue;
+                // 同一出口只分一份。按当前键试过过滤器后，优先保留额度更高的可用支路。
+                var pos = inv.toFacingPos();
+                int index = outletIndices.getInt(pos) - 1;
+                if (index >= 0 && maxPerPeriod(routes[index]) >= rate) continue;
+                int ins = (int) insert(inv, key, requested, true, false, false, n);
                 if (ins <= 0) continue;
+                if (index >= 0) {
+                    routes[index] = inv;
+                    caps[index] = ins;
+                    probedStores[index] = probedStores[n];
+                    probedStores[n] = null;
+                    continue;
+                }
+                outletIndices.put(pos, n + 1);
                 int score = didTransferTo(inv);
                 routes[n] = inv;
                 caps[n] = ins;
                 scores[n++] = score;
                 min = Math.min(min, score);
                 max = Math.max(max, score);
-                capacity += ins;
             }
             if (n == 0) return 0;
             if (!simulate && min > 0) decrementBy(array, min);
@@ -354,34 +375,29 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
                 if (!simulate && ins > 0) transferTo(routes[0], ins);
                 return ins;
             }
-            // 找到容量限制下能共同达到的最高累计传输量，再按路由顺序分配余数。
-            long low = min;
-            long high = (long) max + count;
-            if (capacity > count) {
-                while (low < high) {
-                    long mid = (low + high + 1) >>> 1;
-                    long needed = 0;
-                    for (int i = 0; i < n; i++) {
-                        if (mid > scores[i]) needed += Math.min(mid - scores[i], caps[i]);
-                        if (needed > count) break;
-                    }
-                    if (needed <= count) low = mid;
-                    else high = mid - 1;
-                }
-            }
-            int remaining = count;
+            // 每个速度档和更慢的出口共用该档额度。先约束慢路的总份额，再加入快路一起均分。
+            var order = quotaOrder;
+            boolean ordered = true;
             for (int i = 0; i < n; i++) {
-                amounts[i] = capacity <= count ? caps[i] : Math.clamp(low - scores[i], 0, caps[i]);
-                remaining -= amounts[i];
+                int limit = Math.max(maxPerPeriod(routes[i]) - simulatedTransfers, caps[i]);
+                order[i] = ((long) Math.min(requested, limit) << 32) | i;
+                if (i > 0 && order[i] < order[i - 1]) ordered = false;
+                amounts[i] = caps[i];
             }
-            for (int i = 0; remaining > 0 && i < n; i++) {
-                if (amounts[i] < caps[i] && scores[i] + amounts[i] == low) {
-                    amounts[i]++;
-                    remaining--;
+            if (!ordered) Arrays.sort(order, 0, n);
+            long planned = 0;
+            for (int j = 0; j < n; j++) {
+                planned += amounts[(int) order[j]];
+                int limit = (int) (order[j] >>> 32);
+                if (j + 1 < n && limit == (int) (order[j + 1] >>> 32)) continue;
+                if (planned > limit) {
+                    limitShares(j + 1, limit, min, max);
+                    planned = limit;
                 }
             }
             int inserted = 0;
-            for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                int i = (int) order[j];
                 if (amounts[i] <= 0) continue;
                 int ins = insertShare(i, key, amounts[i], simulate);
                 amounts[i] = ins;
@@ -389,12 +405,13 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
                 if (!simulate && ins > 0) transferTo(routes[i], ins);
             }
             // 共享限速或整批要求可能使某一路送不满。余量先交给同组仍能接收的路线。
-            int left = (int) Math.min(count, capacity) - inserted;
+            int left = requested - inserted;
             if (left == 0) return inserted;
             // 均分后不够一批的出口会拒收。按本次实收后的累计量重排，否则总是第一个出口拿到整批。
             int pending = 0;
+            int used = simulate ? simulatedTransfers : pipe.getTransferredItems();
             for (int i = 0; i < n; i++) {
-                if (amounts[i] < caps[i]) scores[pending++] = ((scores[i] + amounts[i]) << 32) | i;
+                if (amounts[i] < caps[i] && maxPerPeriod(routes[i]) > used) scores[pending++] = ((scores[i] + amounts[i]) << 32) | i;
             }
             Arrays.sort(scores, 0, pending);
             for (int j = 0; left > 0 && j < pending; j++) {
@@ -409,7 +426,38 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
             return inserted;
         } finally {
             Arrays.fill(routes, 0, n, null);
-            if (simulate) Arrays.fill(probedStores, 0, n, null);
+            Arrays.fill(probedStores, 0, n, null);
+        }
+    }
+
+    // 找到当前速度档能共同达到的最高累计传输量。原始容量留给未凑齐整批时的重试。
+    private void limitShares(int n, int count, int min, int max) {
+        long low = min;
+        long high = (long) max + count;
+        int remaining = count;
+        while (low < high) {
+            long mid = (low + high + 1) >>> 1;
+            long needed = 0;
+            for (int j = 0; j < n; j++) {
+                int i = (int) quotaOrder[j];
+                if (mid > sortScores[i]) needed += Math.min(mid - sortScores[i], allocations[i]);
+                if (needed > count) break;
+            }
+            if (needed <= count) {
+                low = mid;
+                remaining = count - (int) needed;
+            } else {
+                high = mid - 1;
+            }
+        }
+        for (int j = 0; j < n; j++) {
+            int i = (int) quotaOrder[j];
+            int amount = Math.clamp(low - sortScores[i], 0, allocations[i]);
+            if (remaining > 0 && amount < allocations[i] && sortScores[i] + amount == low) {
+                amount++;
+                remaining--;
+            }
+            allocations[i] = amount;
         }
     }
 
@@ -468,8 +516,11 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
             allowed = Math.min(allowed, stockLimit.missing(neighbourHandler, key));
             if (allowed <= 0) return 0;
         }
-        long inserted = arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, maxPerPeriod, atomic, probe >= 0 ? null : providedReservations) :
-                insertOverRobotArm(neighbourHandler, arm, key, amount, simulate, allowed, maxPerPeriod, atomic);
+        // 探测按本周期额度限量，但不能占用库存或消耗额度。整批可用空闲周期补足。
+        int charge = probe >= 0 ? 0 : maxPerPeriod;
+        long inserted = arm == null ? insert(neighbourHandler, key, amount, simulate, allowed, charge, atomic, probe >= 0 ? null : providedReservations) :
+                insertOverRobotArm(neighbourHandler, arm, key, amount, simulate, allowed, charge, atomic);
+        if (probe >= 0 && inserted > remaining && !ItemPipeBlockEntity.hasExactQuota(simulatedTransfers, simulatedIdlePeriods, maxPerPeriod, (int) inserted)) return 0;
         // 只复用本轮无出口规则、可按任意较小数量插入的直接库存。自定义处理器仍按实际份额模拟。
         if (probe >= 0 && inserted > 0 && arm == null && pipeCover == null && !routePath.hasFilters()) {
             if (neighbourHandler instanceof KeyInventory<?>) {
@@ -651,6 +702,7 @@ public final class ItemNetHandler implements IKeyHandler<AEItemKey>, KeyTransfer
         var counts = pipe.getTransferred();
         for (var route : routes) {
             var pos = route.toFacingPos();
+            if (outletIndices.put(pos, -1) == -1) continue;
             int current = counts.getInt(pos);
             if (current > amount) counts.put(pos, current - amount);
             else if (current > 0) counts.removeInt(pos);
