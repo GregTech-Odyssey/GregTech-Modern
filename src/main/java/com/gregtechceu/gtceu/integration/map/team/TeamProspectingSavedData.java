@@ -66,22 +66,20 @@ public final class TeamProspectingSavedData extends SavedData {
 
     public boolean recordBedrockFluid(UUID teamId, ResourceLocation dimId, long chunkPos, BedrockRecord record) {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
-        BedrockRecord prev = dim.bedrockFluids.get(chunkPos);
-        if (prev != null && record.observedAt() < prev.observedAt()) return false;
-        if (prev == null) dim.fluidChunks.add(chunkPos);
-        dim.bedrockFluids.put(chunkPos, record);
-        if (prev != null && record.sameValue(prev)) return false;
-        setDirty();
-        return true;
+        return recordBedrock(dim.bedrockFluids, dim.fluidChunks, chunkPos, record);
     }
 
     public boolean recordBedrockOre(UUID teamId, ResourceLocation dimId, long chunkPos, BedrockRecord record) {
         DimensionRecords dim = getOrCreateDimension(teamId, dimId);
-        BedrockRecord prev = dim.bedrockOres.get(chunkPos);
-        if (prev != null && record.observedAt() < prev.observedAt()) return false;
-        if (prev == null) dim.oreChunks.add(chunkPos);
-        dim.bedrockOres.put(chunkPos, record);
-        if (prev != null && record.sameValue(prev)) return false;
+        return recordBedrock(dim.bedrockOres, dim.oreChunks, chunkPos, record);
+    }
+
+    private boolean recordBedrock(Long2ObjectOpenHashMap<BedrockRecord> records, LongArrayList chunks, long chunkPos, BedrockRecord record) {
+        BedrockRecord prev = records.get(chunkPos);
+        // 队友可能有更新的个人记录，即使数值未变也要保存并同步新的观测时间。
+        if (prev != null && (record.observedAt() < prev.observedAt() || record.equals(prev))) return false;
+        if (prev == null) chunks.add(chunkPos);
+        records.put(chunkPos, record);
         setDirty();
         return true;
     }
