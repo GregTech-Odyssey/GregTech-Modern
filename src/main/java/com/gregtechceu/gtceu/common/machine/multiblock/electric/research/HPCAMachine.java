@@ -2,6 +2,7 @@ package com.gregtechceu.gtceu.common.machine.multiblock.electric.research;
 
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.IHPCAComponentHatch;
 import com.gregtechceu.gtceu.api.capability.IHPCAComputationProvider;
 import com.gregtechceu.gtceu.api.capability.IHPCACoolantProvider;
@@ -45,6 +46,7 @@ import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.AdditionalHolder;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
+import com.gto.datasynclib.blockentity.SaveToItem;
 import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import dev.vfyjxf.taffy.style.AlignContent;
@@ -75,6 +77,9 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
     private double displayedTemperature = IDLE_TEMPERATURE;
     @SaveToDisk
     private boolean overheated;
+    @SaveToDisk(defaultValue = "0")
+    @SaveToItem(saveOnClone = false)
+    private long unpaidEU;
     private final TimedProgressSupplier progressSupplier;
     @Nullable
     private final TickTimeMonitor researchMonitor = holder.monitorTick(GTTickTimeMonitors.COMPUTATION, this::tick);
@@ -147,10 +152,19 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     @Override
     public long requestCWU(long cwu, boolean simulate) {
-        if (!overheated && isWorkingEnabled() && getRecipeLogic().isWorking()) {
-            return hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate);
+        return ComputationContext.request(this, cwu, simulate);
+    }
+
+    @Override
+    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
+        if (cwu <= 0) return 0;
+        if (overheated || unpaidEU > 0 || !isWorkingEnabled() || !getRecipeLogic().isWorking()) {
+            context.markUnavailable();
+            return 0;
         }
-        return 0;
+        long granted = hpcaHandler.allocateCWUt(getOffsetTimer(), cwu, simulate, context);
+        if (!simulate && granted > 0 && granted == hpcaHandler.allocatedCWUt) onChanged();
+        return granted;
     }
 
     @Override
@@ -160,12 +174,23 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
 
     public void tick() {
         if (isWorkingEnabled()) {
-            long energyToConsume = hpcaHandler.getCurrentEUt();
-            if (useEnergy(energyToConsume, false)) {
+            long previousEUt = hpcaHandler.cachedEUt;
+            hpcaHandler.tick(getOffsetTimer());
+            // 本刻先于扣电失败发出的算力也要结算。重试只追缴已交付的费用，不累加空载费。
+            long previousDebt = unpaidEU;
+            long previousBuffer = energyBuffer;
+            if (hpcaHandler.cachedCWUt > 0) unpaidEU += hpcaHandler.cachedEUt;
+            if (unpaidEU > 0) hpcaHandler.cachedEUt = unpaidEU;
+            if (useEnergy(hpcaHandler.cachedEUt, false)) {
+                unpaidEU = 0;
                 getRecipeLogic().setStatus(RecipeLogic.WORKING);
-            } else {
-                getRecipeLogic().setWaiting(Component.translatable("gtceu.issue.eu_short", ElectricText.power(energyToConsume)));
+            } else if (!getRecipeLogic().isWaiting() || previousEUt != hpcaHandler.cachedEUt) {
+                // 等待期间结转的负载会改变欠费，只刷新提示，不重复触发部件的 onWaiting。
+                long requiredEUt = hpcaHandler.cachedEUt;
+                setIdleReason(() -> Component.translatable("gtceu.issue.eu_short", ElectricText.power(requiredEUt)));
+                getRecipeLogic().setWaiting(null);
             }
+            if (hpcaHandler.cachedCWUt > 0 || previousDebt != unpaidEU || previousBuffer != energyBuffer) onChanged();
             // forcibly use active coolers at full rate if temperature is half-way to damaging temperature
             double temperatureChange = hpcaHandler.calculateTemperatureChange(this, overheated || temperature >= SAFE_TEMPERATURE);
             temperatureChange /= (overheated && temperatureChange < 0) ? 8.0 : 2.0;
@@ -175,7 +200,6 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
                 temperature += temperatureChange;
             }
             updateOverheatState();
-            hpcaHandler.tick(getOffsetTimer());
         } else {
             temperature = Math.max(IDLE_TEMPERATURE, temperature - 0.25);
             updateOverheatState();
@@ -295,15 +319,32 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
         private final Set<IHPCACoolantProvider> coolantProviders = new ReferenceOpenHashSet<>();
         private final Set<IHPCAComputationProvider> computationProviders = new ReferenceOpenHashSet<>();
         private int numBridges;
-        // transaction info
-        /**
-         * How much CWU/t is currently allocated for this tick.
-         */
-        private int lastTimeStamp;
-        private long allocatedCWUt;
         private long maxCWUt;
         private long upkeepEUt;
         private long maximumEUt;
+        private int maxCoolingDemand;
+        // 本刻实扣时按当时的组件计价，刷新和拆换组件不能重算已交付的部分。
+        private int lastTimeStamp = Integer.MIN_VALUE;
+        private boolean allocationClosed;
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private long allocatedCWUt;
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private long allocatedEUt;
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private int allocatedHeat;
+        // 首次实扣可能先于机器 tick 跨刻。暂停期间保留已结束、尚未结算的负载。
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private long pendingCWUt;
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private long pendingEU;
+        @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
+        private int pendingHeat;
         // cached gui info
         // holding these values past the computation clear because GUI is too "late" to read the state in time
         @SyncToClient
@@ -321,7 +362,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
                     this.coolantProviders.add(coolantProvider);
                 }
                 if (component instanceof IHPCAComputationProvider computationProvider) {
-                    this.computationProviders.add(computationProvider);
+                    if (this.computationProviders.add(computationProvider)) maxCoolingDemand += computationProvider.getCoolingPerTick();
                     maxCWUt += computationProvider.getCWUPerTick();
                 }
                 if (component.isBridge()) {
@@ -337,24 +378,41 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
             coolantProviders.clear();
             computationProviders.clear();
             numBridges = 0;
+            allocationClosed = allocatedCWUt > 0;
             cachedCWUt = 0;
-            maxCWUt = 0;
             cachedEUt = 0;
+            maxCWUt = 0;
+            maxCoolingDemand = 0;
             upkeepEUt = 0;
             maximumEUt = 0;
         }
 
         public void tick(int timer) {
-            cachedEUt = getCurrentEUt();
+            // 本刻的首次实扣可能先于机器 tick。能耗和发热都只结算已结束的上一刻。
+            rollover(timer);
+            cachedCWUt = pendingCWUt;
+            cachedEUt = pendingCWUt > 0 ? pendingEU : upkeepEUt;
+            pendingCWUt = 0;
+            pendingEU = 0;
+        }
+
+        private void rollover(int timer) {
             if (lastTimeStamp != timer) {
                 lastTimeStamp = timer;
-                cachedCWUt = allocatedCWUt;
+                pendingCWUt += allocatedCWUt;
+                pendingEU += allocatedEUt;
+                pendingHeat += allocatedHeat;
                 allocatedCWUt = 0;
+                allocatedEUt = 0;
+                allocatedHeat = 0;
+                allocationClosed = false;
             }
         }
 
         private double calculateTemperatureChange(HPCAMachine machine, boolean forceCoolWithActive) {
-            return calculateTemperatureChange(machine, null, forceCoolWithActive);
+            int heat = pendingHeat;
+            pendingHeat = 0;
+            return calculateTemperatureChange(machine, null, forceCoolWithActive, heat);
         }
 
         /**
@@ -366,17 +424,11 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * @return The temperature change, can be positive or negative.
          */
         public double calculateTemperatureChange(IKeyHandler<AEFluidKey> coolantTank, boolean forceCoolWithActive) {
-            return calculateTemperatureChange(null, coolantTank, forceCoolWithActive);
+            return calculateTemperatureChange(null, coolantTank, forceCoolWithActive, allocatedHeat);
         }
 
         private double calculateTemperatureChange(@Nullable HPCAMachine machine, @Nullable IKeyHandler<AEFluidKey> coolantTank,
-                                                  boolean forceCoolWithActive) {
-            // calculate temperature increase
-            long maxCWUt = Math.max(1, this.maxCWUt); // avoids dividing by 0 and the behavior is no different
-            int maxCoolingDemand = getMaxCoolingDemand();
-            // temperature increase is proportional to the amount of actively used computation
-            // a * (b / c)
-            int temperatureIncrease = (int) Math.round(1.0 * maxCoolingDemand * allocatedCWUt / maxCWUt);
+                                                  boolean forceCoolWithActive, int temperatureIncrease) {
             // calculate temperature decrease
             long maxPassiveCooling = 0;
             long maxActiveCooling = 0;
@@ -465,14 +517,31 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * Allocate computation on a given request. Allocates for one tick.
          */
         public long allocateCWUt(int timer, long cwu, boolean simulate) {
-            if (lastTimeStamp != timer) {
-                lastTimeStamp = timer;
-                cachedCWUt = allocatedCWUt;
-                allocatedCWUt = 0;
+            return allocateCWUt(timer, cwu, simulate, null);
+        }
+
+        /**
+         * Context-aware allocation: simulated queries never mutate rollover or live allocation fields.
+         */
+        public long allocateCWUt(int timer, long cwu, boolean simulate, @Nullable ComputationContext context) {
+            if (cwu <= 0 || (allocationClosed && lastTimeStamp == timer)) return 0;
+            if (simulate) {
+                long allocated = lastTimeStamp == timer ? allocatedCWUt : 0;
+                long available = maxCWUt - allocated;
+                if (available <= 0) return 0;
+                return context != null ? context.simulateAllocate(this, available, cwu) : Math.min(cwu, available);
             }
-            long toAllocate = Math.min(cwu, maxCWUt - allocatedCWUt);
-            if (!simulate) {
-                this.allocatedCWUt += toAllocate;
+            rollover(timer);
+            long available = maxCWUt - allocatedCWUt;
+            if (available <= 0) return 0;
+            long toAllocate = Math.min(cwu, available);
+            this.allocatedCWUt += toAllocate;
+            if (allocatedCWUt == maxCWUt) {
+                allocatedEUt = maximumEUt;
+                allocatedHeat = maxCoolingDemand;
+            } else {
+                allocatedEUt = upkeepEUt + (maximumEUt - upkeepEUt) * allocatedCWUt / maxCWUt;
+                allocatedHeat = (int) Math.round((double) maxCoolingDemand * allocatedCWUt / maxCWUt);
             }
             return toAllocate;
         }
@@ -481,15 +550,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * The current EU/t this HPCA should use, considering passive drain, current computation, etc..
          */
         public long getCurrentEUt() {
-            long maximumCWUt = Math.max(1, maxCWUt); // behavior is no different setting this to 1 if it is 0
-            long maximumEUt = this.maximumEUt;
-            long upkeepEUt = this.upkeepEUt;
-            if (maximumEUt == upkeepEUt) {
-                return maximumEUt;
-            }
-            // energy draw is proportional to the amount of actively used computation
-            // a + c(b - a) / d
-            return upkeepEUt + ((maximumEUt - upkeepEUt) * allocatedCWUt / maximumCWUt);
+            return allocatedCWUt > 0 ? allocatedEUt : upkeepEUt;
         }
 
         /**
@@ -507,11 +568,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
          * How much cooling this HPCA can require. NOT related to coolant fluid consumption.
          */
         public int getMaxCoolingDemand() {
-            int maxCooling = 0;
-            for (var computationProvider : computationProviders) {
-                maxCooling += computationProvider.getCoolingPerTick();
-            }
-            return maxCooling;
+            return maxCoolingDemand;
         }
 
         /**

@@ -1,6 +1,7 @@
 package com.gregtechceu.gtceu.common.machine.multiblock.part;
 
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import com.gregtechceu.gtceu.api.capability.ComputationContext;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.machine.multiblock.part.WorkableMultiblockPartMachine;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableComputationContainer;
@@ -50,6 +51,11 @@ public class OpticalComputationHatchMachine extends WorkableMultiblockPartMachin
     @Override
     public long requestCWU(long cwu, boolean simulate) {
         return computationContainer.requestCWU(cwu, simulate);
+    }
+
+    @Override
+    public long requestCWU(long cwu, boolean simulate, ComputationContext context) {
+        return computationContainer.requestCWU(cwu, simulate, context);
     }
 
     @Override

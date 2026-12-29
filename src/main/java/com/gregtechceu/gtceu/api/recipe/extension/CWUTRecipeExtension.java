@@ -67,15 +67,16 @@ public final class CWUTRecipeExtension extends RecipeExtension<Long> {
     public void extractInput(GTRecipeDefinition recipe, IntLongMap map) {}
 
     /**
-     * 用机器可提供的总算力（{@code requestCWU(Long.MAX_VALUE, true)}）除以单份需求收紧并行数；
-     * 机器不给算力时把停机原因写成「算力不足」并返回 {@code 0}。
+     * 按当前并行上限所需的算力上限（{@code min(parallel * cwu, Long.MAX_VALUE)}）向机器模拟请求，
+     * 除以单份需求收紧并行数，避免上游源充足时仍扫完整个算力网；机器不给算力时写「算力不足」并返回 {@code 0}。
      */
     @Override
     public long getParallel(IRecipeHandlerHolder holder, RecipeHandlerUnit unit, GTRecipe recipe, long parallel) {
         var cwu = recipe.getInputCWUt();
         if (cwu < 1) return parallel;
-        if (holder instanceof IComputationContainerMachine machine) {
-            parallel = Math.min(parallel, machine.requestCWU(Long.MAX_VALUE, true) / cwu);
+        if (parallel > 0 && holder instanceof IComputationContainerMachine machine) {
+            long needed = parallel <= Long.MAX_VALUE / cwu ? parallel * cwu : Long.MAX_VALUE;
+            parallel = Math.min(parallel, machine.requestCWU(needed, true) / cwu);
         } else {
             parallel = 0;
         }
