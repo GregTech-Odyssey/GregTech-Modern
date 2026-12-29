@@ -46,6 +46,7 @@ import appeng.api.stacks.AEFluidKey;
 import com.gto.datasynclib.annotations.AdditionalHolder;
 import com.gto.datasynclib.annotations.SaveToDisk;
 import com.gto.datasynclib.annotations.SyncToClient;
+import com.gto.datasynclib.blockentity.SaveToItem;
 import com.suried.gtoutils.schedule.SchedulerRegistry;
 import com.suried.gtoutils.schedule.Task;
 import dev.vfyjxf.taffy.style.AlignContent;
@@ -77,6 +78,7 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
     @SaveToDisk
     private boolean overheated;
     @SaveToDisk(defaultValue = "0")
+    @SaveToItem(saveOnClone = false)
     private long unpaidEU;
     private final TimedProgressSupplier progressSupplier;
     @Nullable
@@ -184,7 +186,8 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
                 getRecipeLogic().setStatus(RecipeLogic.WORKING);
             } else if (!getRecipeLogic().isWaiting() || previousEUt != hpcaHandler.cachedEUt) {
                 // 等待期间结转的负载会改变欠费，只刷新提示，不重复触发部件的 onWaiting。
-                setIdleReason(() -> Component.translatable("gtceu.issue.eu_short", ElectricText.power(hpcaHandler.cachedEUt)));
+                long requiredEUt = hpcaHandler.cachedEUt;
+                setIdleReason(() -> Component.translatable("gtceu.issue.eu_short", ElectricText.power(requiredEUt)));
                 getRecipeLogic().setWaiting(null);
             }
             if (hpcaHandler.cachedCWUt > 0 || previousDebt != unpaidEU || previousBuffer != energyBuffer) onChanged();
@@ -324,17 +327,23 @@ public class HPCAMachine extends WorkableElectricMultiblockMachine implements IO
         private int lastTimeStamp = Integer.MIN_VALUE;
         private boolean allocationClosed;
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private long allocatedCWUt;
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private long allocatedEUt;
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private int allocatedHeat;
         // 首次实扣可能先于机器 tick 跨刻。暂停期间保留已结束、尚未结算的负载。
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private long pendingCWUt;
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private long pendingEU;
         @SaveToDisk(defaultValue = "0")
+        @SaveToItem(saveOnClone = false)
         private int pendingHeat;
         // cached gui info
         // holding these values past the computation clear because GUI is too "late" to read the state in time
