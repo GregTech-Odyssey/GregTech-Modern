@@ -40,7 +40,6 @@ import appeng.api.stacks.AEKey;
 import com.gto.datasynclib.datastream.DataComponentMap;
 import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
 import com.gto.recipesearch.IntLongMap;
-import com.gto.recipesearch.RecipeSearcher;
 import it.unimi.dsi.fastutil.objects.Object2IntAVLTreeMap;
 import it.unimi.dsi.fastutil.objects.Object2IntSortedMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -274,7 +273,7 @@ public class GTRecipeType implements RecipeType<Recipe<?>> {
 
     public void clear() {
         if (db != null) {
-            db.searchContext = new RecipeSearcher<>();
+            db.clearSearchContext();
         }
     }
 

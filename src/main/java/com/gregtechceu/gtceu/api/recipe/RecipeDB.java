@@ -18,6 +18,15 @@ public final class RecipeDB extends AbstractRecipeDB<GTRecipeDefinition> {
         super();
     }
 
+    void clearSearchContext() {
+        searchContext = new RecipeSearcher<>();
+        unitMatcher.unit = null;
+        unitMatcher.map = null;
+        unitMatcher.canHandle = null;
+        mapMatcher.map = null;
+        mapMatcher.canHandle = null;
+    }
+
     public boolean search(RecipeHandlerUnit unit, IntLongMap map, BiPredicate<RecipeHandlerUnit, GTRecipeDefinition> canHandle) {
         if (rootBranch != null) {
             var matcher = unitMatcher;
