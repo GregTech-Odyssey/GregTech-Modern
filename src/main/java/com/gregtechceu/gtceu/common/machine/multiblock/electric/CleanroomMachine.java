@@ -179,10 +179,7 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
         var filterType = getAssembly().get(Predicates.DataKey.FILTER_TYPE);
         this.cleanroomTier = Objects.requireNonNullElse(filterType, 0);
         // bind cleanroom
-        if (cleanroomReceivers != null) {
-            this.cleanroomReceivers.forEach(receiver -> receiver.setCleanroom(null));
-            this.cleanroomReceivers = null;
-        }
+        detachReceivers();
         this.cleanroomReceivers = getAssembly().getOrDefault(CLEANROOM_RECEIVER, ReferenceSets.emptySet());
         this.cleanroomReceivers.forEach(receiver -> receiver.setCleanroom(this));
         // max progress is based roughly on the dimensions of the structure: ((w * d) ^ .8 * h)
@@ -199,10 +196,21 @@ public class CleanroomMachine extends WorkableElectricMultiblockMachine implemen
         super.onStructureInvalid();
         this.inputEnergyContainers = null;
         this.cleanAmount = MIN_CLEAN_AMOUNT;
-        if (cleanroomReceivers != null) {
-            this.cleanroomReceivers.forEach(receiver -> receiver.setCleanroom(null));
-            this.cleanroomReceivers = null;
+        detachReceivers();
+    }
+
+    @Override
+    public void onUnload() {
+        super.onUnload();
+        detachReceivers();
+    }
+
+    private void detachReceivers() {
+        if (cleanroomReceivers == null) return;
+        for (var receiver : cleanroomReceivers) {
+            if (receiver.getCleanroom() == this) receiver.setCleanroom(null);
         }
+        cleanroomReceivers = null;
     }
 
     @Override
