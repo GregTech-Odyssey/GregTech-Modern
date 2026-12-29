@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import appeng.api.stacks.AEKeyType;
 import appeng.api.storage.StorageAccess;
+import com.suried.gtoutils.level.LoadedChunks;
 import org.jetbrains.annotations.Nullable;
 
 public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
@@ -35,7 +36,12 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
     }
 
     private BlockEntity set(Level level, BlockPos pos, Direction direction) {
-        var blockEntity = level.getBlockEntity(pos.relative(direction));
+        var neighbor = pos.relative(direction);
+        if (LoadedChunks.chunk(level, neighbor) == null) {
+            remove(direction);
+            return null;
+        }
+        var blockEntity = level.getBlockEntity(neighbor);
         setCache(direction, blockEntity == null ? NULL : blockEntity);
         if (blockEntity == null) {
             var t = targets[direction.ordinal()];
@@ -64,6 +70,11 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
     public final boolean hasAdjacentTarget(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {
         var blockEntity = getAdjacentBlockEntity(level, pos, facing);
         return blockEntity != null && target(facing).has(blockEntity, facing.getOpposite(), type, access);
+    }
+
+    // 已加载的空位置也有缓存。邻块暂不可读时保留订阅，实际传输仍须拿到有效目标。
+    public final boolean shouldSubscribeToAdjacent(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {
+        return hasAdjacentTarget(level, pos, facing, type, access) || !has(facing);
     }
 
     public final @Nullable IKeyHandler<?> getAdjacentKeyHandler(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {

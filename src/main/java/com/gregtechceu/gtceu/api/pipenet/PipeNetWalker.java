@@ -7,8 +7,10 @@ import com.gregtechceu.gtceu.utils.GTUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
@@ -46,6 +48,8 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
     protected boolean running;
     @Getter
     private boolean failed = false;
+    @Nullable
+    private LongOpenHashSet missingChunks;
 
     protected PipeNetWalker(Net pipeNet, BlockPos sourcePipe, int walkedBlocks) {
         this.pipeNet = pipeNet;
@@ -134,6 +138,10 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
         while (running && !walk() && i++ < maxWalks);
         running = false;
         root.walked.clear();
+        if (!failed && missingChunks != null) {
+            pipeNet.waitForChunks(missingChunks);
+            missingChunks = null;
+        }
         if (i >= maxWalks) GTCEu.LOGGER.warn("The walker reached the maximum amount of walks {}", i);
         invalid = true;
     }
@@ -195,6 +203,9 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
             // skip sides reported as blocked by pipe network
             if (accessSide == from || !pipeTile.isConnected(accessSide)) continue;
             BlockEntity tile = pipeTile.getNeighborBlockEntity(accessSide);
+            if (tile == null && pipeTile.blockEntityDirectionCache.getCache(accessSide) == null) {
+                recordMissingChunk(currentPos, accessSide);
+            }
             if (tile != null && getBasePipeClass().isAssignableFrom(tile.getClass())) {
                 T otherPipe = (T) tile;
                 var side = accessSide.getOpposite();
@@ -212,6 +223,13 @@ public abstract class PipeNetWalker<T extends PipeBlockEntity<?, ?>, NodeDataTyp
 
     protected boolean isWalked(T pipe) {
         return root.walked.contains(pipe);
+    }
+
+    private void recordMissingChunk(BlockPos pipePos, Direction accessSide) {
+        if (root.missingChunks == null) root.missingChunks = new LongOpenHashSet(4);
+        int nx = pipePos.getX() + accessSide.getStepX();
+        int nz = pipePos.getZ() + accessSide.getStepZ();
+        root.missingChunks.add(ChunkPos.asLong(nx >> 4, nz >> 4));
     }
 
     /**

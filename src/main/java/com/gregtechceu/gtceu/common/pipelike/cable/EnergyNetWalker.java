@@ -7,12 +7,14 @@ import com.gregtechceu.gtceu.utils.GTUtil;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import it.unimi.dsi.fastutil.booleans.BooleanArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +41,8 @@ public final class EnergyNetWalker {
     private final BooleanArrayList settled = new BooleanArrayList();
     private final LongHeapPriorityQueue queue = new LongHeapPriorityQueue();
     private final List<EnergyRoutePath> routes = new ArrayList<>();
+    @Nullable
+    private LongOpenHashSet missingChunks;
 
     private EnergyNetWalker() {
         index.defaultReturnValue(-1);
@@ -50,6 +54,7 @@ public final class EnergyNetWalker {
             if (!(pipeNet.getLevel().getBlockEntity(sourcePipe) instanceof CableBlockEntity source)) return null;
             var walker = new EnergyNetWalker();
             walker.walk(source);
+            if (walker.missingChunks != null) pipeNet.waitForChunks(walker.missingChunks);
             return walker.routes;
         } catch (Exception e) {
             GTCEu.LOGGER.error("error while create net data for energynet", e);
@@ -73,6 +78,12 @@ public final class EnergyNetWalker {
         for (Direction side : GTUtil.DIRECTIONS) {
             if (!pipe.isConnected(side)) continue;
             BlockEntity tile = pipe.getNeighborBlockEntity(side);
+            if (tile == null && pipe.blockEntityDirectionCache.getCache(side) == null) {
+                if (missingChunks == null) missingChunks = new LongOpenHashSet(4);
+                BlockPos pipePos = pipe.getPipePos();
+                missingChunks.add(ChunkPos.asLong((pipePos.getX() + side.getStepX()) >> 4, (pipePos.getZ() + side.getStepZ()) >> 4));
+                continue;
+            }
             if (tile instanceof CableBlockEntity next) {
                 Direction back = side.getOpposite();
                 if (next.isConnected(back) && !next.isBlocked(back)) relax(i, next);

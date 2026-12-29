@@ -287,12 +287,18 @@ public class QuantumChestMachine extends TieredMachine implements IAutoOutputIte
 
     protected void updateAutoOutputSubscription() {
         var outputFacing = getOutputFacingItems();
-        if ((isAutoOutputItems() && cache.storage.amountAt(0) > 0) && outputFacing != null && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), outputFacing, AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
-            autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, getTicksPerCycle());
-        } else if (autoOutputSubs != null) {
-            autoOutputSubs.cancel();
-            autoOutputSubs = null;
+        if (isAutoOutputItems() && outputFacing != null && cache.storage.amountAt(0) > 0) {
+            var adjacent = holder.blockEntityDirectionCache;
+            boolean hasTarget = adjacent.hasAdjacentTarget(getLevel(), getPos(), outputFacing, AEKeyTypes.ITEMS, StorageAccess.INSERT);
+            // 已加载的空位置也有缓存。只有邻块暂不可读时才保留低频重试。
+            if (hasTarget || !adjacent.has(outputFacing)) {
+                int period = hasTarget ? getTicksPerCycle() : Math.max(20, getTicksPerCycle());
+                autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, period);
+                if (autoOutputSubs != null && autoOutputSubs.period() != period) autoOutputSubs.setPeriod(period);
+                return;
+            }
         }
+        autoOutputSubs = Task.cancel(autoOutputSubs);
     }
 
     protected int getTicksPerCycle() {

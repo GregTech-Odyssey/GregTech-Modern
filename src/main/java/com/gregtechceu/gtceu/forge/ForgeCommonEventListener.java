@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
+import com.gregtechceu.gtceu.api.capability.IMedicalConditionTracker;
 import com.gregtechceu.gtceu.api.capability.forge.GTForgeCapability;
 import com.gregtechceu.gtceu.api.capability.item.IElectricItem;
 import com.gregtechceu.gtceu.api.data.worldgen.ores.OrePlacer;
@@ -14,6 +15,7 @@ import com.gregtechceu.gtceu.api.machine.feature.IInteractedMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.misc.virtualregistry.VirtualEnderRegistry;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
+import com.gregtechceu.gtceu.api.pipenet.PipeNet;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.common.capability.MedicalConditionTracker;
@@ -40,6 +42,8 @@ import com.gregtechceu.gtceu.utils.BlockDropCache;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ChunkLevel;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -72,6 +76,8 @@ import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.ChunkTicketLevelUpdatedEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -88,6 +94,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 public class ForgeCommonEventListener {
+
+    private static final int FULL_TICKET_LEVEL = ChunkLevel.byStatus(FullChunkStatus.FULL);
 
     public static void init() {
         MinecraftForge.EVENT_BUS.register(ForgeCommonEventListener.class);
@@ -115,8 +123,18 @@ public class ForgeCommonEventListener {
     @SubscribeEvent
     public static void registerEntityCapabilities(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof Player entity) {
-            final MedicalConditionTracker tracker = new MedicalConditionTracker(entity);
-            event.addCapability(GTCEu.id("medical_condition_tracker"), new ICapabilitySerializable<CompoundTag>() {
+            var tracker = new MedicalConditionTracker(entity);
+            var provider = new ICapabilitySerializable<CompoundTag>() {
+
+                private LazyOptional<IMedicalConditionTracker> trackerCapability;
+
+                // 换维度时同一玩家会先失效再复活，追踪器保留，旧句柄必须失效。
+                void invalidate() {
+                    if (trackerCapability != null) {
+                        trackerCapability.invalidate();
+                        trackerCapability = null;
+                    }
+                }
 
                 @Override
                 public CompoundTag serializeNBT() {
@@ -131,10 +149,13 @@ public class ForgeCommonEventListener {
                 @Override
                 public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> capability,
                                                                   @Nullable Direction arg) {
-                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability,
-                            LazyOptional.of(() -> tracker));
+                    if (capability != GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER) return LazyOptional.empty();
+                    if (trackerCapability == null) trackerCapability = LazyOptional.of(() -> tracker);
+                    return trackerCapability.cast();
                 }
-            });
+            };
+            event.addListener(provider::invalidate);
+            event.addCapability(GTCEu.id("medical_condition_tracker"), provider);
         }
     }
 
@@ -198,6 +219,21 @@ public class ForgeCommonEventListener {
             if (serverLevel.getChunkSource().getGenerator() instanceof OrePlacer.Holder holder) {
                 holder.gtceu$clearOreGenCache();
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel serverLevel) {
+            PipeNet.onChunkLoaded(serverLevel, event.getChunk().getPos().toLong());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChunkTicketLevelUpdated(ChunkTicketLevelUpdatedEvent event) {
+        // 复用原区块恢复 FULL 时可能不再发出 Load。这里只失效等待中的路线，留到下次传输再寻路。
+        if (event.getOldTicketLevel() > FULL_TICKET_LEVEL && event.getNewTicketLevel() <= FULL_TICKET_LEVEL) {
+            PipeNet.onChunkLoaded(event.getLevel(), event.getChunkPos());
         }
     }
 

@@ -174,7 +174,7 @@ public class FluidHatchPartMachine extends WorkableTieredIOPartMachine implement
     }
 
     protected void updateTankSubscription(Direction newFacing) {
-        if (isWorkingEnabled() && ((io == IO.OUT && !tank.isEmpty()) || io == IO.IN) && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), newFacing, AEKeyTypes.FLUIDS, io.neighbourAccess())) {
+        if (isWorkingEnabled() && ((io == IO.OUT && !tank.isEmpty()) || io == IO.IN) && holder.blockEntityDirectionCache.shouldSubscribeToAdjacent(getLevel(), getPos(), newFacing, AEKeyTypes.FLUIDS, io.neighbourAccess())) {
             autoIOSubs = subscribeServerTick(autoIOSubs, autoIOMonitor, 20);
         } else if (autoIOSubs != null) {
             autoIOSubs.cancel();

@@ -191,7 +191,7 @@ public class MinerMachine extends WorkableTieredMachine implements IMiner, IData
     //////////////////////////////////////
     protected void updateAutoOutputSubscription() {
         var outputFace = getOutputFacingItems();
-        if (isAutoOutputItems() && outputFace != null && !exportItems.isEmpty() && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), outputFace, AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
+        if (isAutoOutputItems() && outputFace != null && !exportItems.isEmpty() && holder.blockEntityDirectionCache.shouldSubscribeToAdjacent(getLevel(), getPos(), outputFace, AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
             autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, 20);
         } else if (autoOutputSubs != null) {
             autoOutputSubs.cancel();

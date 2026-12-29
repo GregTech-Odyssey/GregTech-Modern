@@ -45,7 +45,7 @@ public abstract class GTBlockEntity extends BlockEntity implements ISync, ITickS
 
     private Task autoSyncSubscription;
 
-    public boolean sync = true;
+    public volatile boolean sync = true;
 
     private int observe = Integer.MIN_VALUE;
 
