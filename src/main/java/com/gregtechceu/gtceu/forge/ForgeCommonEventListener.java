@@ -123,9 +123,17 @@ public class ForgeCommonEventListener {
     public static void registerEntityCapabilities(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof Player entity) {
             var tracker = new MedicalConditionTracker(entity);
-            LazyOptional<IMedicalConditionTracker> trackerCapability = LazyOptional.of(() -> tracker);
-            event.addListener(trackerCapability::invalidate);
-            event.addCapability(GTCEu.id("medical_condition_tracker"), new ICapabilitySerializable<CompoundTag>() {
+            var provider = new ICapabilitySerializable<CompoundTag>() {
+
+                private LazyOptional<IMedicalConditionTracker> trackerCapability;
+
+                // 换维度时同一玩家会先失效再复活，追踪器保留，旧句柄必须失效。
+                void invalidate() {
+                    if (trackerCapability != null) {
+                        trackerCapability.invalidate();
+                        trackerCapability = null;
+                    }
+                }
 
                 @Override
                 public CompoundTag serializeNBT() {
@@ -140,9 +148,13 @@ public class ForgeCommonEventListener {
                 @Override
                 public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> capability,
                                                                   @Nullable Direction arg) {
-                    return GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER.orEmpty(capability, trackerCapability);
+                    if (capability != GTForgeCapability.CAPABILITY_MEDICAL_CONDITION_TRACKER) return LazyOptional.empty();
+                    if (trackerCapability == null) trackerCapability = LazyOptional.of(() -> tracker);
+                    return trackerCapability.cast();
                 }
-            });
+            };
+            event.addListener(provider::invalidate);
+            event.addCapability(GTCEu.id("medical_condition_tracker"), provider);
         }
     }
 

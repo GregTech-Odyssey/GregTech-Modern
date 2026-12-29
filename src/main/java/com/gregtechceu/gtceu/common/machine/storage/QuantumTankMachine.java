@@ -268,11 +268,14 @@ public class QuantumTankMachine extends TieredMachine implements IAutoOutputFlui
 
     protected void updateAutoOutputSubscription() {
         var outputFacing = getOutputFacingFluids();
-        if ((isAutoOutputFluids() && cache.storage.amountAt(0) > 0) && outputFacing != null && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), outputFacing, AEKeyTypes.FLUIDS, StorageAccess.INSERT)) {
-            autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, getTicksPerCycle());
-        } else if (autoOutputSubs != null) {
-            autoOutputSubs.cancel();
-            autoOutputSubs = null;
+        var adjacent = holder.blockEntityDirectionCache;
+        if (isAutoOutputFluids() && outputFacing != null && cache.storage.amountAt(0) > 0 &&
+                adjacent.shouldSubscribeToAdjacent(getLevel(), getPos(), outputFacing, AEKeyTypes.FLUIDS, StorageAccess.INSERT)) {
+            int period = adjacent.has(outputFacing) ? getTicksPerCycle() : Math.max(20, getTicksPerCycle());
+            autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, period);
+            if (autoOutputSubs != null && autoOutputSubs.period() != period) autoOutputSubs.setPeriod(period);
+        } else {
+            autoOutputSubs = Task.cancel(autoOutputSubs);
         }
     }
 

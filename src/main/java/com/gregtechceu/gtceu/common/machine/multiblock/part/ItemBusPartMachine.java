@@ -187,7 +187,7 @@ public class ItemBusPartMachine extends WorkableTieredIOPartMachine implements I
     }
 
     protected void updateInventorySubscription(Direction newFacing) {
-        if (isWorkingEnabled() && ((io == IO.OUT && !getInventory().isEmpty()) || io == IO.IN) && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), newFacing, AEKeyTypes.ITEMS, io.neighbourAccess())) {
+        if (isWorkingEnabled() && ((io == IO.OUT && !getInventory().isEmpty()) || io == IO.IN) && holder.blockEntityDirectionCache.shouldSubscribeToAdjacent(getLevel(), getPos(), newFacing, AEKeyTypes.ITEMS, io.neighbourAccess())) {
             autoIOSubs = subscribeServerTick(autoIOSubs, autoIOMonitor, 20);
         } else if (autoIOSubs != null) {
             autoIOSubs.cancel();

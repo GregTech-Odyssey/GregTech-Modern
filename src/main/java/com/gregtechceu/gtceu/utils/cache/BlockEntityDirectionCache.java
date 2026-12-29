@@ -72,6 +72,11 @@ public class BlockEntityDirectionCache extends DirectionCache<BlockEntity> {
         return blockEntity != null && target(facing).has(blockEntity, facing.getOpposite(), type, access);
     }
 
+    // 已加载的空位置也有缓存。邻块暂不可读时保留订阅，实际传输仍须拿到有效目标。
+    public final boolean shouldSubscribeToAdjacent(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {
+        return hasAdjacentTarget(level, pos, facing, type, access) || !has(facing);
+    }
+
     public final @Nullable IKeyHandler<?> getAdjacentKeyHandler(Level level, BlockPos pos, Direction facing, AEKeyType type, StorageAccess access) {
         var blockEntity = getAdjacentBlockEntity(level, pos, facing);
         return blockEntity == null ? null : target(facing).find(blockEntity, facing.getOpposite(), type, access);

@@ -117,8 +117,8 @@ public class DualHatchPartMachine extends ItemBusPartMachine {
     @Override
     protected void updateInventorySubscription() {
         var level = getLevel();
-        boolean canIO = isWorkingEnabled() && (io == IO.OUT && (!tank.isEmpty() || !getInventory().isEmpty()) || io == IO.IN);
-        if (canIO && level != null) {
+        boolean canIO = level != null && isWorkingEnabled() && (io == IO.OUT && (!tank.isEmpty() || !getInventory().isEmpty()) || io == IO.IN);
+        if (canIO) {
             this.hasItemHandler = holder.blockEntityDirectionCache.hasAdjacentTarget(level, getPos(), getFrontFacing(), AEKeyTypes.ITEMS, io.neighbourAccess());
             this.hasFluidHandler = holder.blockEntityDirectionCache.hasAdjacentTarget(level, getPos(), getFrontFacing(), AEKeyTypes.FLUIDS, io.neighbourAccess());
         } else {
@@ -126,7 +126,7 @@ public class DualHatchPartMachine extends ItemBusPartMachine {
             this.hasFluidHandler = false;
         }
 
-        if (canIO && (hasItemHandler || hasFluidHandler)) {
+        if (canIO && (hasItemHandler || hasFluidHandler || !holder.blockEntityDirectionCache.has(getFrontFacing()))) {
             autoIOSubs = subscribeServerTick(autoIOSubs, autoIOMonitor, 20);
         } else if (autoIOSubs != null) {
             autoIOSubs.cancel();

@@ -27,6 +27,7 @@ import com.gregtechceu.gtceu.uipro.styletemplate.UISizes;
 import com.gregtechceu.gtceu.uipro.window.MachineWindow;
 import com.gregtechceu.gtceu.uiwidgets.recipe.RecipeMachinePage;
 import com.gregtechceu.gtceu.utils.FormattingUtil;
+import com.gregtechceu.gtceu.utils.GTUtil;
 
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
@@ -163,12 +164,17 @@ public abstract class SteamBoilerMachine extends SteamWorkableMachine implements
     }
 
     protected void updateAutoOutputSubscription() {
-        if (Direction.stream().filter(direction -> direction != getSteamVentFacing() && direction != Direction.DOWN).anyMatch(direction -> holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), direction, AEKeyTypes.FLUIDS, StorageAccess.INSERT))) {
-            autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, 20);
-        } else if (autoOutputSubs != null) {
-            autoOutputSubs.cancel();
-            autoOutputSubs = null;
+        if (steamTank.isEmpty()) {
+            autoOutputSubs = Task.cancel(autoOutputSubs);
+            return;
         }
+        for (var side : GTUtil.DIRECTIONS) {
+            if (isAutoOutputtingFluids(side) && holder.blockEntityDirectionCache.shouldSubscribeToAdjacent(getLevel(), getPos(), side, AEKeyTypes.FLUIDS, StorageAccess.INSERT)) {
+                autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, 20);
+                return;
+            }
+        }
+        autoOutputSubs = Task.cancel(autoOutputSubs);
     }
 
     protected void autoOutput() {

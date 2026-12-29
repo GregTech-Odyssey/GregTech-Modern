@@ -164,7 +164,7 @@ public class SteamMinerMachine extends SteamWorkableMachine implements IMiner, I
     //////////////////////////////////////
     protected void updateAutoOutputSubscription() {
         var outputFacingItems = getFrontFacing();
-        if (!exportItems.isEmpty() && holder.blockEntityDirectionCache.hasAdjacentTarget(getLevel(), getPos(), outputFacingItems, AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
+        if (!exportItems.isEmpty() && holder.blockEntityDirectionCache.shouldSubscribeToAdjacent(getLevel(), getPos(), outputFacingItems, AEKeyTypes.ITEMS, StorageAccess.INSERT)) {
             autoOutputSubs = subscribeServerTick(autoOutputSubs, autoOutputMonitor, 40);
         } else if (autoOutputSubs != null) {
             autoOutputSubs.cancel();
@@ -174,6 +174,7 @@ public class SteamMinerMachine extends SteamWorkableMachine implements IMiner, I
 
     protected void autoOutput() {
         exportItems.exportToNearby(getFrontFacing());
+        updateAutoOutputSubscription();
     }
 
     @Override
