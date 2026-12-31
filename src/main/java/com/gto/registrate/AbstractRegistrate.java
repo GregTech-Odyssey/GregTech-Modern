@@ -242,19 +242,24 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
             log.debug(DebugMarkers.REGISTER, "Skipping invalid registry with no supertype: " + event.getRegistryKey().location());
             return;
         }
-        Map<String, Registration<?, ?>> registrationsForType = registrations.get(type);
-        if (!registrationsForType.isEmpty()) {
-            log.debug(DebugMarkers.REGISTER, "({}) Registering {} known objects of type {}", getModid(), registrationsForType.size(), type.location());
-            for (Entry<String, Registration<?, ?>> e : registrationsForType.entrySet()) {
-                try {
-                    e.getValue().register(event);
-                } catch (Exception ex) {
-                    String err = "Unexpected error while registering entry " + e.getValue().getName() + " to registry " + event.getRegistryKey().location();
-                    if (skipErrors) {
-                        log.error(DebugMarkers.REGISTER, err);
-                    } else {
-                        throw new RuntimeException(err, ex);
-                    }
+        List<Registration<?, ?>> registrationsForType;
+        synchronized (registrations) {
+            Map<String, Registration<?, ?>> map = registrations.get(type);
+            if (map.isEmpty()) {
+                return;
+            }
+            registrationsForType = new ArrayList<>(map.values());
+        }
+        log.debug(DebugMarkers.REGISTER, "({}) Registering {} known objects of type {}", getModid(), registrationsForType.size(), type.location());
+        for (Registration<?, ?> reg : registrationsForType) {
+            try {
+                reg.register(event);
+            } catch (Exception ex) {
+                String err = "Unexpected error while registering entry " + reg.getName() + " to registry " + event.getRegistryKey().location();
+                if (skipErrors) {
+                    log.error(DebugMarkers.REGISTER, err);
+                } else {
+                    throw new RuntimeException(err, ex);
                 }
             }
         }
@@ -284,8 +289,16 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
      *              The event
      */
     protected void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
+        List<Consumer<CreativeModeTabModifier>> modifiers;
+        synchronized (creativeModeTabModifiers) {
+            Collection<Consumer<CreativeModeTabModifier>> existing = creativeModeTabModifiers.get(event.getTabKey());
+            if (existing.isEmpty()) {
+                return;
+            }
+            modifiers = new ArrayList<>(existing);
+        }
         var modifier = new CreativeModeTabModifier(event);
-        creativeModeTabModifiers.get(event.getTabKey()).forEach(value -> value.accept(modifier));
+        modifiers.forEach(value -> value.accept(modifier));
     }
 
     @Nullable
@@ -403,7 +416,9 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
     @SuppressWarnings("unchecked")
     @Nullable
     private <R, T extends R> Registration<R, T> getRegistrationUnchecked(String name, ResourceKey<? extends Registry<R>> type) {
-        return (Registration<R, T>) registrations.get(type, name);
+        synchronized (registrations) {
+            return (Registration<R, T>) registrations.get(type, name);
+        }
     }
 
     private <R, T extends R> Registration<R, T> getRegistration(String name, ResourceKey<? extends Registry<R>> type) {
@@ -429,7 +444,17 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
      */
     @SuppressWarnings({ "null", "unchecked" })
     public <R> Collection<RegistryEntry<R>> getAll(ResourceKey<? extends Registry<R>> type) {
-        return registrations.get(type).values().stream().map(r -> (RegistryEntry<R>) r.delegate).toList();
+        synchronized (registrations) {
+            Map<String, Registration<?, ?>> map = registrations.get(type);
+            if (map.isEmpty()) {
+                return Collections.emptyList();
+            }
+            List<RegistryEntry<R>> entries = new ArrayList<>(map.size());
+            for (Registration<?, ?> reg : map.values()) {
+                entries.add((RegistryEntry<R>) reg.delegate);
+            }
+            return entries;
+        }
     }
 
     /**
@@ -723,7 +748,9 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
      * @return This {@link AbstractRegistrate} instance
      */
     public S modifyCreativeModeTab(ResourceKey<CreativeModeTab> creativeModeTab, Consumer<CreativeModeTabModifier> modifier) {
-        creativeModeTabModifiers.put(creativeModeTab, modifier);
+        synchronized (creativeModeTabModifiers) {
+            creativeModeTabModifiers.put(creativeModeTab, modifier);
+        }
         return self();
     }
 
@@ -789,7 +816,9 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
 
     public <R, T extends R> RegistryEntry<T> register(String name, ResourceKey<? extends Registry<R>> type, List<NonNullConsumer<? super T>> callbacks, NonNullSupplier<? extends T> creator, NonNullFunction<ResourceKey<T>, ? extends RegistryEntry<T>> entryFactory) {
         Registration<R, T> reg = new Registration<>(new ResourceLocation(modid, name), type, callbacks, creator, entryFactory);
-        registrations.put(type, name, reg);
+        synchronized (registrations) {
+            registrations.put(type, name, reg);
+        }
         return reg.delegate;
     }
 

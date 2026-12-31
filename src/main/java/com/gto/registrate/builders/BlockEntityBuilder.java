@@ -119,7 +119,17 @@ public class BlockEntityBuilder<T extends BlockEntity, P> extends AbstractBuilde
     protected BlockEntityType<T> createEntry() {
         BlockEntityFactory<T> factory = this.factory;
         final var supplier = asSupplier();
-        return BlockEntityType.Builder.of((pos, state) -> factory.create((BlockEntityType<T>) supplier.get(), pos, state), validBlocks.stream().map(NonNullSupplier::get).toArray(Block[]::new))
+        Block[] blocks = new Block[validBlocks.size()];
+        int i = 0;
+        for (NonNullSupplier<? extends Block> blockSupplier : validBlocks) {
+            Block block = blockSupplier.get();
+            if (block == null) {
+                String blockId = blockSupplier instanceof RegistryEntry<?> entry ? String.valueOf(entry.getId()) : String.valueOf(blockSupplier);
+                throw new IllegalStateException("Unbound or null validBlock (" + blockId + ") while creating BlockEntityType " + getOwner().getModid() + ":" + getName());
+            }
+            blocks[i++] = block;
+        }
+        return BlockEntityType.Builder.of((pos, state) -> factory.create((BlockEntityType<T>) supplier.get(), pos, state), blocks)
                 .build(null);
     }
 
