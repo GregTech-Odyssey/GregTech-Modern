@@ -1,20 +1,18 @@
 package com.gregtechceu.gtceu.uiwidgets.structure;
 
-import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
-import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
-import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
@@ -26,7 +24,17 @@ public final class ReplaceScan {
 
     public record Result(IntArrayList cells, Object2IntLinkedOpenHashMap<StructureBuilder.Swap> swaps) {}
 
+    private static int breakPermissionLevel = -1;
+
     private ReplaceScan() {}
+
+    public static void setBreakPermissionLevel(int level) {
+        breakPermissionLevel = level;
+    }
+
+    static boolean available() {
+        return breakPermissionLevel >= 0;
+    }
 
     static Item[] align(IMultiController controller, StructureLayout layout, Item[] items, boolean flip) {
         var level = Minecraft.getInstance().level;
@@ -40,34 +48,21 @@ public final class ReplaceScan {
     }
 
     static Result scanAligned(IMultiController controller, StructureLayout layout, Item[] aligned, boolean flip, Set<StructureBuilder.Swap> kept) {
+        return scanAligned(controller, layout, aligned, flip, kept, null);
+    }
+
+    static Result scanAligned(IMultiController controller, StructureLayout layout, Item[] aligned, boolean flip, Set<StructureBuilder.Swap> kept,
+                              @Nullable Object2LongOpenHashMap<StructureBuilder.Swap> fingerprints) {
         var cells = new IntArrayList();
         var swaps = new Object2IntLinkedOpenHashMap<StructureBuilder.Swap>();
-        var client = Minecraft.getInstance();
-        var level = client.level;
-        var player = client.player;
+        var player = Minecraft.getInstance().player;
         var machine = controller.self();
-        if (level == null || player == null || machine.getLevel() != level) return new Result(cells, swaps);
-        var origin = machine.getPos();
-        var front = machine.getFrontFacing();
-        var up = machine.getUpwardsFacing();
-        boolean mirror = flip && machine.allowFlip();
-        var layoutCells = layout.cells();
-        var pos = new BlockPos.MutableBlockPos();
-        int count = Math.min(aligned.length, layoutCells.size());
-        for (int i = 0; i < count; i++) {
-            var item = aligned[i];
-            if (item == null || layoutCells.get(i).predicate() instanceof ControllerPredicate) continue;
-            layout.worldPos(origin, i, front, up, mirror, pos);
-            if (!level.isLoaded(pos)) continue;
-            var from = StructureBuilder.swapFrom(level, pos, item);
-            if (from == null) continue;
-            var swap = new StructureBuilder.Swap(from, item);
-            if (kept.contains(swap)) continue;
-            if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
-                    !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine()))
-                continue;
-            cells.add(i);
-            swaps.addTo(swap, 1);
+        if (available() && player != null && machine.getLevel() == player.level()) {
+            StructureBuilder.scanSwaps(player, controller, layout, aligned, flip && machine.allowFlip(), kept, breakPermissionLevel, (i, swap, key) -> {
+                cells.add(i);
+                swaps.addTo(swap, 1);
+                if (fingerprints != null) fingerprints.addTo(swap, key);
+            });
         }
         return new Result(cells, swaps);
     }

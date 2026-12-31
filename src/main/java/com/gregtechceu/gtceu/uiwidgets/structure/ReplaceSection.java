@@ -17,6 +17,7 @@ import com.gregtechceu.gtceu.uiwidgets.patternbuilder.PatternBuilderModel;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -24,6 +25,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import dev.vfyjxf.taffy.style.AlignContent;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,6 +52,8 @@ final class ReplaceSection extends UIElement {
     private final Set<StructureBuilder.Swap> kept;
     private final UIElement section = UIElement.section();
     private Object2IntLinkedOpenHashMap<StructureBuilder.Swap> swaps = new Object2IntLinkedOpenHashMap<>();
+    private final Object2LongOpenHashMap<StructureBuilder.Swap> fingerprints = new Object2LongOpenHashMap<>();
+    private long preview;
     private int version;
     private long refreshedAt;
     private int replacing = -1;
@@ -64,7 +68,7 @@ final class ReplaceSection extends UIElement {
         setClientSideWidget();
         layout(l -> l.column());
         addChild(section);
-        refresh();
+        refresh(StructurePlans.assign(model, layout));
         fill();
     }
 
@@ -72,13 +76,26 @@ final class ReplaceSection extends UIElement {
     public void updateScreen() {
         super.updateScreen();
         if (model.getVersion() == version || System.currentTimeMillis() - refreshedAt < REFRESH_MS) return;
-        if (refresh()) fill();
+        if (refresh(StructurePlans.assign(model, layout))) fill();
     }
 
-    private boolean refresh() {
+    long preview() {
+        return preview;
+    }
+
+    boolean confirm(Item[] items) {
+        long shown = preview;
+        boolean changed = refresh(items);
+        if (changed) fill();
+        return !changed && shown == preview;
+    }
+
+    private boolean refresh(Item[] items) {
         version = model.getVersion();
         refreshedAt = System.currentTimeMillis();
-        var result = ReplaceScan.scan(controller, layout, StructurePlans.assign(model, layout), flip, Collections.emptySet());
+        fingerprints.clear();
+        var aligned = ReplaceScan.align(controller, layout, items, flip);
+        var result = ReplaceScan.scanAligned(controller, layout, aligned, flip, Collections.emptySet(), fingerprints);
         boolean changed = !result.swaps().equals(swaps);
         swaps = result.swaps();
         recount();
@@ -87,8 +104,12 @@ final class ReplaceSection extends UIElement {
 
     private void recount() {
         int total = 0;
-        for (var entry : swaps.object2IntEntrySet()) {
-            if (!kept.contains(entry.getKey())) total += entry.getIntValue();
+        preview = 0;
+        for (var it = swaps.object2IntEntrySet().fastIterator(); it.hasNext();) {
+            var entry = it.next();
+            if (kept.contains(entry.getKey())) continue;
+            total += entry.getIntValue();
+            preview += fingerprints.getLong(entry.getKey());
         }
         if (total == replacing) return;
         replacing = total;
@@ -121,6 +142,7 @@ final class ReplaceSection extends UIElement {
             else kept.add(swap);
             recount();
         });
+        toggle.disabled(() -> !kept.contains(swap) && kept.size() >= StructureBuilder.MAX_KEPT, StructureBuilder.INVALID);
         toggle.tooltips(TOGGLE);
         var fromName = plainName(from);
         var replaced = Component.translatable(REPLACE_TO, plainName(to));

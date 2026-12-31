@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -35,6 +36,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -59,7 +61,7 @@ public final class StructureBuilder {
     public static final int FLAG_DEMOLISH = 4;
     public static final int FLAG_REPLACE = 8;
     public static final int ALL_FLAGS = FLAG_MIRROR | FLAG_NETWORK | FLAG_DEMOLISH | FLAG_REPLACE;
-    static final int MAX_KEPT = 256;
+    public static final int MAX_KEPT = 256;
 
     public record Swap(Item from, Item to) {
 
@@ -84,6 +86,44 @@ public final class StructureBuilder {
             }
             return swaps;
         }
+    }
+
+    @FunctionalInterface
+    public interface SwapVisitor {
+
+        void accept(int cell, Swap swap, long fingerprint);
+    }
+
+    // 两端都扫描对齐后的格子。指纹仅检测预览过期，实际拆换仍逐格检查服务端权限和放置条件。
+    public static long scanSwaps(Player player, IMultiController controller, StructureLayout layout, Item[] aligned, boolean flip, Set<Swap> kept,
+                                 int permissionLevel, @Nullable SwapVisitor visitor) {
+        var level = player.level();
+        var machine = controller.self();
+        var origin = machine.getPos();
+        var front = machine.getFrontFacing();
+        var up = machine.getUpwardsFacing();
+        var cells = layout.cells();
+        var pos = new BlockPos.MutableBlockPos();
+        long fingerprint = 0;
+        int count = Math.min(aligned.length, cells.size());
+        for (int i = 0; i < count; i++) {
+            var item = aligned[i];
+            if (item == null || cells.get(i).predicate() instanceof ControllerPredicate) continue;
+            layout.worldPos(origin, i, front, up, flip, pos);
+            if (!level.isLoaded(pos)) continue;
+            var from = swapFrom(level, pos, item);
+            if (from == null) continue;
+            var swap = new Swap(from, item);
+            if (kept.contains(swap)) continue;
+            if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                    !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine(), permissionLevel))
+                continue;
+            long pair = (long) BuiltInRegistries.ITEM.getId(from) << 32 | BuiltInRegistries.ITEM.getId(item);
+            long key = HashCommon.mix(HashCommon.mix(pos.asLong()) ^ pair);
+            fingerprint += key;
+            if (visitor != null) visitor.accept(i, swap, key);
+        }
+        return fingerprint;
     }
 
     private StructureBuilder() {}
@@ -112,6 +152,11 @@ public final class StructureBuilder {
 
     public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
                              Set<Swap> kept) {
+        build(player, controller, layout, choices, flags, demolishNodes, kept, null, 0);
+    }
+
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
+                             Set<Swap> kept, @Nullable int[] values, long preview) {
         if (layout.cells().size() != choices.length) {
             player.sendSystemMessage(INVALID);
             return;
@@ -133,11 +178,18 @@ public final class StructureBuilder {
         var origin = machine.getPos();
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
+        var aligned = replace ? alignSwaps(level, origin, front, up, flip, layout, choices) : choices;
+        if (values != null) {
+            if (replace && scanSwaps(player, controller, layout, aligned, flip, kept, MachineOwner.breakPermissionLevel(), null) != preview) {
+                player.sendSystemMessage(INVALID);
+                return;
+            }
+            StructureBuildPlans.record(player, machine.getDefinition(), values, choices, flags, kept);
+        }
         boolean ultraWarm = level.dimensionType().ultraWarm();
         var allowed = new Reference2ObjectOpenHashMap<StructureCellPredicate, ReferenceOpenHashSet<Item>>();
         int placed = 0, replaced = 0, missing = 0;
         var supply = player.isCreative() ? null : StructureBuildSupply.of(player, true, useNetwork);
-        var aligned = replace ? alignSwaps(level, origin, front, up, flip, layout, choices) : choices;
         var cells = layout.cells();
         var retry = new IntArrayList();
         for (int pass = 0; pass < 2; pass++) {
