@@ -413,8 +413,10 @@ public class SimpleTieredMachine extends WorkableTieredMachine implements IAutoO
 
     @Override
     public void setVoidingMode(VoidingMode mode) {
+        if (this.voidingMode == mode) return;
         this.voidingMode = mode;
         onChanged();
+        recipeLogic.updateTickSubscription();
     }
 
     @Override

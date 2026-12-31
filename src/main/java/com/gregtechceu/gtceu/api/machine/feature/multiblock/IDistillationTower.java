@@ -70,6 +70,9 @@ public interface IDistillationTower extends IWorkableMultiController {
         var fluids = recipe.fluidOutputs;
         if (items.isEmpty() && fluids.isEmpty()) return true;
         boolean distillation = recipe.definition.recipeType == GTRecipeTypes.DISTILLATION_RECIPES;
+        if (distillation && items.isEmpty()) {
+            return applyFluidOutputs(recipe, null, true);
+        }
         var p = PlanScratch.acquire();
         try {
             for (var unit : getOutputUnits(recipe)) {
@@ -95,12 +98,16 @@ public interface IDistillationTower extends IWorkableMultiController {
         var items = recipe.itemOutputs;
         var fluids = recipe.fluidOutputs;
         if (items.isEmpty() && fluids.isEmpty()) return true;
+        boolean distillation = recipe.definition.recipeType == GTRecipeTypes.DISTILLATION_RECIPES;
+        if (distillation && items.isEmpty()) {
+            return applyFluidOutputs(recipe, roll(recipe, fluids), false);
+        }
         long[] itemLeft = roll(recipe, items);
         long[] fluidLeft = roll(recipe, fluids);
         for (var handler : getOutputUnits(recipe)) {
             var item = handler.insertOutputs(items, itemLeft, false);
             if (fluids.isEmpty()) return item;
-            if (recipe.definition.recipeType != GTRecipeTypes.DISTILLATION_RECIPES) {
+            if (!distillation) {
                 if (handler.insertOutputs(fluids, fluidLeft, true)) {
                     return item;
                 }
