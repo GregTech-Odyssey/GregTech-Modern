@@ -9,8 +9,6 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeDefinition;
 import com.gregtechceu.gtceu.api.recipe.handler.ActionResult;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
-import com.gregtechceu.gtceu.api.recipe.info.FluidRecipeInfo;
-import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
 import com.gregtechceu.gtceu.api.sound.AutoReleasedSound;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.uiwidgets.icon.IdleReasonIcons;
@@ -268,18 +266,21 @@ public class RecipeLogic extends MachineTrait implements IWorkable, IFancyToolti
         }
     }
 
-    public boolean onRecipeFinish() {
-        if (lastRecipe != null) {
-            boolean needItems = !lastRecipe.itemOutputs.isEmpty() && !machine.canVoidRecipeOutputs(ItemRecipeInfo.INSTANCE);
-            boolean needFluids = !lastRecipe.fluidOutputs.isEmpty() && !machine.canVoidRecipeOutputs(FluidRecipeInfo.INSTANCE);
-            if ((needItems || needFluids) && machine.getOutputUnits(lastRecipe).isEmpty()) {
-                if (idleReason == null) idleReason = ActionResult.FAIL_INSUFFICIENT_OUT.reason();
-                interruptRecipe(ActionResult.FAIL_INSUFFICIENT_OUT.reason());
-                return true;
-            }
+    /** Keep the completed recipe intact until all non-voided outputs fit, before any finish side effects. */
+    protected final boolean finishRecipeOutputs() {
+        if (lastRecipe != null && !machine.canFitRecipeOutputs(lastRecipe)) {
+            idleReasonSupplier = null;
+            idleReason = ActionResult.FAIL_INSUFFICIENT_OUT.reason();
+            interruptRecipe(idleReason);
+            return false;
         }
         machine.afterWorking();
         if (lastRecipe != null) machine.handleRecipeOutput(lastRecipe);
+        return true;
+    }
+
+    public boolean onRecipeFinish() {
+        if (!finishRecipeOutputs()) return true;
         if (suspendAfterFinish) {
             setStatus(SUSPEND);
             suspendAfterFinish = false;

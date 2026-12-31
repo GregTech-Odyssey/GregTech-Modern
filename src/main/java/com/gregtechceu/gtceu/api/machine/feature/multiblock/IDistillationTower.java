@@ -61,6 +61,11 @@ public interface IDistillationTower extends IWorkableMultiController {
 
     @Override
     default boolean matchRecipeOutput(GTRecipe recipe) {
+        return canFitRecipeOutputs(recipe);
+    }
+
+    @Override
+    default boolean canFitRecipeOutputs(GTRecipe recipe) {
         var items = recipe.itemOutputs;
         var fluids = recipe.fluidOutputs;
         if (items.isEmpty() && fluids.isEmpty()) return true;

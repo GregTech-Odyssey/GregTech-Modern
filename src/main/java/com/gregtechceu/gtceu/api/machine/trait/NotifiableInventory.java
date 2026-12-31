@@ -167,7 +167,7 @@ public class NotifiableInventory<K extends AEKey> extends NotifiableContentHandl
     }
 
     public void setLocked(boolean locked, @Nullable AEKey key) {
-        if (isLocked() == locked) return;
+        if (isLocked() == locked || (locked && key == null)) return;
         setLockedKey(locked ? key : null);
         notifyListeners();
         if (!machine.isRemote() && machine instanceof IMultiPart part) {
