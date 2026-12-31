@@ -9,6 +9,8 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeDefinition;
 import com.gregtechceu.gtceu.api.recipe.handler.ActionResult;
 import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
+import com.gregtechceu.gtceu.api.recipe.info.FluidRecipeInfo;
+import com.gregtechceu.gtceu.api.recipe.info.ItemRecipeInfo;
 import com.gregtechceu.gtceu.api.sound.AutoReleasedSound;
 import com.gregtechceu.gtceu.common.data.GTTickTimeMonitors;
 import com.gregtechceu.gtceu.uiwidgets.icon.IdleReasonIcons;
@@ -267,6 +269,15 @@ public class RecipeLogic extends MachineTrait implements IWorkable, IFancyToolti
     }
 
     public boolean onRecipeFinish() {
+        if (lastRecipe != null) {
+            boolean needItems = !lastRecipe.itemOutputs.isEmpty() && !machine.canVoidRecipeOutputs(ItemRecipeInfo.INSTANCE);
+            boolean needFluids = !lastRecipe.fluidOutputs.isEmpty() && !machine.canVoidRecipeOutputs(FluidRecipeInfo.INSTANCE);
+            if ((needItems || needFluids) && machine.getOutputUnits(lastRecipe).isEmpty()) {
+                if (idleReason == null) idleReason = ActionResult.FAIL_INSUFFICIENT_OUT.reason();
+                interruptRecipe(ActionResult.FAIL_INSUFFICIENT_OUT.reason());
+                return true;
+            }
+        }
         machine.afterWorking();
         if (lastRecipe != null) machine.handleRecipeOutput(lastRecipe);
         if (suspendAfterFinish) {
