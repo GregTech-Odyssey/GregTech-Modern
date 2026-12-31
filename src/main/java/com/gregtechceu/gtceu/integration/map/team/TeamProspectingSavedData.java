@@ -48,8 +48,9 @@ public final class TeamProspectingSavedData extends SavedData {
     private final O2OOpenCacheHashMap<UUID, TeamRecords> teams = new O2OOpenCacheHashMap<>();
 
     public static TeamProspectingSavedData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(
-                TeamProspectingSavedData::load,
+        var overworld = server.overworld();
+        return overworld.getDataStorage().computeIfAbsent(
+                tag -> load(tag, overworld.getGameTime()),
                 TeamProspectingSavedData::new,
                 DATA_NAME);
     }
@@ -186,6 +187,10 @@ public final class TeamProspectingSavedData extends SavedData {
     }
 
     public static TeamProspectingSavedData load(CompoundTag root) {
+        return load(root, Long.MAX_VALUE);
+    }
+
+    static TeamProspectingSavedData load(CompoundTag root, long gameTime) {
         TeamProspectingSavedData data = new TeamProspectingSavedData();
         if (!root.isEmpty()) {
             int version = root.getInt(KEY_VERSION);
@@ -217,8 +222,8 @@ public final class TeamProspectingSavedData extends SavedData {
 
                 DimensionRecords dim = new DimensionRecords();
                 loadOres(teamId, dimId, dimTag.getList(KEY_ORES, Tag.TAG_COMPOUND), dim.oreVeins);
-                loadBedrock(teamId, dimId, KEY_FLUIDS, dimTag.getList(KEY_FLUIDS, Tag.TAG_COMPOUND), dim.bedrockFluids);
-                loadBedrock(teamId, dimId, KEY_BEDROCK_ORES, dimTag.getList(KEY_BEDROCK_ORES, Tag.TAG_COMPOUND), dim.bedrockOres);
+                data.loadBedrock(teamId, dimId, dimTag, KEY_FLUIDS, dim.bedrockFluids, gameTime);
+                data.loadBedrock(teamId, dimId, dimTag, KEY_BEDROCK_ORES, dim.bedrockOres, gameTime);
 
                 if (!dim.isEmpty()) {
                     dim.oreOrder.addAll(dim.oreVeins);
@@ -251,8 +256,9 @@ public final class TeamProspectingSavedData extends SavedData {
         }
     }
 
-    private static void loadBedrock(UUID teamId, ResourceLocation dimId, String kind, ListTag list,
-                                    Long2ObjectOpenHashMap<BedrockRecord> out) {
+    private void loadBedrock(UUID teamId, ResourceLocation dimId, CompoundTag dimTag, String kind,
+                             Long2ObjectOpenHashMap<BedrockRecord> out, long gameTime) {
+        ListTag list = dimTag.getList(kind, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag tag = list.getCompound(i);
             String defStr = tag.getString(KEY_DEF);
@@ -263,7 +269,13 @@ public final class TeamProspectingSavedData extends SavedData {
                         kind, teamId, dimId, defStr);
                 continue;
             }
-            out.put(tag.getLong(KEY_CHUNK), new BedrockRecord(defId, tag.getInt(KEY_YIELD), tag.getInt(KEY_LEFT), tag.getLong(KEY_OBSERVED_AT)));
+            long observedAt = tag.getLong(KEY_OBSERVED_AT);
+            // 与客户端回档处理一致，保留标记，避免历史补发覆盖回档后的有效观测。
+            if (observedAt > gameTime) {
+                observedAt = 0;
+                setDirty();
+            }
+            out.put(tag.getLong(KEY_CHUNK), new BedrockRecord(defId, tag.getInt(KEY_YIELD), tag.getInt(KEY_LEFT), observedAt));
         }
     }
 
