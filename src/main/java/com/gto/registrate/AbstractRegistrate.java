@@ -445,15 +445,7 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
     @SuppressWarnings({ "null", "unchecked" })
     public <R> Collection<RegistryEntry<R>> getAll(ResourceKey<? extends Registry<R>> type) {
         synchronized (registrations) {
-            Map<String, Registration<?, ?>> map = registrations.get(type);
-            if (map.isEmpty()) {
-                return Collections.emptyList();
-            }
-            List<RegistryEntry<R>> entries = new ArrayList<>(map.size());
-            for (Registration<?, ?> reg : map.values()) {
-                entries.add((RegistryEntry<R>) reg.delegate);
-            }
-            return entries;
+            return registrations.get(type).values().stream().map(r -> (RegistryEntry<R>) r.delegate).toList();
         }
     }
 

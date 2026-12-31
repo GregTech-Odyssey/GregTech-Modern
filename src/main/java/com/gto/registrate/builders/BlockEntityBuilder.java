@@ -124,7 +124,7 @@ public class BlockEntityBuilder<T extends BlockEntity, P> extends AbstractBuilde
         for (NonNullSupplier<? extends Block> blockSupplier : validBlocks) {
             Block block = blockSupplier.get();
             if (block == null) {
-                String blockId = blockSupplier instanceof RegistryEntry<?> entry ? String.valueOf(entry.getId()) : String.valueOf(blockSupplier);
+                String blockId = blockSupplier instanceof RegistryEntry<?> entry && entry.getKey() != null ? entry.getId().toString() : String.valueOf(blockSupplier);
                 throw new IllegalStateException("Unbound or null validBlock (" + blockId + ") while creating BlockEntityType " + getOwner().getModid() + ":" + getName());
             }
             blocks[i++] = block;
