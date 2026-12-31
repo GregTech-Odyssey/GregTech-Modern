@@ -1,10 +1,12 @@
 package com.gregtechceu.gtceu.api.machine.trait;
 
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.recipe.handler.IFilteredHandler;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.recipe.handler.IRecipeHandler;
+import com.gregtechceu.gtceu.api.recipe.handler.RecipeHandlerUnit;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
 import com.gregtechceu.gtceu.api.transfer.key.KeyInventory;
 import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
@@ -168,6 +170,9 @@ public class NotifiableInventory<K extends AEKey> extends NotifiableContentHandl
         if (isLocked() == locked) return;
         setLockedKey(locked ? key : null);
         notifyListeners();
+        if (!machine.isRemote() && machine instanceof IMultiPart part) {
+            RecipeHandlerUnit.notify(part);
+        }
     }
 
     private void setLockedKey(@Nullable AEKey key) {

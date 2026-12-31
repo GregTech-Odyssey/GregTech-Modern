@@ -184,6 +184,7 @@ public final class GTRecipe {
     public GTRecipe copy() {
         var r = new GTRecipe(definition, itemInputs, itemOutputs, fluidInputs, fluidOutputs, data, eut, tier, duration);
         r.scale = scale;
+        r.outputColor = outputColor;
         r.sharedData = sharedData;
         return r;
     }

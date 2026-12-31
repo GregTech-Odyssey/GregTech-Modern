@@ -85,8 +85,8 @@ public interface IRecipeHandlerHolder extends IMachineFeature {
      * <p>
      * 默认与 {@link #getOutputUnits()} 相同、忽略配方。多方块控制器覆写它来实现
      * <b>按颜色路由产物</b>：配方里的 {@code recipe.outputColor} 不为 {@code -1} 时，
-     * 只返回该颜色对应的那一组输出仓（映射见 {@code IWorkableMultiController#getOutputColorMap()}），
-     * 找不到才退回全部输出组。
+     * 优先返回该颜色对应的那一组输出仓（映射见 {@code IWorkableMultiController#getOutputColorMap()}），
+     * 找不到时仅退回无色输出组（键为 {@code -1}），不漏入其他颜色的输出仓。
      */
     default List<RecipeHandlerUnit> getOutputUnits(GTRecipe recipe) {
         return getRecipeHandlerCache().capabilitiesProxy.getOrDefault(IO.OUT, Collections.emptyList());

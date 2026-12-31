@@ -171,11 +171,13 @@ public class RecipeHandlerUnit {
     }
 
     public final void setDistinctAndNotify(boolean distinct) {
+        if (this == NO_DATA) return;
         setDistinct(distinct);
         if (part != null) notify(part);
     }
 
     public final void setDistinct(boolean distinct) {
+        if (this == NO_DATA) return;
         if (isDistinct != distinct) isDistinct = distinct;
     }
 
@@ -184,6 +186,7 @@ public class RecipeHandlerUnit {
     }
 
     public void setColor(int color, boolean notify) {
+        if (this == NO_DATA) return;
         this.color = color;
         if (notify && part != null) notify(part);
     }

@@ -45,6 +45,7 @@ public class SteamItemBusPartMachine extends ItemBusPartMachine {
                 // and conveyors will drop to the floor on block override.
                 newMachine.setFrontFacing(this.getFrontFacing());
                 newMachine.setUpwardsFacing(this.getUpwardsFacing());
+                newMachine.setPaintingColor(this.getPaintingColor());
             }
         }
         return true;
