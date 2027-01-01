@@ -152,15 +152,8 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     public static long countFluid(IKeyHandler<AEFluidKey> handler, AEFluidKey key) {
-        long count = 0;
-        int size = handler.size();
-        for (int i = 0; i < size; i++) {
-            long stored = handler.amountAt(i);
-            if (stored > 0 && handler.keyAt(i) == key) {
-                count += stored;
-            }
-        }
-        return count;
+        // ME 视图不一定暴露槽位，保持库存应读取目标按键提供的存量。
+        return handler.count(key);
     }
 
     private int checkTransferable(int rate, long amount, boolean simulate) {
