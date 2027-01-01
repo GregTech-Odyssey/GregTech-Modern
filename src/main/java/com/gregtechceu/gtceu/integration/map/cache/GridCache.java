@@ -7,17 +7,17 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 
-import com.gto.fastcollection.fastutil.OpenCacheHashSet;
 import lombok.Getter;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 @Getter
 public class GridCache {
 
-    private final Set<GeneratedVeinMetadata> veins = new OpenCacheHashSet<>();
+    private final Set<GeneratedVeinMetadata> veins = ConcurrentHashMap.newKeySet();
 
     public boolean addVein(GeneratedVeinMetadata vein) {
         return veins.add(vein);

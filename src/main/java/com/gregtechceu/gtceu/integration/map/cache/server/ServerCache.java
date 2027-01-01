@@ -18,26 +18,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ServerCache extends WorldCache {
 
     public static final ServerCache instance = new ServerCache();
 
-    private final Map<ResourceKey<Level>, ServerCacheSavedData> saveData = new Reference2ObjectOpenHashMap<>();
+    private final ConcurrentHashMap<ResourceKey<Level>, ServerCacheSavedData> saveData = new ConcurrentHashMap<>();
 
     public void maybeInitWorld(ServerLevel world) {
         ResourceKey<Level> dim = world.dimension();
-        if (!cache.containsKey(dim)) {
-            cache.put(dim, new DimensionCache());
-        }
-        if (!saveData.containsKey(dim)) {
-            saveData.put(dim, ServerCacheSavedData.init(world, cache.get(dim)));
-        }
+        var dimension = cache.computeIfAbsent(dim, k -> new DimensionCache());
+        var saved = saveData.computeIfAbsent(dim, k -> ServerCacheSavedData.init(world, dimension));
+        if (dimension.dirty) saved.setDirty();
     }
 
     public void invalidateWorld(ServerLevel world) {
@@ -49,8 +44,9 @@ public class ServerCache extends WorldCache {
     @Override
     public boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata name) {
         boolean added = super.addVein(dim, gridX, gridZ, name);
-        if (added && saveData.containsKey(dim)) {
-            saveData.get(dim).setDirty();
+        if (added) {
+            var saved = saveData.get(dim);
+            if (saved != null) saved.setDirty();
         }
         return added;
     }
@@ -131,8 +127,7 @@ public class ServerCache extends WorldCache {
     }
 
     public void removeAllInChunk(ResourceKey<Level> dim, ChunkPos pos) {
-        if (cache.containsKey(dim)) {
-            cache.get(dim).removeAllInChunk(pos);
-        }
+        var dimension = cache.get(dim);
+        if (dimension != null) dimension.removeAllInChunk(pos);
     }
 }

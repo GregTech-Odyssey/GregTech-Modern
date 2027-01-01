@@ -9,14 +9,27 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import com.gto.fastcollection.fastutil.O2OOpenCacheHashMap;
-import com.gto.fastcollection.map.NestedMap;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class XaerosRenderer extends GenericMapRenderer {
 
-    public static final NestedMap<ResourceKey<Level>, String, OreVeinElement> oreElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
-    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.FluidInfo> fluidElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
-    public static final NestedMap<ResourceKey<Level>, ChunkPos, ProspectorMode.OreInfo[]> bedrockOreElements = NestedMap.createIdentity(O2OOpenCacheHashMap::new);
+    private static final ConcurrentHashMap<ResourceKey<Level>, Map<String, OreVeinElement>> oreElements = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ResourceKey<Level>, Map<ChunkPos, ProspectorMode.FluidInfo>> fluidElements = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ResourceKey<Level>, Map<ChunkPos, ProspectorMode.OreInfo[]>> bedrockOreElements = new ConcurrentHashMap<>();
+
+    public static Map<String, OreVeinElement> ores(ResourceKey<Level> dim) {
+        return oreElements.getOrDefault(dim, Collections.emptyMap());
+    }
+
+    public static Map<ChunkPos, ProspectorMode.FluidInfo> fluids(ResourceKey<Level> dim) {
+        return fluidElements.getOrDefault(dim, Collections.emptyMap());
+    }
+
+    public static Map<ChunkPos, ProspectorMode.OreInfo[]> bedrockOres(ResourceKey<Level> dim) {
+        return bedrockOreElements.getOrDefault(dim, Collections.emptyMap());
+    }
 
     public XaerosRenderer() {
         super();
@@ -25,27 +38,27 @@ public class XaerosRenderer extends GenericMapRenderer {
     @Override
     public boolean addMarker(String name, String id, ResourceKey<Level> dim, ChunkPos pos,
                              ProspectorMode.FluidInfo fluid) {
-        fluidElements.put(dim, pos, fluid);
+        fluidElements.computeIfAbsent(dim, k -> new ConcurrentHashMap<>()).put(pos, fluid);
         return true;
     }
 
     @Override
     public boolean addMarker(String name, ResourceKey<Level> dim, GeneratedVeinMetadata vein, String id) {
-        oreElements.computeIfAbsent(dim, id, k -> new OreVeinElement(vein, name));
+        oreElements.computeIfAbsent(dim, k -> new ConcurrentHashMap<>()).computeIfAbsent(id, k -> new OreVeinElement(vein, name));
         return true;
     }
 
     @Override
     public boolean addMarker(String name, String id, ResourceKey<Level> dim, ChunkPos pos,
                              ProspectorMode.OreInfo[] ores) {
-        bedrockOreElements.put(dim, pos, ores);
+        bedrockOreElements.computeIfAbsent(dim, k -> new ConcurrentHashMap<>()).put(pos, ores);
         return true;
     }
 
     @Override
     public boolean removeMarker(ResourceKey<Level> dim, String id) {
-        OreVeinElement marker = oreElements.remove(dim, id);
-        return marker != null;
+        var markers = oreElements.get(dim);
+        return markers != null && markers.remove(id) != null;
     }
 
     @Override
