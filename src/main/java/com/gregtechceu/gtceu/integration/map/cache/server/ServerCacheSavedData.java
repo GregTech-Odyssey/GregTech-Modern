@@ -21,9 +21,6 @@ public class ServerCacheSavedData extends SavedData {
                         () -> new ServerCacheSavedData(backingCache), DATA_NAME);
 
         instance.backingCache = backingCache;
-        if (backingCache.dirty) {
-            instance.setDirty();
-        }
         if (instance.toRead != null) {
             backingCache.fromNBT(instance.toRead, false);
             instance.toRead = null;

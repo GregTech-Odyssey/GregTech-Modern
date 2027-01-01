@@ -35,6 +35,7 @@ import com.gregtechceu.gtceu.common.recipe.condition.FTBQuestCondition;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
+import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
 import com.gregtechceu.gtceu.utils.BlockDropCache;
 
 import net.minecraft.core.Direction;
@@ -99,6 +100,8 @@ public class ForgeCommonEventListener {
     public static void onServerTickEvent(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             GTValues.SERVER_TIME++;
+        } else if (event.phase == TickEvent.Phase.END) {
+            TeamProspectingService.onServerTick(event.getServer());
         }
     }
 
@@ -205,6 +208,7 @@ public class ForgeCommonEventListener {
     public static void serverStarting(ServerStartingEvent event) {
         ServerLevel mainLevel = event.getServer().overworld();
         WorldIDSaveData.init(mainLevel);
+        TeamProspectingService.onServerStarting(event.getServer());
     }
 
     @SubscribeEvent
@@ -212,6 +216,7 @@ public class ForgeCommonEventListener {
         MultiblockControllerMachine.MESSAGE_CACHE.clear();
         IGTTool.PLAYED_SOUNDS.clear();
         ServerCache.instance.clear();
+        TeamProspectingService.clear();
         VirtualEnderRegistry.release();
         GTRegistries.RECIPE_TYPES.forEach(GTRecipeType::clear);
         MachineOwner.clearCache();
@@ -236,6 +241,14 @@ public class ForgeCommonEventListener {
         Player player = event.getEntity();
         if (player instanceof ServerPlayer serverPlayer) {
             GTNetwork.NETWORK.sendToPlayer(new SPacketSendWorldID(), serverPlayer);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLeaveServer(PlayerEvent.PlayerLoggedOutEvent event) {
+        Player player = event.getEntity();
+        if (player instanceof ServerPlayer serverPlayer) {
+            TeamProspectingService.onPlayerLoggedOut(serverPlayer);
         }
     }
 

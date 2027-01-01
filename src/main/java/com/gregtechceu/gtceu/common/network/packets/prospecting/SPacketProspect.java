@@ -51,6 +51,10 @@ public abstract class SPacketProspect<T> implements IPacket {
         data.put(key, position, prospected);
     }
 
+    public void addChunk(ResourceKey<Level> dimension, int chunkX, int chunkZ, T result) {
+        data.put(dimension, new BlockPos(chunkX << 4, 0, chunkZ << 4), result);
+    }
+
     public abstract void encodeData(FriendlyByteBuf buf, T data);
 
     public abstract T decodeData(FriendlyByteBuf buf);

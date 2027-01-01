@@ -14,6 +14,7 @@ import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.ResourceKey;
@@ -59,12 +60,21 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein) {
+        return addVein(dim, gridX, gridZ, vein, true);
+    }
+
+    /** 静默合入队友共享或历史补发的普通矿脉：不发逐条聊天通知，保留已有本地条目的个人枯竭标记。 */
+    public boolean addVeinSilent(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein) {
+        return addVein(dim, gridX, gridZ, vein, false);
+    }
+
+    private boolean addVein(ResourceKey<Level> dim, int gridX, int gridZ, GeneratedVeinMetadata vein, boolean notify) {
+        boolean added = super.addVein(dim, gridX, gridZ, vein);
         GenericMapRenderer renderer = GroupingMapRenderer.getInstance();
-        if (renderer != null) {
+        if (renderer != null && (added || notify)) {
             renderer.addMarker(OreRenderLayer.getName(vein).getString(), dim, vein, OreRenderLayer.getId(vein));
         }
-        boolean added = super.addVein(dim, gridX, gridZ, vein);
-        if (added) {
+        if (added && notify) {
             notifyNewVeins(vein);
         }
         return added;
@@ -77,8 +87,8 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public CompoundTag saveDimFile(String prefix, ResourceKey<Level> dim) {
-        if (!cache.containsKey(dim)) return null;
-        return cache.get(dim).toNBT(true);
+        var dimension = cache.get(dim);
+        return dimension == null ? null : dimension.toNBT(true);
     }
 
     @Override
@@ -93,15 +103,12 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public void readDimFile(String prefix, ResourceKey<Level> dim, CompoundTag data) {
-        if (!cache.containsKey(dim)) {
-            cache.put(dim, new DimensionCache());
-        }
-        cache.get(dim).fromNBT(data, true);
+        var dimension = cache.computeIfAbsent(dim, k -> new DimensionCache());
+        dimension.fromNBT(data, true);
 
-        // FIXME janky hack mate
         GenericMapRenderer renderer = GroupingMapRenderer.getInstance();
         if (renderer != null) {
-            for (GridCache grid : cache.get(dim).getCache().values()) {
+            for (GridCache grid : dimension.getCache().values()) {
                 for (GeneratedVeinMetadata vein : grid.getVeins()) {
                     renderer.addMarker(OreRenderLayer.getName(vein).getString(), dim, vein, OreRenderLayer.getId(vein));
                 }
@@ -111,6 +118,13 @@ public class GTClientCache extends WorldCache implements IClientCache {
 
     @Override
     public void readSingleFile(String name, CompoundTag data) {
+        // 同一世界回档后，只清除晚于当前游戏时间的观测时间，保留矿脉标记并允许队伍历史补发覆盖。
+        long gameTime = Minecraft.getInstance().level.getGameTime();
+        var entries = data.getList(name, Tag.TAG_COMPOUND);
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.getCompound(i);
+            if (entry.getLong("observedAt") > gameTime) entry.remove("observedAt");
+        }
         if (name.equals("fluids")) {
             fluids.fromNbt(data);
         } else if (name.equals("bedrock_ore_veins")) {

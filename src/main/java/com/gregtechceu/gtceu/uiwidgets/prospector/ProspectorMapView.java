@@ -3,11 +3,9 @@ package com.gregtechceu.gtceu.uiwidgets.prospector;
 import com.gregtechceu.gtceu.api.gui.misc.PacketProspecting;
 import com.gregtechceu.gtceu.api.gui.misc.ProspectorMode;
 import com.gregtechceu.gtceu.api.gui.texture.ProspectingTexture;
-import com.gregtechceu.gtceu.api.item.IComponentItem;
 import com.gregtechceu.gtceu.common.item.ProspectorScannerBehavior;
 import com.gregtechceu.gtceu.integration.map.WaypointManager;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
-import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.layer.builtin.OreRenderLayer;
 import com.gregtechceu.gtceu.uipro.Level;
 import com.gregtechceu.gtceu.uipro.UIElement;
@@ -40,9 +38,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -155,7 +151,6 @@ public class ProspectorMapView extends UIElement {
     @Nullable
     @OnlyIn(Dist.CLIENT)
     private ProspectingTexture texture;
-    private boolean textureLoaded;
 
     public ProspectorMapView(MachineWindow window, int chunkRadius, ProspectorMode<?>[] modes, IntSupplier modeSource, BooleanSupplier darkSource) {
         this(window, chunkRadius, modes, modeSource, darkSource, Options.HELD);
@@ -265,7 +260,6 @@ public class ProspectorMapView extends UIElement {
         if (texture != null) RenderSystem.recordRenderCall(texture::releaseId);
         texture = new ProspectingTexture(centerChunkX, centerChunkZ, centerBlockX, centerBlockZ,
                 gui.entityPlayer.getVisualRotationYInDegrees(), mode, chunkRadius, dark);
-        textureLoaded = false;
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -315,32 +309,9 @@ public class ProspectorMapView extends UIElement {
             chunkIndex = 0;
         }
         super.detectAndSendChanges();
-        scan();
-    }
-
-    private void scan() {
-        var player = gui.entityPlayer;
-        var level = player.level();
-        var held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        while (chunkIndex < scanSide * scanSide) {
-            int ox = chunkIndex % scanSide - chunkRadius + 1;
-            int oz = chunkIndex / scanSide - chunkRadius + 1;
-            var chunk = level.getChunk(centerChunkX + ox, centerChunkZ + oz);
-            if (mode == ProspectorMode.ORE) {
-                ServerCache.instance.prospectAllInChunk(level.dimension(), chunk.getPos(), (ServerPlayer) player);
-            }
-            var packet = new PacketProspecting(centerChunkX + ox, centerChunkZ + oz, mode);
-            mode.scan(packet.data, chunk);
-            writeUpdateInfo(-1, packet::writePacketData);
-            chunkIndex++;
-            if (options.drainHeld() && !player.isCreative() && held.getItem() instanceof IComponentItem componentItem) {
-                for (var component : componentItem.getComponents()) {
-                    if (component instanceof ProspectorScannerBehavior prospector && !prospector.drainEnergy(held, false)) {
-                        player.closeContainer();
-                        return;
-                    }
-                }
-            }
+        if (chunkIndex < scanSide * scanSide) {
+            chunkIndex = ProspectorScannerBehavior.scanBatch(gui, options.drainHeld(), mode, centerChunkX, centerChunkZ, scanSide, chunkIndex,
+                    packet -> writeUpdateInfo(-1, packet::writePacketData));
         }
     }
 
@@ -354,12 +325,6 @@ public class ProspectorMapView extends UIElement {
         var packet = PacketProspecting.readPacketData(mode, buffer);
         if (Math.abs(packet.chunkX - centerChunkX) >= chunkRadius || Math.abs(packet.chunkZ - centerChunkZ) >= chunkRadius) return;
         packets.add(packet);
-        var dimension = gui.entityPlayer.level().dimension();
-        if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addFluid(dimension, packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
-        } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addBedrockOre(dimension, packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
-        }
     }
 
     @Override
@@ -368,10 +333,7 @@ public class ProspectorMapView extends UIElement {
         super.updateScreen();
         while (!packets.isEmpty()) {
             var packet = packets.poll();
-            if (texture != null) {
-                texture.updateTexture(packet);
-                textureLoaded = true;
-            }
+            if (texture != null) texture.updateTexture(packet);
             addItems(packet.data);
         }
     }
@@ -520,10 +482,6 @@ public class ProspectorMapView extends UIElement {
             painter.flush();
             var graphics = painter.graphics();
             if (texture != null) {
-                if (!textureLoaded) {
-                    texture.load();
-                    textureLoaded = true;
-                }
                 texture.draw(graphics, scanOffset * 16, scanOffset * 16);
             }
             int line = dark ? GRID_DARK : GRID_LIGHT;
@@ -576,6 +534,7 @@ public class ProspectorMapView extends UIElement {
             tooltips.add(Component.translatable(mode.unlocalizedName));
             if (texture != null) {
                 int x = cx - scanOffset, z = cz - scanOffset;
+                if (!texture.isScanned(x, z)) return Collections.singletonList(Component.translatable("gtceu.prospector.ui.unscanned"));
                 List<Object[]> cell = new ArrayList<>();
                 for (int i = 0; i < mode.cellSize; i++) {
                     for (int j = 0; j < mode.cellSize; j++) {

@@ -812,6 +812,7 @@ public class LangHandler {
         provider.add("gtceu.prospector.ui.light_map", "Map: light");
         provider.add("gtceu.prospector.ui.help.filter", "Click a resource: show only it on the map; click again to show all");
         provider.add("gtceu.prospector.ui.out_of_range", "Outside this prospector's scan range");
+        provider.add("gtceu.prospector.ui.unscanned", "Not scanned");
         provider.add("gtceu.prospector.ui.help.waypoint", "Click a chunk: add a waypoint (requires a map mod)");
         provider.add("gtceu.prospector.ui.help.pick", "Left-click two points to set the mining range; right-click cancels the first point");
         provider.add("metaitem.tricorder_scanner.tooltip", "Tricorder");

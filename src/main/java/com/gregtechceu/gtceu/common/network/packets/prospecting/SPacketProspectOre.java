@@ -1,6 +1,7 @@
 package com.gregtechceu.gtceu.common.network.packets.prospecting;
 
 import com.gregtechceu.gtceu.api.data.worldgen.ores.GeneratedVeinMetadata;
+import com.gregtechceu.gtceu.integration.map.cache.GridPos;
 import com.gregtechceu.gtceu.integration.map.cache.client.GTClientCache;
 
 import com.lowdragmc.lowdraglib.networking.IHandlerContext;
@@ -33,8 +34,9 @@ public class SPacketProspectOre extends SPacketProspect<GeneratedVeinMetadata> {
 
     @Override
     public void execute(IHandlerContext handler) {
-        data.rowMap().forEach((level, ores) -> ores
-                .forEach((blockPos, vein) -> GTClientCache.instance.addVein(level,
-                        blockPos.getX() >> 4, blockPos.getZ() >> 4, vein)));
+        data.rowMap().forEach((level, ores) -> ores.forEach((blockPos, vein) -> {
+            var center = vein.center();
+            GTClientCache.instance.addVein(level, GridPos.blockToGridCoords(center.getX()), GridPos.blockToGridCoords(center.getZ()), vein);
+        }));
     }
 }

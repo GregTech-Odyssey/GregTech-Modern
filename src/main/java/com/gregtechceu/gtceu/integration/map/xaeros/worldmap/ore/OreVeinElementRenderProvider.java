@@ -4,8 +4,6 @@ import com.gregtechceu.gtceu.integration.map.xaeros.OreVeinSearch;
 import com.gregtechceu.gtceu.integration.map.xaeros.XaerosRenderer;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
 
 import xaero.map.WorldMap;
 import xaero.map.common.config.option.WorldMapProfiledConfigOptions;
@@ -23,12 +21,12 @@ public class OreVeinElementRenderProvider extends MapElementRenderProvider<OreVe
 
     public void begin(int location, OreVeinElementContext context) {
         this.nextElement = null;
-        if (WorldMap.INSTANCE.getConfigs().getClientConfigManager()
+        var level = Minecraft.getInstance().level;
+        if (level != null && WorldMap.INSTANCE.getConfigs().getClientConfigManager()
                 .getEffective(WorldMapProfiledConfigOptions.WAYPOINTS)) {
-            ResourceKey<Level> currentDim = Minecraft.getInstance().level.dimension();
             this.activeSearchTerm = OreVeinSearch.getNormalizedSearchTerm();
             if (!this.activeSearchTerm.isEmpty()) OreVeinSearch.syncLanguage();
-            this.sourceIterator = XaerosRenderer.oreElements.get(currentDim).values().iterator();
+            this.sourceIterator = XaerosRenderer.ores(level.dimension()).values().iterator();
             this.advance();
         } else {
             this.sourceIterator = null;
