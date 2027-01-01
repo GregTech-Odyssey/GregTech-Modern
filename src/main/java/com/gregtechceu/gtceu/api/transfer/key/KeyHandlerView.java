@@ -134,6 +134,44 @@ public class KeyHandlerView<K extends AEKey> implements IKeyHandler<K> {
     }
 
     @Override
+    public final long insertRouted(K key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        if (!canInsert(key)) return 0;
+        long n = limitInsert(-1, key, amount);
+        if (n <= 0 || (atomic && n < amount)) return 0;
+        return delegate.insertRouted(key, n, simulate, atomic, origin, reservations);
+    }
+
+    @Override
+    public boolean routesTransfers() {
+        return delegate.routesTransfers();
+    }
+
+    @Override
+    public long transferFrom(IKeyHandler<K> source, int slot, K key, long amount, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Remainder<K> remainder) {
+        // 普通库存保留视图，使实际写入仍能复检权限和限额，拒收时按当前绑定退料。
+        if (!routesTransfers()) return IKeyHandler.super.transferFrom(source, slot, key, amount, atomic, origin, remainder);
+        if (!canInsert(key)) return 0;
+        long n = limitInsert(-1, key, amount);
+        if (n <= 0 || (atomic && n < amount)) return 0;
+        return delegate.transferFrom(source, slot, key, n, atomic, origin, remainder);
+    }
+
+    @Override
+    public long stockFrom(IKeyHandler<K> source, long maxAmount, StockLimit<K> limit) {
+        if (maxAmount <= 0 || !allowInsert) return 0;
+        return delegate.stockFrom(source, maxAmount, (target, key) -> {
+            if (!canInsert(key)) return 0;
+            long missing = limit.missing(target, key);
+            return missing > 0 ? limitInsert(-1, key, Math.min(missing, maxAmount)) : 0;
+        });
+    }
+
+    @Override
+    public long count(K key) {
+        return delegate.count(key);
+    }
+
+    @Override
     public final long extract(K key, long amount, boolean simulate) {
         if (!canExtract(key)) return 0;
         long n = limitExtract(-1, key, amount);

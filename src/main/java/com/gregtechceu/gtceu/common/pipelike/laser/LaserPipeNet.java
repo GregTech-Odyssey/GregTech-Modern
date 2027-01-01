@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class LaserPipeNet extends PipeNet<LaserPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<LaserRoutePath> netData = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<LaserRoutePath[]> netData = new Long2ObjectOpenHashMap<>();
 
     public LaserPipeNet(LevelLaserPipeNet world) {
         super(world);
@@ -20,14 +20,20 @@ public final class LaserPipeNet extends PipeNet<LaserPipeProperties> {
 
     @Nullable
     public LaserRoutePath getNetData(long pipePos, BlockPos pos, Direction facing) {
-        LaserRoutePath data = netData.get(pipePos);
+        int side = facing == null ? 6 : facing.ordinal();
+        var routes = netData.get(pipePos);
+        var data = routes == null ? null : routes[side];
         if (data == null) {
             data = LaserNetWalker.createNetData(this, pos, facing);
             if (data == null) {
                 // walker failed, don't cache, so it tries again on next insertion
                 return null;
             }
-            netData.put(pipePos, data);
+            if (routes == null) {
+                routes = new LaserRoutePath[7];
+                netData.put(pipePos, routes);
+            }
+            routes[side] = data;
         }
         return data;
     }

@@ -32,17 +32,25 @@ public final class ItemRoutePath implements IRoutePath<IKeyHandler<AEItemKey>> {
     private final int distance;
     @Getter
     private final ItemPipeProperties properties;
-    private final Predicate<ItemStack> filters;
+    @Getter
+    private final boolean restrictive;
+    @Nullable
+    private final Predicate<ItemStack>[] filters;
+    private final FacingPos facingPos;
 
     public ItemRoutePath(ItemPipeBlockEntity targetPipe, @NotNull Direction facing, int distance, ItemPipeProperties properties, List<Predicate<ItemStack>> filters) {
+        this(targetPipe, facing, distance, properties, false, filters);
+    }
+
+    @SuppressWarnings("unchecked")
+    public ItemRoutePath(ItemPipeBlockEntity targetPipe, @NotNull Direction facing, int distance, ItemPipeProperties properties, boolean restrictive, List<Predicate<ItemStack>> filters) {
         this.targetPipe = targetPipe;
         this.targetFacing = facing;
         this.distance = distance;
         this.properties = properties;
-        this.filters = stack -> {
-            for (Predicate<ItemStack> filter : filters) if (!filter.test(stack)) return false;
-            return true;
-        };
+        this.restrictive = restrictive;
+        this.filters = filters.isEmpty() ? null : filters.toArray(new Predicate[0]);
+        this.facingPos = new FacingPos(targetPipe.getPipePos(), facing);
     }
 
     @Override
@@ -60,12 +68,22 @@ public final class ItemRoutePath implements IRoutePath<IKeyHandler<AEItemKey>> {
         return (IKeyHandler<AEItemKey>) targetPipe.blockEntityDirectionCache.getAdjacentKeyHandler(world, getTargetPipePos(), targetFacing, AEKeyTypes.ITEMS, StorageAccess.INSERT);
     }
 
+    public boolean hasFilters() {
+        return filters != null;
+    }
+
     public boolean matchesFilters(AEItemKey key) {
-        return filters.test(Keys.displayStack(key));
+        var fs = filters;
+        if (fs == null) return true;
+        var stack = Keys.displayStack(key);
+        for (var filter : fs) {
+            if (!filter.test(stack)) return false;
+        }
+        return true;
     }
 
     public FacingPos toFacingPos() {
-        return new FacingPos(getTargetPipePos(), targetFacing);
+        return facingPos;
     }
 
     @NotNull

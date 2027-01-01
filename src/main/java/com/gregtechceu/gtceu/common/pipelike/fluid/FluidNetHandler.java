@@ -5,6 +5,7 @@ import com.gregtechceu.gtceu.api.capability.ICoverable;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.api.transfer.key.IKeyHandler;
+import com.gregtechceu.gtceu.api.transfer.key.KeyTransfer;
 import com.gregtechceu.gtceu.api.transfer.key.Keys;
 import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.FluidFilterCover;
@@ -27,6 +28,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     @Getter
     private final Direction facing;
     private int simulatedTransfers = 0;
+    private KeyTransfer.Reservations simulatedInserts;
 
     public FluidNetHandler(FluidPipeNet net, FluidPipeBlockEntity pipe, Direction facing) {
         this.net = net;
@@ -47,53 +49,92 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     public long fillFirst(AEFluidKey key, long amount, boolean simulate) {
+        return fillFirst(key, amount, simulate, false, null, null);
+    }
+
+    private long fillFirst(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        if (simulate && !atomic && reservations == null) {
+            if (simulatedInserts == null) simulatedInserts = new KeyTransfer.Reservations();
+            simulatedInserts.begin(amount);
+            try {
+                return fillRoutes(key, amount, true, false, origin, simulatedInserts);
+            } finally {
+                simulatedInserts.clear();
+            }
+        }
+        return fillRoutes(key, amount, simulate, atomic, origin, reservations);
+    }
+
+    private long fillRoutes(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         long total = 0;
-        var data = net.getNetData(pipe.getPipeLongPos(), pipe.getPipePos(), facing);
-        if (simulate) {
-            for (var inv : data.array) {
-                if (pipe.autoTransfer && inv.getTargetPipe() == pipe && inv.getTargetFacing() != pipe.blockedSide) continue;
-                long fill = fill(inv, key, amount, simulate, false);
+        var data = net.getRoutes(pipe.getPipeLongPos(), pipe.getPipePos(), facing);
+        var outlets = data.outlets;
+        // 不同出口的整批量可能不同。模拟从同一入口游标开始，只有实际访问才推进游标。
+        int next = data.next;
+        for (int i = 0; i < outlets.length; i++) {
+            var routes = outlets[next];
+            if (++next == outlets.length) next = 0;
+            if (!simulate) data.next = next;
+            if (pipe.autoTransfer && routes[0].getTargetPipe() == pipe && routes[0].getTargetFacing() != pipe.blockedSide) continue;
+            for (var route : routes) {
+                long fill = fill(route, key, amount, simulate, false, atomic, origin, reservations);
+                if (fill == 0) continue;
+                if (atomic) return fill;
                 amount -= fill;
                 total += fill;
-                if (amount <= 0) break;
+                break;
             }
-        } else {
-            for (var inv : data) {
-                if (pipe.autoTransfer && inv.getTargetPipe() == pipe && inv.getTargetFacing() != pipe.blockedSide) continue;
-                long fill = fill(inv, key, amount, simulate, false);
-                amount -= fill;
-                total += fill;
-                if (amount <= 0) break;
-            }
+            if (amount <= 0) break;
         }
         return total;
     }
 
     public long fill(FluidRoutePath routePath, AEFluidKey key, long amount, boolean simulate, boolean ignoreLimit) {
-        long allowed = ignoreLimit ? amount : checkTransferable(routePath.getProperties().getThroughput(), amount, simulate);
-        if (allowed == 0 || !routePath.matchesFilters(key)) {
-            return 0;
-        }
-        IKeyHandler<AEFluidKey> neighbourHandler = routePath.getHandler(net.getLevel());
-        if (neighbourHandler == null) return 0;
-
-        CoverBehavior pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
-        if (pipeCover instanceof FluidFilterCover filter && !filter.test(IO.OUT, key.getReadOnlyStack())) return 0;
-        CoverBehavior tileCover = getCoverOnPipeNeighbour(routePath.getTargetPipe(), routePath.getTargetFacing());
-        if (pipeCover instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.OUT) {
-            return fillOverFluidRegulator(neighbourHandler, regulator, key, amount, simulate, allowed, ignoreLimit);
-        }
-        if (tileCover instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.IN) {
-            return fillOverFluidRegulator(neighbourHandler, regulator, key, amount, simulate, allowed, ignoreLimit);
-        }
-
-        return fill(neighbourHandler, key, amount, simulate, allowed, ignoreLimit);
+        return fill(routePath, key, amount, simulate, ignoreLimit, false, null, null);
     }
 
-    private long fill(IKeyHandler<AEFluidKey> handler, AEFluidKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
-        long r = handler.insert(key, Math.min(allowed, amount), simulate);
-        if (!ignoreLimit) transfer(simulate, Keys.saturatedInt(r));
-        return r;
+    private long fill(FluidRoutePath routePath, AEFluidKey key, long amount, boolean simulate, boolean ignoreLimit,
+                      boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
+        long allowed = ignoreLimit ? amount : checkTransferable(routePath.getProperties().getThroughput(), amount, simulate);
+        if (allowed == 0 || (atomic && allowed < amount) || !routePath.matchesFilters(key)) return 0;
+        var handler = routePath.getHandler(net.getLevel());
+        if (handler == null) return 0;
+
+        var pipeCover = routePath.getTargetPipe().getCoverContainer().getCoverAtSide(routePath.getTargetFacing());
+        if (pipeCover instanceof FluidFilterCover filter && !filter.test(IO.OUT, key.getReadOnlyStack())) return 0;
+        var regulator = getOutputRegulator(routePath, pipeCover);
+        if (regulator != null) {
+            switch (regulator.getTransferMode()) {
+                case KEEP_EXACT -> {
+                    int rate = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
+                    if (rate <= 0) return 0;
+                    long missing = rate - countFluid(handler, key);
+                    if (reservations != null) missing -= reservations.reserved(KeyTransfer.storageIdentity(handler));
+                    allowed = Math.min(allowed, missing);
+                    if (allowed <= 0 || (atomic && allowed < amount)) return 0;
+                }
+                case TRANSFER_EXACT -> {
+                    int batch = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
+                    if (batch <= 0 || allowed < batch || (atomic && batch != amount)) return 0;
+                    allowed = batch;
+                    atomic = true;
+                }
+            }
+        }
+
+        // 整批只能落到一个出口，不能把同一储罐不同面的模拟余量相加。
+        long moved = handler.insertRouted(key, allowed, simulate, atomic, origin, reservations);
+        if (!ignoreLimit) transfer(simulate, Keys.saturatedInt(moved));
+        return moved;
+    }
+
+    @Nullable
+    private FluidRegulatorCover getOutputRegulator(FluidRoutePath routePath, @Nullable CoverBehavior pipeCover) {
+        var target = routePath.getTargetPipe();
+        var side = routePath.getTargetFacing();
+        if (pipeCover instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.OUT) return regulator;
+        if (getCoverOnPipeNeighbour(target, side) instanceof FluidRegulatorCover regulator && regulator.getIo() == IO.IN) return regulator;
+        return null;
     }
 
     @Nullable
@@ -111,35 +152,8 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
     }
 
     public static long countFluid(IKeyHandler<AEFluidKey> handler, AEFluidKey key) {
-        long count = 0;
-        int size = handler.size();
-        for (int i = 0; i < size; i++) {
-            long stored = handler.amountAt(i);
-            if (stored > 0 && handler.keyAt(i) == key) {
-                count += stored;
-            }
-        }
-        return count;
-    }
-
-    private long fillOverFluidRegulator(IKeyHandler<AEFluidKey> handler, FluidRegulatorCover regulator, AEFluidKey key, long amount, boolean simulate, long allowed, boolean ignoreLimit) {
-        switch (regulator.getTransferMode()) {
-            case KEEP_EXACT:
-                int rate = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
-                if (rate <= 0) return 0;
-                long current = countFluid(handler, key);
-                long deficit = rate - current;
-                if (deficit <= 0) return 0;
-                long toFill = Math.min(allowed, Math.min(amount, deficit));
-                return fill(handler, key, toFill, simulate, toFill, ignoreLimit);
-            case TRANSFER_EXACT:
-                int exactAmount = regulator.getFilteredFluidAmount(Keys.displayFluid(key));
-                if (exactAmount <= 0) return 0;
-                long exact = Math.min(allowed, Math.min(amount, exactAmount));
-                return fill(handler, key, exact, simulate, exact, ignoreLimit);
-            default:
-                return fill(handler, key, amount, simulate, allowed, ignoreLimit);
-        }
+        // ME 视图不一定暴露槽位，保持库存应读取目标按键提供的存量。
+        return handler.count(key);
     }
 
     private int checkTransferable(int rate, long amount, boolean simulate) {
@@ -200,6 +214,11 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
 
     @Override
     public long insert(AEFluidKey key, long amount, boolean simulate) {
+        return insertRouted(key, amount, simulate, false, null, null);
+    }
+
+    @Override
+    public long insertRouted(AEFluidKey key, long amount, boolean simulate, boolean atomic, @Nullable Object origin, @Nullable KeyTransfer.Reservations reservations) {
         if (amount <= 0) return 0;
         // a paused pipe accepts nothing, no matter whether a machine or the net itself inserts
         if (!pipe.isWorkingEnabled()) return 0;
@@ -216,7 +235,7 @@ public final class FluidNetHandler implements IKeyHandler<AEFluidKey> {
         if (pipePump && tilePump) return 0;
         if (tileCover != null && !checkImportCover(tileCover, false, key)) return 0;
         if (!pipe.getNodeData().canTransfer(key)) return 0;
-        return fillFirst(key, amount, simulate);
+        return fillFirst(key, amount, simulate, atomic, origin, reservations);
     }
 
     @Override

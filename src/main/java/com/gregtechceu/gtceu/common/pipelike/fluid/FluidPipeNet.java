@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.data.chemical.material.properties.FluidPipeProp
 import com.gregtechceu.gtceu.api.pipenet.LevelPipeNet;
 import com.gregtechceu.gtceu.api.pipenet.Node;
 import com.gregtechceu.gtceu.api.pipenet.PipeNet;
+import com.gregtechceu.gtceu.utils.FacingPos;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -11,25 +12,68 @@ import net.minecraft.nbt.CompoundTag;
 
 import com.gto.fastcollection.LoopIterator;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 
 public final class FluidPipeNet extends PipeNet<FluidPipeProperties> {
 
-    private final Long2ObjectOpenHashMap<LoopIterator<FluidRoutePath>> netData = new Long2ObjectOpenHashMap<>();
+    private static final Routes EMPTY = new Routes(new FluidRoutePath[0]);
+    private final Long2ObjectOpenHashMap<Routes[]> netData = new Long2ObjectOpenHashMap<>();
+
+    static final class Routes {
+
+        private static final Comparator<FluidRoutePath> BY_THROUGHPUT = Comparator.comparingInt((FluidRoutePath path) -> path.getProperties().getThroughput()).reversed();
+        final LoopIterator<FluidRoutePath> paths;
+        final FluidRoutePath[][] outlets;
+        int next;
+
+        Routes(FluidRoutePath[] paths) {
+            this.paths = new LoopIterator<>(paths);
+            if (paths.length <= 1) {
+                outlets = paths.length == 0 ? new FluidRoutePath[0][] : new FluidRoutePath[][] { paths };
+                return;
+            }
+            // 保留首次发现的出口顺序。等长支路只提供备选路径，不增加出口的轮询权重。
+            var groups = LinkedHashMap.<FacingPos, ObjectArrayList<FluidRoutePath>>newLinkedHashMap(paths.length);
+            for (var path : paths) {
+                groups.computeIfAbsent(path.toFacingPos(), ignored -> new ObjectArrayList<>(1)).add(path);
+            }
+            outlets = new FluidRoutePath[groups.size()][];
+            int i = 0;
+            for (var group : groups.values()) {
+                // 同一出口只接收一次，先尝试吞吐量较高的路径，避免小管道截断可传输量。
+                if (group.size() > 1) group.sort(BY_THROUGHPUT);
+                outlets[i++] = group.toArray(FluidRoutePath[]::new);
+            }
+        }
+    }
 
     public FluidPipeNet(LevelPipeNet<FluidPipeProperties, ? extends PipeNet<FluidPipeProperties>> world) {
         super(world);
     }
 
     public LoopIterator<FluidRoutePath> getNetData(long pipePos, BlockPos pos, Direction facing) {
-        var data = netData.get(pipePos);
+        return getRoutes(pipePos, pos, facing).paths;
+    }
+
+    Routes getRoutes(long pipePos, BlockPos pos, Direction facing) {
+        int side = facing == null ? 6 : facing.ordinal();
+        var routes = netData.get(pipePos);
+        var data = routes == null ? null : routes[side];
         if (data == null) {
             var datas = FluidNetWalker.createNetData(this, pos, facing);
             if (datas == null) {
                 // walker failed, don't cache so it tries again on next insertion
-                return LoopIterator.empty();
+                return EMPTY;
             }
-            data = new LoopIterator<>(datas.toArray(new FluidRoutePath[0]));
-            netData.put(pipePos, data);
+            data = new Routes(datas.toArray(new FluidRoutePath[0]));
+            if (routes == null) {
+                routes = new Routes[7];
+                netData.put(pipePos, routes);
+            }
+            routes[side] = data;
         }
         return data;
     }

@@ -61,6 +61,26 @@ public class FluidRegulatorCover extends PumpCover {
     //////////////////////////////////////
     @Override
     protected int doTransferFluidsInternal(IKeyHandler<AEFluidKey> source, IKeyHandler<AEFluidKey> destination, int platformTransferLimit) {
+        // 目标在扣料后拒收且来源不能回填时，先送完已扣的余量，再开始下一批。
+        if (!pendingFluid.isEmpty() && transferMode != TransferMode.TRANSFER_ANY) {
+            int amount = pendingFluid.getAmount();
+            if (!filterHandler.test(pendingFluid)) return 0;
+            if (transferMode == TransferMode.KEEP_EXACT) {
+                long missing = getFilteredFluidAmount(pendingFluid) - destination.count(AEFluidKey.of(pendingFluid));
+                return missing <= 0 ? 0 : transferPending(destination, (int) Math.min(platformTransferLimit, missing));
+            }
+            if (platformTransferLimit < amount - fluidTransferBuffered) {
+                fluidTransferBuffered += platformTransferLimit;
+                return platformTransferLimit;
+            }
+            int moved = (int) destination.insertBundle(AEFluidKey.of(pendingFluid), amount, false);
+            if (moved == 0) return 0;
+            pendingFluid.shrink(moved);
+            coverHolder.onChanged();
+            int charged = Math.max(0, moved - fluidTransferBuffered);
+            fluidTransferBuffered = 0;
+            return charged;
+        }
         return switch (transferMode) {
             case TRANSFER_ANY -> transferAny(source, destination, platformTransferLimit);
             case TRANSFER_EXACT -> transferExact(source, destination, platformTransferLimit);
@@ -73,22 +93,22 @@ public class FluidRegulatorCover extends PumpCover {
         for (var entry : Reference2LongMaps.fastIterable(enumerateDistinctFluids(source))) {
             if (fluidLeftToTransfer <= 0) break;
             AEFluidKey key = entry.getKey();
-            if (!fluidKeyFilter.matches(key)) continue;
             int supplyAmount = getFilteredFluidAmount(key.getReadOnlyStack());
+            if (supplyAmount <= 0) continue;
             // If the remaining transferrable amount in this operation is not enough to transfer the full stack size,
             // the remaining amount for this operation will be buffered and added to the next operation's maximum.
-            if (fluidLeftToTransfer + fluidTransferBuffered < supplyAmount) {
+            if (fluidLeftToTransfer < supplyAmount - fluidTransferBuffered) {
                 this.fluidTransferBuffered += fluidLeftToTransfer;
                 fluidLeftToTransfer = 0;
                 break;
             }
-            if (supplyAmount <= 0) continue;
-            if (source.extract(key, supplyAmount, true) < supplyAmount) continue;
-            long moved = KeyTransfer.transferKey(source, destination, key, supplyAmount);
+            if (source.extract(key, supplyAmount, true) != supplyAmount) continue;
+            long moved = destination.transferFrom(source, -1, key, supplyAmount, true, KeyTransfer.storageIdentity(source), this);
             if (moved > 0) {
-                fluidLeftToTransfer -= (int) (moved - fluidTransferBuffered);
+                fluidLeftToTransfer -= Math.max(0, (int) moved - fluidTransferBuffered);
+                fluidTransferBuffered = 0;
             }
-            fluidTransferBuffered = 0;
+            if (failed()) break;
         }
         return platformTransferLimit - fluidLeftToTransfer;
     }
@@ -98,13 +118,14 @@ public class FluidRegulatorCover extends PumpCover {
         for (var entry : Reference2LongMaps.fastIterable(enumerateDistinctFluids(source))) {
             if (fluidLeftToTransfer <= 0) break;
             AEFluidKey key = entry.getKey();
-            if (!fluidKeyFilter.matches(key)) continue;
             int amountToKeep = getFilteredFluidAmount(key.getReadOnlyStack());
+            if (amountToKeep <= 0) continue;
             long amountInDest = destination.count(key);
             if (amountInDest >= amountToKeep) continue;
             long toMove = Math.min(fluidLeftToTransfer, amountToKeep - amountInDest);
             if (toMove <= 0) continue;
-            fluidLeftToTransfer -= (int) KeyTransfer.transferKey(source, destination, key, toMove);
+            fluidLeftToTransfer -= (int) KeyTransfer.transferKey(source, destination, key, toMove, null, this);
+            if (failed()) break;
         }
         return platformTransferLimit - fluidLeftToTransfer;
     }
@@ -130,7 +151,8 @@ public class FluidRegulatorCover extends PumpCover {
     public int getFilteredFluidAmount(FluidStack fluidStack) {
         if (!filterHandler.isFilterPresent()) return globalTransferLimit;
         FluidFilter filter = filterHandler.getFilter();
-        return (filter.supportsAmounts() ? filter.testFluidAmount(fluidStack) : globalTransferLimit);
+        if (filter.supportsAmounts()) return filter.testFluidAmount(fluidStack);
+        return filter.test(fluidStack) ? globalTransferLimit : 0;
     }
 
     ///////////////////////////

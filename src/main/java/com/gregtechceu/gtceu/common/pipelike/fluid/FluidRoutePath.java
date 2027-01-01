@@ -61,7 +61,7 @@ public final class FluidRoutePath implements IRoutePath<IKeyHandler<AEFluidKey>>
     }
 
     public boolean matchesFilters(AEFluidKey key) {
-        return filters.test(Keys.displayFluid(key));
+        return properties.canTransfer(key) && filters.test(Keys.displayFluid(key));
     }
 
     public FacingPos toFacingPos() {

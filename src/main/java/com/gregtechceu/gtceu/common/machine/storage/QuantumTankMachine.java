@@ -566,6 +566,11 @@ public class QuantumTankMachine extends TieredMachine implements IAutoOutputFlui
             return Long.MAX_VALUE;
         }
 
+        protected IKeyHandler<AEFluidKey> exportSource() {
+            // 退还刚扣出的流体应写回原库存，不受调低后的输入上限和溢出销毁影响。
+            return storage;
+        }
+
         public void exportToNearby(Direction... facings) {
             var key = storage.keyAt(0);
             if (key == null) return;
@@ -579,7 +584,7 @@ public class QuantumTankMachine extends TieredMachine implements IAutoOutputFlui
                 if (cache.getAdjacentKeyHandler(level, pos, facing, AEKeyTypes.FLUIDS, StorageAccess.INSERT) instanceof IKeyHandler<?> target) {
                     @SuppressWarnings("unchecked")
                     var to = (IKeyHandler<AEFluidKey>) target;
-                    KeyTransfer.transferKey(this, to, key, exportLimit());
+                    KeyTransfer.transferKey(exportSource(), to, key, exportLimit());
                 }
             }
         }

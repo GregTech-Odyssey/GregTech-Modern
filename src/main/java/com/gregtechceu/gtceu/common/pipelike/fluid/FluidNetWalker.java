@@ -5,6 +5,7 @@ import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.cover.CoverBehavior;
 import com.gregtechceu.gtceu.api.data.chemical.material.properties.FluidPipeProperties;
 import com.gregtechceu.gtceu.api.pipenet.PipeNetWalker;
+import com.gregtechceu.gtceu.api.pipenet.RouteFilter;
 import com.gregtechceu.gtceu.api.recipe.handler.IO;
 import com.gregtechceu.gtceu.common.blockentity.FluidPipeBlockEntity;
 import com.gregtechceu.gtceu.common.cover.FluidFilterCover;
@@ -17,6 +18,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.storage.StorageAccess;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,6 +37,7 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
             FluidNetWalker walker = new FluidNetWalker(pipeNet, sourcePipe, 1, new ArrayList<>(), null);
             walker.sourcePipe = sourcePipe;
             walker.facingToHandler = sourceFacing;
+            walker.visitedStates = new Reference2ObjectOpenHashMap<>();
             walker.traversePipeNet();
             return walker.inventories;
         } catch (Exception e) {
@@ -45,8 +48,9 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
 
     private FluidPipeProperties minProperties;
     private final List<FluidRoutePath> inventories;
-    private final List<Predicate<FluidStack>> filters = new ArrayList<>();
-    private final EnumMap<Direction, List<Predicate<FluidStack>>> nextFilters = new EnumMap<>(Direction.class);
+    private RouteFilter<FluidStack> filters;
+    private final EnumMap<Direction, Predicate<FluidStack>> nextFilters = new EnumMap<>(Direction.class);
+    private Reference2ObjectOpenHashMap<FluidPipeBlockEntity, RouteState> visitedStates;
     private BlockPos sourcePipe;
     @Nullable
     private Direction facingToHandler;
@@ -65,13 +69,11 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
                                                                                                      BlockPos nextPos,
                                                                                                      int walkedBlocks) {
         FluidNetWalker walker = new FluidNetWalker(pipeNet, nextPos, walkedBlocks, inventories, minProperties);
-        walker.filters.addAll(filters);
+        walker.filters = filters;
         walker.facingToHandler = facingToHandler;
         walker.sourcePipe = sourcePipe;
-        List<Predicate<FluidStack>> moreFilters = nextFilters.get(facingToNextPos);
-        if (moreFilters != null && !moreFilters.isEmpty()) {
-            walker.filters.addAll(moreFilters);
-        }
+        var condition = nextFilters.get(facingToNextPos);
+        if (condition != null) walker.nextFilters.put(facingToNextPos, condition);
         return walker;
     }
 
@@ -82,11 +84,18 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
 
     @Override
     protected void checkPipe(FluidPipeBlockEntity pipeTile, BlockPos pos) {
-        for (List<Predicate<FluidStack>> filters : nextFilters.values()) {
-            if (!filters.isEmpty()) {
-                this.filters.addAll(filters);
-            }
-        }
+        advanceAndRecordState(pipeTile);
+    }
+
+    @Override
+    protected boolean revisitPipe(FluidPipeBlockEntity pipeTile, BlockPos pos) {
+        // 相同属性的等长支路只扩展一次，过滤器在传输时按任一可达路径匹配
+        return advanceAndRecordState(pipeTile);
+    }
+
+    private boolean advanceAndRecordState(FluidPipeBlockEntity pipeTile) {
+        // 直行时只有一个出口，分叉时子 walker 只复制自己一侧的条件。
+        filters = new RouteFilter<>(filters, nextFilters.isEmpty() ? null : nextFilters.values().iterator().next());
         nextFilters.clear();
         FluidPipeProperties pipeProperties = pipeTile.getNodeData();
         if (minProperties == null) {
@@ -99,6 +108,16 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
                     minProperties.isCryoProof() && pipeProperties.isCryoProof(),
                     minProperties.isPlasmaProof() && pipeProperties.isPlasmaProof());
         }
+        var visited = ((FluidNetWalker) root).visitedStates;
+        var first = visited.get(pipeTile);
+        for (var state = first; state != null; state = state.next) {
+            if (state.properties.equals(minProperties)) {
+                state.filters.addAlternative(filters);
+                return false;
+            }
+        }
+        visited.put(pipeTile, new RouteState(minProperties, filters, first));
+        return true;
     }
 
     @Override
@@ -108,12 +127,7 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
             return;
         }
         if (GTCapabilityHelper.hasTarget(neighbourTile, faceToNeighbour.getOpposite(), AEKeyTypes.FLUIDS, StorageAccess.INSERT)) {
-            List<Predicate<FluidStack>> filters = new ArrayList<>(this.filters);
-            List<Predicate<FluidStack>> moreFilters = nextFilters.get(faceToNeighbour);
-            if (moreFilters != null && !moreFilters.isEmpty()) {
-                filters.addAll(moreFilters);
-            }
-            inventories.add(new FluidRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, filters));
+            inventories.add(new FluidRoutePath(pipeTile, faceToNeighbour, getWalkedBlocks(), minProperties, filters.asFilters()));
         }
     }
 
@@ -130,20 +144,25 @@ public final class FluidNetWalker extends PipeNetWalker<FluidPipeBlockEntity, Fl
                                   Direction faceToNeighbour) {
         CoverBehavior thisCover = currentPipe.getCoverContainer().getCoverAtSide(faceToNeighbour);
         CoverBehavior neighbourCover = neighbourPipe.getCoverContainer().getCoverAtSide(faceToNeighbour.getOpposite());
-        List<Predicate<FluidStack>> filters = new ArrayList<>();
-        if (thisCover instanceof ShutterCover shutter) {
-            filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (thisCover instanceof FluidFilterCover filter) {
-            filters.add(new CoverFilter(filter, IO.OUT));
-        }
-        if (neighbourCover instanceof ShutterCover shutter) {
-            filters.add(stack -> !shutter.isWorkingEnabled());
-        } else if (neighbourCover instanceof FluidFilterCover filter) {
-            filters.add(new CoverFilter(filter, IO.IN));
-        }
-        if (!filters.isEmpty()) {
-            nextFilters.put(faceToNeighbour, filters);
-        }
+        var out = condition(thisCover, IO.OUT);
+        var in = condition(neighbourCover, IO.IN);
+        if (out != null || in != null) nextFilters.put(faceToNeighbour, out == null ? in : in == null ? out : out.and(in));
         return true;
     }
+
+    @Nullable
+    private static Predicate<FluidStack> condition(@Nullable CoverBehavior cover, IO io) {
+        if (cover instanceof ShutterCover shutter) return new ShutterFilter(shutter);
+        return cover instanceof FluidFilterCover filter ? new CoverFilter(filter, io) : null;
+    }
+
+    private record ShutterFilter(ShutterCover shutter) implements Predicate<FluidStack> {
+
+        @Override
+        public boolean test(FluidStack stack) {
+            return !shutter.isWorkingEnabled();
+        }
+    }
+
+    private record RouteState(FluidPipeProperties properties, RouteFilter<FluidStack> filters, RouteState next) {}
 }

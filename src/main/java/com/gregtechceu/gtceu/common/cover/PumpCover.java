@@ -31,7 +31,9 @@ import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.fluids.FluidStack;
@@ -57,7 +59,11 @@ import javax.annotation.ParametersAreNonnullByDefault;
 
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
-public class PumpCover extends CoverBehavior implements IUICover, IControllable {
+public class PumpCover extends CoverBehavior implements IUICover, IControllable, KeyTransfer.Remainder<AEFluidKey> {
+
+    private static final String PENDING_FLUID = "gtceu:pending_fluid";
+    @SaveToDisk
+    protected FluidStack pendingFluid = FluidStack.EMPTY;
 
     // .5b 2b 8b
     public static final Int2IntFunction PUMP_SCALING = tier -> (int) (64D * Math.pow(4, Math.min(tier - 1, GTValues.IV)));
@@ -130,6 +136,35 @@ public class PumpCover extends CoverBehavior implements IUICover, IControllable 
     //////////////////////////////////////
 
     @Override
+    public void onAttached(ItemStack itemStack, ServerPlayer player) {
+        super.onAttached(itemStack, player);
+        var tag = attachItem.getTagElement(PENDING_FLUID);
+        if (tag != null) {
+            pendingFluid = FluidStack.loadFluidStackFromNBT(tag);
+            attachItem.removeTagKey(PENDING_FLUID);
+        }
+    }
+
+    @Override
+    public ItemStack getPickItem() {
+        if (pendingFluid.isEmpty()) return super.getPickItem();
+        var stack = super.getPickItem().copy();
+        stack.addTagElement(PENDING_FLUID, pendingFluid.writeToNBT(new CompoundTag()));
+        return stack;
+    }
+
+    @Override
+    public void recover(AEFluidKey key, long amount) {
+        pendingFluid = key.toStack((int) amount);
+        coverHolder.onChanged();
+    }
+
+    @Override
+    public boolean failed() {
+        return !pendingFluid.isEmpty();
+    }
+
+    @Override
     public boolean canAttach() {
         return super.canAttach() && getOwnFluidHandler() != null;
     }
@@ -137,6 +172,8 @@ public class PumpCover extends CoverBehavior implements IUICover, IControllable 
     public void setIo(IO io) {
         if (io == IO.IN || io == IO.OUT) {
             this.io = io;
+            subscriptionHandler.updateSubscription();
+            coverHolder.onChanged();
         }
     }
 
@@ -213,7 +250,20 @@ public class PumpCover extends CoverBehavior implements IUICover, IControllable 
     }
 
     protected int transferAny(IKeyHandler<AEFluidKey> source, IKeyHandler<AEFluidKey> destination, int platformTransferLimit) {
-        return (int) KeyTransfer.transfer(source, destination, platformTransferLimit, fluidKeyFilter);
+        if (!pendingFluid.isEmpty()) {
+            return filterHandler.test(pendingFluid) ? transferPending(destination, platformTransferLimit) : 0;
+        }
+        return (int) KeyTransfer.transfer(source, destination, platformTransferLimit, fluidKeyFilter, this);
+    }
+
+    protected int transferPending(IKeyHandler<AEFluidKey> destination, int limit) {
+        int amount = Math.min(limit, pendingFluid.getAmount());
+        int moved = (int) destination.insert(AEFluidKey.of(pendingFluid), amount, false);
+        if (moved > 0) {
+            pendingFluid.shrink(moved);
+            coverHolder.onChanged();
+        }
+        return moved;
     }
 
     protected Reference2LongLinkedOpenHashMap<AEFluidKey> enumerateDistinctFluids(IKeyHandler<AEFluidKey> fluidHandler) {
