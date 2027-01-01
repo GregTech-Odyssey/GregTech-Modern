@@ -196,6 +196,11 @@ public class MultiblockState {
         else cache.forEach(consumer);
     }
 
+    @Nullable
+    FormedCells mappingCells() {
+        return formed;
+    }
+
     public int getWidth() {
         var cells = formed;
         return cells == null ? 0 : cells.getWidth();
