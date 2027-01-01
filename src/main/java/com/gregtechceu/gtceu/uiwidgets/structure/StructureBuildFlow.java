@@ -59,6 +59,7 @@ public final class StructureBuildFlow {
     private StructureBuildFlow() {}
 
     public static void clear() {
+        ReplaceScan.setBreakPermissionLevel(-1);
         CHOICES.clear();
         SEEDED.clear();
     }
@@ -106,7 +107,9 @@ public final class StructureBuildFlow {
             var layout = preview.layout();
             var chosen = chosen(definition, preview.values(), layout.excludedNodes());
             var items = chosen != null ? StructurePlans.assign(chosen, layout) : StructurePlans.preview(definition, layout).items();
-            StructureProjection.project(controller, layout, items, modes.isMirror());
+            boolean flip = modes.isMirror();
+            if (modes.isReplace()) items = ReplaceScan.align(controller, layout, items, flip);
+            StructureProjection.project(controller, layout, items, flip);
             preview.closePreview();
         });
         StructurePreviewScreen.open(definition, structure, null, modes, project, action(StructurePreviewScreen.BUILD, (layout, values, navigator, preview) -> {
@@ -123,14 +126,18 @@ public final class StructureBuildFlow {
             var kept = choices.kept();
             boolean demolish = modes.isDemolish();
             boolean replace = modes.isReplace();
+            var section = replace ? new ReplaceSection(controller, layout, built, modes.isMirror(), kept) : null;
             var panel = new PatternBuilderPanel(built, icon, icon.getHoverName(), Integer.MAX_VALUE, navigator.maxHeight(), () -> {
-                int upload = StructureBuildUpload.send(definition, values, StructurePlans.assign(built, layout));
-                if (upload >= 0) GTNetwork.NETWORK.sendToServer(new CPacketStructureBuild(pos, values, upload, modes.buildFlags(), modes.getDemolishNodes(), sent(replace, kept)));
+                var items = StructurePlans.assign(built, layout);
+                if (section != null && !section.confirm(items)) return;
+                int upload = StructureBuildUpload.send(definition, values, items);
+                if (upload >= 0) GTNetwork.NETWORK.sendToServer(new CPacketStructureBuild(pos, values, upload, modes.buildFlags(), modes.getDemolishNodes(),
+                        sent(replace, kept), section == null ? 0 : section.preview()));
                 preview.closePreview();
             }, navigator::close, new PatternBuilderPanel.Footer(title -> Component.translatable(BUILD_TITLE, title),
                     demolish ? DEMOLISH_CONFIRM : replace ? REPLACE_CONFIRM : BUILD, INCLUDE, BLOCKED,
                     false, !demolish, navigator::close));
-            if (replace) panel.prependSection(new ReplaceSection(controller, layout, built, modes.isMirror(), kept));
+            if (section != null) panel.prependSection(section);
             return panel;
         }));
     }

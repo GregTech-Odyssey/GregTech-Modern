@@ -103,9 +103,17 @@ public abstract sealed class MachineOwner permits PlayerOwner, FTBOwner {
         return owner.isPlayerInTeam(player) || owner.isPlayerFriendly(player);
     }
 
+    public static int breakPermissionLevel() {
+        var machines = ConfigHolder.INSTANCE.machines;
+        return machines.onlyOwnerBreak ? machines.ownerOPBypass : 0;
+    }
+
     public static boolean canBreakOwnerMachine(Player player, MetaMachine machine) {
-        if (!ConfigHolder.INSTANCE.machines.onlyOwnerBreak) return true;
-        if (player.hasPermissions(ConfigHolder.INSTANCE.machines.ownerOPBypass)) return true;
+        return canBreakOwnerMachine(player, machine, breakPermissionLevel());
+    }
+
+    public static boolean canBreakOwnerMachine(Player player, MetaMachine machine, int permissionLevel) {
+        if (permissionLevel == 0 || player.hasPermissions(permissionLevel)) return true;
         var owner = machine.getOwner();
         if (owner == null) return true;
         return owner.isPlayerInTeam(player);

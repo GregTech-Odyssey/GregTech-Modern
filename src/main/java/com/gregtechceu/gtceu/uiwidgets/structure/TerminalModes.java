@@ -124,7 +124,7 @@ public final class TerminalModes {
     public UIElement options() {
         return UIElement.column(LayoutStyle.AUTO).layout(l -> l.gapAll(UISizes.GAP)).addChildren(
                 Form.controlRow(MIRROR, Switch.of(this::isMirror, this::setMirror).disabled(() -> !canMirror, MIRROR_UNSUPPORTED), MIRROR_DESC),
-                Form.controlRow(REPLACE, Switch.of(this::isReplace, this::setReplace), REPLACE_DESC),
+                Form.controlRow(REPLACE, Switch.of(this::isReplace, this::setReplace).disabled(() -> !ReplaceScan.available(), StructureBuilder.INVALID), REPLACE_DESC),
                 Form.controlRow(DEMOLISH, Switch.of(this::isDemolish, this::setDemolish), DEMOLISH_DESC),
                 networkRow());
     }

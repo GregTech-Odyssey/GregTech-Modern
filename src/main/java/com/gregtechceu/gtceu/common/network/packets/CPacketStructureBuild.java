@@ -2,7 +2,6 @@ package com.gregtechceu.gtceu.common.network.packets;
 
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
-import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildPlans;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuildUpload;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.construction.StructureBuilder;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -25,10 +24,16 @@ public class CPacketStructureBuild implements IPacket {
     private int[] values = new int[0];
     private int upload;
     private int flags;
+    private long preview;
     private boolean[] demolishNodes = new boolean[0];
     private Set<StructureBuilder.Swap> kept = Collections.emptySet();
 
     public CPacketStructureBuild() {}
+
+    public CPacketStructureBuild(BlockPos pos, int[] values, int upload, int flags, boolean[] demolishNodes, Set<StructureBuilder.Swap> kept, long preview) {
+        this(pos, values, upload, flags, demolishNodes, kept);
+        this.preview = preview;
+    }
 
     public CPacketStructureBuild(BlockPos pos, int[] values, int upload, int flags, boolean[] demolishNodes, Set<StructureBuilder.Swap> kept) {
         this(pos, values, upload, flags, demolishNodes);
@@ -56,6 +61,7 @@ public class CPacketStructureBuild implements IPacket {
         buf.writeVarInt(demolishNodes.length);
         for (boolean node : demolishNodes) buf.writeBoolean(node);
         StructureBuilder.Swap.write(buf, kept);
+        if (preview != 0) buf.writeLong(preview);
     }
 
     @Override
@@ -69,6 +75,8 @@ public class CPacketStructureBuild implements IPacket {
         demolishNodes = new boolean[nodes];
         for (int i = 0; i < nodes; i++) demolishNodes[i] = buf.readBoolean();
         kept = StructureBuilder.Swap.read(buf);
+        // 旧包没有预览指纹，只能确认没有待替换格子的方案（包括全部保留）。
+        preview = buf.isReadable() ? buf.readLong() : 0;
     }
 
     @Override
@@ -86,7 +94,6 @@ public class CPacketStructureBuild implements IPacket {
             player.sendSystemMessage(StructureBuilder.INVALID);
             return;
         }
-        if ((flags & StructureBuilder.FLAG_DEMOLISH) == 0) StructureBuildPlans.record(player, definition, values, choices, flags, kept);
-        StructureBuilder.build(player, controller, layout, choices, flags, demolishNodes.length == 0 ? null : demolishNodes, kept);
+        StructureBuilder.build(player, controller, layout, choices, flags, demolishNodes.length == 0 ? null : demolishNodes, kept, values, preview);
     }
 }

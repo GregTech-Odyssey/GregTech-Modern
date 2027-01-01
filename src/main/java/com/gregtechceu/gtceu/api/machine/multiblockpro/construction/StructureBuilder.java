@@ -2,12 +2,14 @@ package com.gregtechceu.gtceu.api.machine.multiblockpro.construction;
 
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IRotorHolderMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.assembly.StructureLayout;
 import com.gregtechceu.gtceu.api.machine.multiblockpro.constraint.StructureCellPredicate;
 import com.gregtechceu.gtceu.api.pattern.ControllerPredicate;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldData;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
+import com.gregtechceu.gtceu.common.machine.owner.MachineOwner;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -25,6 +28,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -32,6 +36,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
@@ -56,7 +61,7 @@ public final class StructureBuilder {
     public static final int FLAG_DEMOLISH = 4;
     public static final int FLAG_REPLACE = 8;
     public static final int ALL_FLAGS = FLAG_MIRROR | FLAG_NETWORK | FLAG_DEMOLISH | FLAG_REPLACE;
-    static final int MAX_KEPT = 256;
+    public static final int MAX_KEPT = 256;
 
     public record Swap(Item from, Item to) {
 
@@ -81,6 +86,44 @@ public final class StructureBuilder {
             }
             return swaps;
         }
+    }
+
+    @FunctionalInterface
+    public interface SwapVisitor {
+
+        void accept(int cell, Swap swap, long fingerprint);
+    }
+
+    // 两端都扫描对齐后的格子。指纹仅检测预览过期，实际拆换仍逐格检查服务端权限和放置条件。
+    public static long scanSwaps(Player player, IMultiController controller, StructureLayout layout, Item[] aligned, boolean flip, Set<Swap> kept,
+                                 int permissionLevel, @Nullable SwapVisitor visitor) {
+        var level = player.level();
+        var machine = controller.self();
+        var origin = machine.getPos();
+        var front = machine.getFrontFacing();
+        var up = machine.getUpwardsFacing();
+        var cells = layout.cells();
+        var pos = new BlockPos.MutableBlockPos();
+        long fingerprint = 0;
+        int count = Math.min(aligned.length, cells.size());
+        for (int i = 0; i < count; i++) {
+            var item = aligned[i];
+            if (item == null || cells.get(i).predicate() instanceof ControllerPredicate) continue;
+            layout.worldPos(origin, i, front, up, flip, pos);
+            if (!level.isLoaded(pos)) continue;
+            var from = swapFrom(level, pos, item);
+            if (from == null) continue;
+            var swap = new Swap(from, item);
+            if (kept.contains(swap)) continue;
+            if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                    !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine(), permissionLevel))
+                continue;
+            long pair = (long) BuiltInRegistries.ITEM.getId(from) << 32 | BuiltInRegistries.ITEM.getId(item);
+            long key = HashCommon.mix(HashCommon.mix(pos.asLong()) ^ pair);
+            fingerprint += key;
+            if (visitor != null) visitor.accept(i, swap, key);
+        }
+        return fingerprint;
     }
 
     private StructureBuilder() {}
@@ -109,6 +152,11 @@ public final class StructureBuilder {
 
     public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
                              Set<Swap> kept) {
+        build(player, controller, layout, choices, flags, demolishNodes, kept, null, 0);
+    }
+
+    public static void build(ServerPlayer player, IMultiController controller, StructureLayout layout, Item[] choices, int flags, @Nullable boolean[] demolishNodes,
+                             Set<Swap> kept, @Nullable int[] values, long preview) {
         if (layout.cells().size() != choices.length) {
             player.sendSystemMessage(INVALID);
             return;
@@ -130,6 +178,14 @@ public final class StructureBuilder {
         var origin = machine.getPos();
         var front = machine.getFrontFacing();
         var up = machine.getUpwardsFacing();
+        var aligned = replace ? alignSwaps(level, origin, front, up, flip, layout, choices) : choices;
+        if (values != null) {
+            if (replace && scanSwaps(player, controller, layout, aligned, flip, kept, MachineOwner.breakPermissionLevel(), null) != preview) {
+                player.sendSystemMessage(INVALID);
+                return;
+            }
+            StructureBuildPlans.record(player, machine.getDefinition(), values, choices, flags, kept);
+        }
         boolean ultraWarm = level.dimensionType().ultraWarm();
         var allowed = new Reference2ObjectOpenHashMap<StructureCellPredicate, ReferenceOpenHashSet<Item>>();
         int placed = 0, replaced = 0, missing = 0;
@@ -138,10 +194,10 @@ public final class StructureBuilder {
         var retry = new IntArrayList();
         for (int pass = 0; pass < 2; pass++) {
             var indices = pass == 0 ? null : retry.toIntArray();
-            int count = pass == 0 ? choices.length : indices.length;
+            int count = pass == 0 ? aligned.length : indices.length;
             for (int n = 0; n < count; n++) {
                 int i = pass == 0 ? n : indices[n];
-                var item = choices[i];
+                var item = aligned[i];
                 var predicate = cells.get(i).predicate();
                 if (item == null || predicate instanceof ControllerPredicate) continue;
                 boolean isBlock = item instanceof BlockItem;
@@ -155,6 +211,9 @@ public final class StructureBuilder {
                     if (!replace) continue;
                     var from = swapFrom(level, pos, item);
                     if (from == null || kept.contains(new Swap(from, item))) continue;
+                    if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder &&
+                            !MachineOwner.canBreakOwnerMachine(player, holder.getMetaMachine()))
+                        continue;
                     var target = ((BlockItem) item).getBlock().defaultBlockState();
                     if (!target.canSurvive(level, pos) || !level.isUnobstructed(target, pos, CollisionContext.of(player))) continue;
                 }
@@ -175,27 +234,56 @@ public final class StructureBuilder {
                     continue;
                 }
                 List<ItemStack> drops = Collections.emptyList();
+                ItemStack savedRotor = ItemStack.EMPTY;
+                Direction oldFacing = null;
                 if (swapping) {
-                    drops = Block.getDrops(level.getBlockState(pos), level, pos, level.getBlockEntity(pos), player, ItemStack.EMPTY);
+                    var oldState = level.getBlockState(pos);
+                    var oldBe = level.getBlockEntity(pos);
+                    if (oldBe instanceof MetaMachineBlockEntity oldHolder && oldHolder.getMetaMachine() instanceof IRotorHolderMachine oldRotor) {
+                        oldFacing = oldRotor.self().getFrontFacing();
+                        var rotor = oldRotor.getRotorStack();
+                        if (!rotor.isEmpty()) {
+                            savedRotor = rotor.copy();
+                            oldRotor.setRotorStack(ItemStack.EMPTY);
+                        }
+                    }
+                    drops = Block.getDrops(oldState, level, pos, oldBe, player, ItemStack.EMPTY);
                     level.removeBlock(pos, false);
                 }
-                var facing = layout.outwardWorld(i, front, up, flip);
+                var facing = oldFacing != null ? oldFacing : layout.outwardWorld(i, front, up, flip);
                 var context = new BlockPlaceContext(level, player, InteractionHand.MAIN_HAND, taken.copy(),
                         BlockHitResult.miss(player.getEyePosition(0), Direction.UP, pos));
                 if (((BlockItem) item).place(context) == InteractionResult.FAIL) {
                     if (supply != null) {
                         supply.giveBack(player, taken);
                         for (var drop : drops) supply.giveBack(player, drop);
+                        if (!savedRotor.isEmpty()) supply.giveBack(player, savedRotor);
+                    } else if (!savedRotor.isEmpty()) {
+                        player.getInventory().placeItemBackInInventory(savedRotor);
                     }
                     if (pass == 0) retry.add(i);
                     continue;
                 }
                 if (level.getBlockEntity(pos) instanceof MetaMachineBlockEntity holder) {
-                    if (facing != null && holder.getMetaMachine().isFacingValid(facing)) holder.getMetaMachine().setFrontFacing(facing);
+                    var metaMachine = holder.getMetaMachine();
+                    if (facing != null && metaMachine.isFacingValid(facing)) metaMachine.setFrontFacing(facing);
+                    if (!savedRotor.isEmpty()) {
+                        if (metaMachine instanceof IRotorHolderMachine newRotor) {
+                            newRotor.setRotorStack(savedRotor);
+                        } else if (supply != null) {
+                            supply.giveBack(player, savedRotor);
+                        } else {
+                            player.getInventory().placeItemBackInInventory(savedRotor);
+                        }
+                    }
                 } else {
                     var state = level.getBlockState(pos);
                     var faced = StructureBlockPlacement.face(state, facing);
                     if (faced != state && faced.canSurvive(level, pos)) level.setBlock(pos, faced, 3);
+                    if (!savedRotor.isEmpty()) {
+                        if (supply != null) supply.giveBack(player, savedRotor);
+                        else player.getInventory().placeItemBackInInventory(savedRotor);
+                    }
                 }
                 if (swapping) {
                     if (supply != null) {
@@ -215,19 +303,60 @@ public final class StructureBuilder {
         else controller.asyncCheckPattern(MultiblockWorldData.getOrCreate(level));
     }
 
+    public static boolean isSwappablePart(Block block) {
+        return PartAbility.ROTOR_HOLDER.isApplicable(block);
+    }
+
+    /**
+     * 对同谓词、同节点内与世界位置错位的可替换部件（如大型涡轮 R 槽位的转子支架与动力仓）重新对齐，避免替换扫描和建造漏判。
+     */
+    public static Item[] alignSwaps(Level level, BlockPos origin, Direction front, Direction up, boolean flip, StructureLayout layout, Item[] choices) {
+        var cells = layout.cells();
+        int count = Math.min(choices.length, cells.size());
+        Item[] aligned = choices;
+        BlockPos.MutableBlockPos pos = null;
+        BlockPos.MutableBlockPos otherPos = null;
+        for (int i = 0; i < count; i++) {
+            var item = aligned[i];
+            if (!(item instanceof BlockItem bi) || !isSwappablePart(bi.getBlock())) continue;
+            var cell = cells.get(i);
+            var predicate = cell.predicate();
+            if (predicate instanceof ControllerPredicate) continue;
+            if (pos == null) pos = new BlockPos.MutableBlockPos();
+            layout.worldPos(origin, i, front, up, flip, pos);
+            if (!level.isLoaded(pos) || isSwappablePart(level.getBlockState(pos).getBlock())) continue;
+            int node = cell.node();
+            if (otherPos == null) otherPos = new BlockPos.MutableBlockPos();
+            for (int j = 0; j < count; j++) {
+                if (j == i) continue;
+                var otherCell = cells.get(j);
+                if (otherCell.predicate() != predicate || otherCell.node() != node) continue;
+                var otherItem = aligned[j];
+                if (otherItem instanceof BlockItem obi && isSwappablePart(obi.getBlock())) continue;
+                layout.worldPos(origin, j, front, up, flip, otherPos);
+                if (!level.isLoaded(otherPos) || !isSwappablePart(level.getBlockState(otherPos).getBlock())) continue;
+                if (aligned == choices) aligned = choices.clone();
+                aligned[i] = otherItem;
+                aligned[j] = item;
+                break;
+            }
+        }
+        return aligned;
+    }
+
     @Nullable
     public static Item swapFrom(BlockGetter level, BlockPos pos, Item chosen) {
         if (!(chosen instanceof BlockItem blockItem)) return null;
         var targetBlock = blockItem.getBlock();
         var state = level.getBlockState(pos);
-        var existingBlock = state.getBlock();
-        if (state.isAir() || existingBlock instanceof LiquidBlock || !state.getFluidState().isEmpty()) return null;
-        if ((targetBlock.defaultBlockState().hasBlockEntity() || state.hasBlockEntity()) &&
-                (!PartAbility.ROTOR_HOLDER.isApplicable(existingBlock) || !PartAbility.ROTOR_HOLDER.isApplicable(targetBlock))) {
-            return null;
-        }
+        if (state.isAir() || state.getBlock() instanceof LiquidBlock || !state.getFluidState().isEmpty()) return null;
         if (state.getDestroySpeed(level, pos) < 0) return null;
-        var from = SimplePredicate.toItem(existingBlock);
+        boolean targetBe = targetBlock.defaultBlockState().hasBlockEntity();
+        boolean currentBe = state.hasBlockEntity();
+        if (targetBe || currentBe) {
+            if (!targetBe || !currentBe || !isSwappablePart(targetBlock) || !isSwappablePart(state.getBlock())) return null;
+        }
+        var from = SimplePredicate.toItem(state.getBlock());
         return from == Items.AIR || from == chosen ? null : from;
     }
 
