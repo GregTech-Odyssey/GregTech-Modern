@@ -111,7 +111,10 @@ public abstract class BedrockVeinDrillLogic<D extends BedrockVeinDefinition> ext
 
     @Override
     protected void onDrillFinish() {
-        if (data == null) return;
+        // 配方进度会存盘，矿脉缓存不会。读档后可能先结算，再搜索下一批配方。
+        if (data == null) {
+            if (!(getMachine().getLevel() instanceof ServerLevel serverLevel) || !resolveVein(serverLevel)) return;
+        }
         int chance = kind.depletionChance(drill().getDrillTier());
         if (chance == 1 || GTValues.RNG.nextInt(chance) == 0) data.deplete(getChunkX(), getChunkZ());
     }
