@@ -52,10 +52,13 @@ public class ProspectingTexture extends AbstractTexture {
     private final int playerChunkZ;
     private final ProspectorMode mode;
     private final int radius;
+    private final boolean[][] scanned;
+    private boolean loaded;
 
     public ProspectingTexture(int playerChunkX, int playerChunkZ, int posX, int posZ, float direction, ProspectorMode mode, int radius, boolean darkMode) {
         this.darkMode = darkMode;
         this.radius = radius;
+        this.scanned = new boolean[radius * 2 - 1][radius * 2 - 1];
         this.mode = mode;
         this.data = (Object[][][]) Array.newInstance(mode.getItemClass(), (radius * 2 - 1) * mode.cellSize, (radius * 2 - 1) * mode.cellSize, 0);
         this.imageWidth = (radius * 2 - 1) * 16;
@@ -67,30 +70,15 @@ public class ProspectingTexture extends AbstractTexture {
         playerYGui = posZ - (playerChunkZ - this.radius + 1) * 16 + (posX > 0 ? 1 : 0);
     }
 
+    public boolean isScanned(int x, int z) {
+        return scanned[x][z];
+    }
+
     public void updateTexture(PacketProspecting packet) {
-        int ox;
-        if ((packet.chunkX > 0 && playerChunkX > 0) || (packet.chunkX < 0 && playerChunkX < 0)) {
-            ox = Math.abs(Math.abs(packet.chunkX) - Math.abs(playerChunkX));
-        } else {
-            ox = Math.abs(playerChunkX) + Math.abs(packet.chunkX);
-        }
-        if (playerChunkX > packet.chunkX) {
-            ox = -ox;
-        }
-        int oy;
-        if ((packet.chunkZ > 0 && playerChunkZ > 0) || (packet.chunkZ < 0 && playerChunkZ < 0)) {
-            oy = Math.abs(Math.abs(packet.chunkZ) - Math.abs(playerChunkZ));
-        } else {
-            oy = Math.abs(playerChunkZ) + Math.abs(packet.chunkZ);
-        }
-        if (playerChunkZ > packet.chunkZ) {
-            oy = -oy;
-        }
-        int currentColumn = (this.radius - 1) + ox;
-        int currentRow = (this.radius - 1) + oy;
-        if (currentRow < 0) {
-            return;
-        }
+        int currentColumn = radius - 1 + packet.chunkX - playerChunkX;
+        int currentRow = radius - 1 + packet.chunkZ - playerChunkZ;
+        if (currentColumn < 0 || currentColumn >= scanned.length || currentRow < 0 || currentRow >= scanned.length) return;
+        scanned[currentColumn][currentRow] = true;
         for (int x = 0; x < mode.cellSize; x++) {
             System.arraycopy(packet.data[x], 0, data[x + currentColumn * mode.cellSize], currentRow * mode.cellSize, mode.cellSize);
         }
@@ -103,8 +91,11 @@ public class ProspectingTexture extends AbstractTexture {
         for (int i = 0; i < wh; i++) {
             for (int j = 0; j < wh; j++) {
                 var items = this.data[i * mode.cellSize / 16][j * mode.cellSize / 16];
-                // draw bg
-                image.setPixelRGBA(i, j, (darkMode ? ColorPattern.GRAY.color : ColorPattern.WHITE.color));
+                int background = darkMode ? ColorPattern.GRAY.color : ColorPattern.WHITE.color;
+                if (!scanned[i >> 4][j >> 4] && ((i + j) & 7) < 2) {
+                    background = darkMode ? 0xFF888888 : 0xFFBBBBBB;
+                }
+                image.setPixelRGBA(i, j, background);
                 // draw items
                 for (var item : items) {
                     if (!selected.equals(SELECTED_ALL) && !selected.equals(mode.getUniqueID(item))) continue;
@@ -130,6 +121,7 @@ public class ProspectingTexture extends AbstractTexture {
 
     public void load() {
         doLoad(getImage());
+        loaded = true;
     }
 
     private void doLoad(NativeImage image) {
@@ -138,6 +130,7 @@ public class ProspectingTexture extends AbstractTexture {
     }
 
     public void draw(GuiGraphics graphics, int x, int y) {
+        if (!loaded) load();
         if (this.getId() == -1) return;
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder bufferbuilder = tessellator.getBuilder();

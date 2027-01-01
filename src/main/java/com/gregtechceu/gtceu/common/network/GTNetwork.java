@@ -13,7 +13,7 @@ import com.lowdragmc.lowdraglib.networking.forge.LDLNetworkingImpl;
 
 public class GTNetwork {
 
-    public static final INetworking NETWORK = LDLNetworkingImpl.createNetworking(GTCEu.id("network"), "0.0.2");
+    public static final INetworking NETWORK = LDLNetworkingImpl.createNetworking(GTCEu.id("network"), "0.0.3");
 
     public static void init() {
         NETWORK.registerC2S(CPacketKeysPressed.class);
@@ -31,7 +31,7 @@ public class GTNetwork {
         NETWORK.registerS2C(SPacketCarriedStock.class);
         NETWORK.registerS2C(SPacketPartCells.class);
 
-        // 追加在末尾以保持既有包 ID 顺序；协议版本已升至 0.0.2 以在握手期拦截客户端/服务端版本不匹配
+        // 追加在末尾以保持既有包 ID 顺序；协议版本已升至 0.0.3 以在握手期拦截客户端/服务端版本不匹配
         NETWORK.registerC2S(CPacketProspectCacheReady.class);
         NETWORK.registerS2C(SPacketTeamProspectBatch.class);
     }

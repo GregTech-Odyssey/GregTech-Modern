@@ -157,6 +157,9 @@ public class ClientCacheManager {
             FileUtils.deleteQuietly(cacheInfo.cacheFolder);
             cacheInfo.cacheFolder.mkdirs();
         }
+        if (isInitialized() && Minecraft.getInstance().getConnection() != null) {
+            GTNetwork.NETWORK.sendToServer(new CPacketProspectCacheReady(true));
+        }
     }
 
     public static void registerClientCache(IClientCache cache, String key) {

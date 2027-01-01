@@ -153,7 +153,7 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
     @Override
     public void readUpdateInfo(int id, FriendlyByteBuf buffer) {
         if (id == -1) {
-            addPacketToQueue(PacketProspecting.readPacketData(mode, buffer));
+            packetQueue.add(PacketProspecting.readPacketData(mode, buffer));
         } else {
             super.readUpdateInfo(id, buffer);
         }
@@ -169,16 +169,6 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
                 if (texture != null) texture.updateTexture(packet);
                 addOresToList(packet.data);
             }
-        }
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private void addPacketToQueue(PacketProspecting packet) {
-        packetQueue.add(packet);
-        if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addFluid(gui.entityPlayer.level().dimension(), packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
-        } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addBedrockOre(gui.entityPlayer.level().dimension(), packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
         }
     }
 
@@ -215,7 +205,9 @@ public class ProspectingMapWidget extends WidgetGroup implements SearchComponent
             // draw hover layer
             List<Component> tooltips = new ArrayList<>();
             tooltips.add(Component.translatable(mode.unlocalizedName));
-            if (texture != null) {
+            if (texture != null && !texture.isScanned(cX, cZ)) {
+                tooltips.add(Component.translatable("gtceu.prospector.ui.unscanned"));
+            } else if (texture != null) {
                 List<Object[]> items = new ArrayList<>();
                 for (int i = 0; i < mode.cellSize; i++) {
                     for (int j = 0; j < mode.cellSize; j++) {

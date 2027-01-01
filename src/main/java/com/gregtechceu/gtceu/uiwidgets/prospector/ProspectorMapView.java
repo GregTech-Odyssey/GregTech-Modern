@@ -151,7 +151,6 @@ public class ProspectorMapView extends UIElement {
     @Nullable
     @OnlyIn(Dist.CLIENT)
     private ProspectingTexture texture;
-    private boolean textureLoaded;
 
     public ProspectorMapView(MachineWindow window, int chunkRadius, ProspectorMode<?>[] modes, IntSupplier modeSource, BooleanSupplier darkSource) {
         this(window, chunkRadius, modes, modeSource, darkSource, Options.HELD);
@@ -261,7 +260,6 @@ public class ProspectorMapView extends UIElement {
         if (texture != null) RenderSystem.recordRenderCall(texture::releaseId);
         texture = new ProspectingTexture(centerChunkX, centerChunkZ, centerBlockX, centerBlockZ,
                 gui.entityPlayer.getVisualRotationYInDegrees(), mode, chunkRadius, dark);
-        textureLoaded = false;
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -327,12 +325,6 @@ public class ProspectorMapView extends UIElement {
         var packet = PacketProspecting.readPacketData(mode, buffer);
         if (Math.abs(packet.chunkX - centerChunkX) >= chunkRadius || Math.abs(packet.chunkZ - centerChunkZ) >= chunkRadius) return;
         packets.add(packet);
-        var dimension = gui.entityPlayer.level().dimension();
-        if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addFluid(dimension, packet.chunkX, packet.chunkZ, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
-        } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
-            GTClientCache.instance.addBedrockOre(dimension, packet.chunkX, packet.chunkZ, (ProspectorMode.OreInfo[]) packet.data[0][0]);
-        }
     }
 
     @Override
@@ -341,10 +333,7 @@ public class ProspectorMapView extends UIElement {
         super.updateScreen();
         while (!packets.isEmpty()) {
             var packet = packets.poll();
-            if (texture != null) {
-                texture.updateTexture(packet);
-                textureLoaded = true;
-            }
+            if (texture != null) texture.updateTexture(packet);
             addItems(packet.data);
         }
     }
@@ -493,10 +482,6 @@ public class ProspectorMapView extends UIElement {
             painter.flush();
             var graphics = painter.graphics();
             if (texture != null) {
-                if (!textureLoaded) {
-                    texture.load();
-                    textureLoaded = true;
-                }
                 texture.draw(graphics, scanOffset * 16, scanOffset * 16);
             }
             int line = dark ? GRID_DARK : GRID_LIGHT;
@@ -549,6 +534,7 @@ public class ProspectorMapView extends UIElement {
             tooltips.add(Component.translatable(mode.unlocalizedName));
             if (texture != null) {
                 int x = cx - scanOffset, z = cz - scanOffset;
+                if (!texture.isScanned(x, z)) return Collections.singletonList(Component.translatable("gtceu.prospector.ui.unscanned"));
                 List<Object[]> cell = new ArrayList<>();
                 for (int i = 0; i < mode.cellSize; i++) {
                     for (int j = 0; j < mode.cellSize; j++) {

@@ -14,18 +14,28 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public final class CPacketProspectCacheReady implements IPacket {
 
+    private boolean reset;
+
     public CPacketProspectCacheReady() {}
 
-    @Override
-    public void encode(FriendlyByteBuf buf) {}
+    public CPacketProspectCacheReady(boolean reset) {
+        this.reset = reset;
+    }
 
     @Override
-    public void decode(FriendlyByteBuf buf) {}
+    public void encode(FriendlyByteBuf buf) {
+        buf.writeBoolean(reset);
+    }
+
+    @Override
+    public void decode(FriendlyByteBuf buf) {
+        reset = buf.readBoolean();
+    }
 
     @Override
     public void execute(IHandlerContext handler) {
         ServerPlayer player = handler.getPlayer();
         if (player == null) return;
-        TeamProspectingService.onClientCacheReady(player);
+        TeamProspectingService.onClientCacheReady(player, reset);
     }
 }

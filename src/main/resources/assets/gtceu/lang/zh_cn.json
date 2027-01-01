@@ -106,6 +106,7 @@
     "gtceu.prospector.ui.help.waypoint": "点击区块：添加路径点（需安装地图模组）",
     "gtceu.prospector.ui.help.pick": "左键依次点两个位置设定采矿范围，右键取消已点的第一个位置",
     "gtceu.prospector.ui.out_of_range": "超出本探矿仪的探测范围",
+    "gtceu.prospector.ui.unscanned": "尚未探测",
     "behavior.prospector.not_enough_energy": "能量不足",
     "behavior.toggle_energy_consumer.tooltip": "右击切换模式",
     "behaviour.boor.by": "通过%s",

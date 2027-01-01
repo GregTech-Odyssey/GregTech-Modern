@@ -3800,6 +3800,7 @@
   "gtceu.prospector.ui.light_map": "Map: light",
   "gtceu.prospector.ui.out_of_range": "Outside this prospector's scan range",
   "gtceu.prospector.ui.search": "Search",
+  "gtceu.prospector.ui.unscanned": "Not scanned",
   "gtceu.pyrolyse_oven": "Pyrolyse Oven",
   "gtceu.recipe.amperage": "Amperage: %s",
   "gtceu.recipe.category.arc_furnace_recycling": "Plasma Scrapping",

@@ -10,6 +10,9 @@ import com.gregtechceu.gtceu.api.item.IComponentItem;
 import com.gregtechceu.gtceu.api.item.component.IAddInformation;
 import com.gregtechceu.gtceu.api.item.component.IItemUIFactory;
 import com.gregtechceu.gtceu.api.tooltip.Tips;
+import com.gregtechceu.gtceu.common.network.GTNetwork;
+import com.gregtechceu.gtceu.common.network.packets.prospecting.SPacketProspectBedrockFluid;
+import com.gregtechceu.gtceu.common.network.packets.prospecting.SPacketProspectBedrockOre;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.integration.map.cache.server.ServerCache;
 import com.gregtechceu.gtceu.integration.map.team.TeamProspectingService;
@@ -81,6 +84,9 @@ public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformatio
                 return index;
             }
         }
+        // 窗口关闭时 LDLib 会丢弃在途界面更新，个人地图结果按批独立发送。
+        SPacketProspectBedrockFluid fluids = null;
+        SPacketProspectBedrockOre ores = null;
         int end = Math.min(index + CHUNKS_PER_BATCH, side * side);
         for (; index < end; index++) {
             int x = centerX + index % side - side / 2;
@@ -89,7 +95,7 @@ public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformatio
             if (chunk == null) continue;
             if (scanner != null && (!scanner.drainEnergy(stack, true) || !scanner.drainEnergy(stack, false))) {
                 player.closeContainer();
-                return index;
+                break;
             }
             if (mode == ProspectorMode.ORE) {
                 ServerCache.instance.prospectAllInChunk(level.dimension(), chunk.getPos(), player);
@@ -98,11 +104,19 @@ public class ProspectorScannerBehavior implements IItemUIFactory, IAddInformatio
             mode.scan(packet.data, chunk);
             send.accept(packet);
             if (mode == ProspectorMode.FLUID && packet.data[0][0].length > 0) {
-                TeamProspectingService.onBedrockFluidDiscovered(player, level.dimension(), x, z, (ProspectorMode.FluidInfo) packet.data[0][0][0]);
+                var fluid = (ProspectorMode.FluidInfo) packet.data[0][0][0];
+                if (fluids == null) fluids = new SPacketProspectBedrockFluid();
+                fluids.addChunk(level.dimension(), x, z, fluid);
+                TeamProspectingService.onBedrockFluidDiscovered(player, level.dimension(), x, z, fluid);
             } else if (mode == ProspectorMode.BEDROCK_ORE && packet.data[0][0].length > 0) {
-                TeamProspectingService.onBedrockOreDiscovered(player, level.dimension(), x, z, (ProspectorMode.OreInfo[]) packet.data[0][0]);
+                var entries = (ProspectorMode.OreInfo[]) packet.data[0][0];
+                if (ores == null) ores = new SPacketProspectBedrockOre();
+                ores.addChunk(level.dimension(), x, z, entries[0]);
+                TeamProspectingService.onBedrockOreDiscovered(player, level.dimension(), x, z, entries);
             }
         }
+        if (fluids != null) GTNetwork.NETWORK.sendToPlayer(fluids, player);
+        if (ores != null) GTNetwork.NETWORK.sendToPlayer(ores, player);
         return index;
     }
 

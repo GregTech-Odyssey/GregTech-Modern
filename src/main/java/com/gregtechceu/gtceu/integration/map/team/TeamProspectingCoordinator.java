@@ -25,6 +25,7 @@ public final class TeamProspectingCoordinator {
     public static final int DEFAULT_MAX_TOTAL_BYTES_PER_TICK = 64 * 1024;
     public static final int DEFAULT_MAX_ENTRIES_PER_PACKET = TeamProspectingBatchCodec.MAX_ENTRIES_PER_PACKET;
     private static final int MAX_REPLAY_CHECKS_PER_TICK = 8192;
+    private static final int RESET_COOLDOWN_TICKS = 200;
     private static final int MIN_REMAINING_TICK_BYTES = 512;
 
     public interface TeamQuery {
@@ -63,6 +64,7 @@ public final class TeamProspectingCoordinator {
     private final OpenCacheHashSet<UUID> readyPlayers = new OpenCacheHashSet<>();
     private final OpenCacheHashSet<UUID> teamReadyPlayers = new OpenCacheHashSet<>();
     private final O2OOpenCacheHashMap<UUID, ReplaySession> activeSessions = new O2OOpenCacheHashMap<>();
+    private final O2OOpenCacheHashMap<UUID, ResetWindow> resetWindows = new O2OOpenCacheHashMap<>();
     private final ObjectArrayList<UUID> sessionOrder = new ObjectArrayList<>();
     private final O2OOpenCacheHashMap<UUID, TeamDelta> liveDeltas = new O2OOpenCacheHashMap<>();
 
@@ -138,7 +140,43 @@ public final class TeamProspectingCoordinator {
         startOrRestartReplay(playerId, teamQuery.getPartyTeamId(playerId));
     }
 
+    // 普通就绪包仍然幂等。主动重置立即重放，冷却期内的多次清空合并到期末再补一次。
+    void onClientCacheReset(UUID playerId) {
+        if (!readyPlayers.contains(playerId) || !teamReadyPlayers.contains(playerId)) return;
+        var window = resetWindows.get(playerId);
+        if (window != null) {
+            window.pending = true;
+            return;
+        }
+        resetWindows.put(playerId, new ResetWindow());
+        startOrRestartReplay(playerId, teamQuery.getPartyTeamId(playerId));
+    }
+
+    private void tickResetWindows() {
+        var it = resetWindows.object2ObjectEntrySet().fastIterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            var window = entry.getValue();
+            if (--window.remaining > 0) continue;
+            if (!window.pending) {
+                it.remove();
+                continue;
+            }
+            window.remaining = RESET_COOLDOWN_TICKS;
+            window.pending = false;
+            var playerId = entry.getKey();
+            startOrRestartReplay(playerId, teamQuery.getPartyTeamId(playerId));
+        }
+    }
+
+    private static final class ResetWindow {
+
+        int remaining = RESET_COOLDOWN_TICKS;
+        boolean pending;
+    }
+
     public void onTeamChanged(UUID playerId, @Nullable UUID newPartyTeamId) {
+        resetWindows.remove(playerId);
         onTeamLogin(playerId, newPartyTeamId);
     }
 
@@ -157,6 +195,7 @@ public final class TeamProspectingCoordinator {
     }
 
     public void onPlayerLoggedOut(UUID playerId) {
+        resetWindows.remove(playerId);
         readyPlayers.remove(playerId);
         teamReadyPlayers.remove(playerId);
         cancelSession(playerId);
@@ -171,6 +210,7 @@ public final class TeamProspectingCoordinator {
     }
 
     public void clearRuntimeState() {
+        resetWindows.clear();
         readyPlayers.clear();
         teamReadyPlayers.clear();
         activeSessions.clear();
@@ -188,6 +228,7 @@ public final class TeamProspectingCoordinator {
     /// Tick processing
 
     public void tick() {
+        if (!resetWindows.isEmpty()) tickResetWindows();
         if (liveDeltas.isEmpty() && activeSessions.isEmpty()) return;
         if (!liveDeltas.isEmpty()) {
             flushLiveDeltas();

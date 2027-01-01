@@ -107,13 +107,14 @@ public final class TeamProspectingService {
         active.onPlayerLoggedOut(player.getUUID());
     }
 
-    public static void onClientCacheReady(ServerPlayer player) {
+    public static void onClientCacheReady(ServerPlayer player, boolean reset) {
         if (activeServer == null || player instanceof FakePlayer) return;
         if (coordinator == null) {
             readyHost = player.getUUID();
             return;
         }
-        coordinator.onClientCacheReady(player.getUUID());
+        if (reset) coordinator.onClientCacheReset(player.getUUID());
+        else coordinator.onClientCacheReady(player.getUUID());
     }
 
     static void onTeamLogin(ServerPlayer player, @Nullable UUID partyTeamId) {
