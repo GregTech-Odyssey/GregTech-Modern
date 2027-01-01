@@ -266,9 +266,21 @@ public class RecipeLogic extends MachineTrait implements IWorkable, IFancyToolti
         }
     }
 
-    public boolean onRecipeFinish() {
+    /** Keep the completed recipe intact until all non-voided outputs fit, before any finish side effects. */
+    protected final boolean finishRecipeOutputs() {
+        if (lastRecipe != null && !machine.canFitRecipeOutputs(lastRecipe)) {
+            idleReasonSupplier = null;
+            idleReason = ActionResult.FAIL_INSUFFICIENT_OUT.reason();
+            interruptRecipe(idleReason);
+            return false;
+        }
         machine.afterWorking();
         if (lastRecipe != null) machine.handleRecipeOutput(lastRecipe);
+        return true;
+    }
+
+    public boolean onRecipeFinish() {
+        if (!finishRecipeOutputs()) return true;
         if (suspendAfterFinish) {
             setStatus(SUSPEND);
             suspendAfterFinish = false;

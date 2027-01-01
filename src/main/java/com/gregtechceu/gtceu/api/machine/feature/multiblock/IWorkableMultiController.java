@@ -65,13 +65,24 @@ public interface IWorkableMultiController extends IMultiController, IRecipeLogic
 
     @Override
     default List<RecipeHandlerUnit> getOutputUnits(GTRecipe recipe) {
+        var colorMap = getOutputColorMap();
         if (recipe.outputColor != -1) {
-            var unit = getOutputColorMap().get(recipe.outputColor);
+            var unit = colorMap.get(recipe.outputColor);
             if (unit != null) {
                 return Collections.singletonList(unit);
             }
         }
-        return getOutputUnits();
+        var uncolored = colorMap.get(-1);
+        if (uncolored != null) {
+            return Collections.singletonList(uncolored);
+        }
+        // 兼容旧版主仓 Mixin 未将无色输出组写入 outputColorMap(-1) 的情况
+        for (var unit : getOutputUnits()) {
+            if (unit.color == -1) {
+                return Collections.singletonList(unit);
+            }
+        }
+        return Collections.emptyList();
     }
 
     void refreshPartHandlers(IWorkableMultiPart part);
@@ -121,6 +132,7 @@ public interface IWorkableMultiController extends IMultiController, IRecipeLogic
                 }
                 var wrapper = untreated.getFirst().wrapper(handlers);
                 distinct.add(wrapper);
+                getOutputColorMap().put(-1, wrapper);
             }
             distinct.sort(RecipeHandlerUnit.PRIORITY_COMPARATOR);
             setOutputUnits(distinct);
@@ -149,35 +161,77 @@ public interface IWorkableMultiController extends IMultiController, IRecipeLogic
             colour.int2ObjectEntrySet().fastForEach(e -> {
                 var map = e.getValue();
                 var color = e.getIntKey();
-                var same = new ArrayList<>(map.values());
-                same.sort(Comparator.comparingInt(l -> -l.size()));
-                var first = same.getFirst();
-                for (int i = first.size() - 1; i >= 0; i--) {
-                    var handlers = new ReferenceOpenHashSet<IRecipeHandler>();
-                    for (var other : same) {
-                        var otherList = other.get(Math.min(other.size() - 1, i));
-                        handlers.addAll(Arrays.asList(otherList.allHandlers));
+                var sharedHandlers = new ReferenceOpenHashSet<IRecipeHandler>();
+                var specialUnits = new ArrayList<RecipeHandlerUnit>();
+                RecipeHandlerUnit firstShared = null;
+                for (var partUnits : map.values()) {
+                    if (partUnits.size() == 1) {
+                        var unit = partUnits.getFirst();
+                        if (unit.isDistinct) {
+                            unit.setColor(color);
+                            distinct.add(unit);
+                            continue;
+                        }
+                        if (unit.getClass() == RecipeHandlerUnit.class) {
+                            if (firstShared == null) firstShared = unit;
+                            sharedHandlers.addAll(Arrays.asList(unit.allHandlers));
+                            continue;
+                        }
                     }
-                    var wrapper = first.get(i).wrapper(handlers);
+                    specialUnits.addAll(partUnits);
+                }
+                if (!specialUnits.isEmpty()) {
+                    for (var unit : specialUnits) {
+                        if (sharedHandlers.isEmpty()) {
+                            unit.setColor(color);
+                            distinct.add(unit);
+                        } else {
+                            var handlers = new ReferenceOpenHashSet<IRecipeHandler>(unit.allHandlers.length + sharedHandlers.size());
+                            handlers.addAll(Arrays.asList(unit.allHandlers));
+                            handlers.addAll(sharedHandlers);
+                            var wrapper = unit.wrapper(handlers);
+                            wrapper.setColor(color);
+                            distinct.add(wrapper);
+                        }
+                    }
+                } else if (firstShared != null) {
+                    var wrapper = firstShared.wrapper(sharedHandlers);
                     wrapper.setColor(color);
                     distinct.add(wrapper);
                 }
             });
             if (!untreated.isEmpty()) {
-                var it = untreated.iterator();
-                while (it.hasNext()) {
-                    var handler = it.next();
+                var sharedHandlers = new ReferenceOpenHashSet<IRecipeHandler>();
+                var specialUnits = new ArrayList<RecipeHandlerUnit>();
+                RecipeHandlerUnit firstShared = null;
+                for (var handler : untreated) {
                     if (handler.isDistinct) {
+                        handler.setColor(-1);
                         distinct.add(handler);
-                        it.remove();
+                    } else if (handler.getClass() == RecipeHandlerUnit.class) {
+                        if (firstShared == null) firstShared = handler;
+                        sharedHandlers.addAll(Arrays.asList(handler.allHandlers));
+                    } else {
+                        specialUnits.add(handler);
                     }
                 }
-                if (!untreated.isEmpty()) {
-                    var handlers = new ReferenceOpenHashSet<IRecipeHandler>();
-                    for (var handler : untreated) {
-                        handlers.addAll(Arrays.asList(handler.allHandlers));
+                if (!specialUnits.isEmpty()) {
+                    for (var unit : specialUnits) {
+                        if (sharedHandlers.isEmpty()) {
+                            unit.setColor(-1);
+                            distinct.add(unit);
+                        } else {
+                            var handlers = new ReferenceOpenHashSet<IRecipeHandler>(unit.allHandlers.length + sharedHandlers.size());
+                            handlers.addAll(Arrays.asList(unit.allHandlers));
+                            handlers.addAll(sharedHandlers);
+                            var wrapper = unit.wrapper(handlers);
+                            wrapper.setColor(-1);
+                            distinct.add(wrapper);
+                        }
                     }
-                    var wrapper = untreated.getFirst().wrapper(handlers);
+                } else if (firstShared != null) {
+                    var wrapper = firstShared.wrapper(sharedHandlers);
+                    wrapper.setColor(-1);
                     distinct.add(wrapper);
                 }
             }

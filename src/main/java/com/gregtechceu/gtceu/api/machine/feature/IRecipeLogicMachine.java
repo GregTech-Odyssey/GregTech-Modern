@@ -146,6 +146,13 @@ public interface IRecipeLogicMachine extends IRecipeHandlerHolder, IWorkable, IC
         for (var e : recipe.definition.recipeExtensions) {
             if (!e.handleOutput(this, recipe, true)) return false;
         }
+        if (canFitRecipeOutputs(recipe)) return true;
+        setIdleReason(ActionResult.FAIL_INSUFFICIENT_OUT);
+        return false;
+    }
+
+    /** Simulate storage only. Finishing a recipe must not run extension callbacks or roll chances twice. */
+    default boolean canFitRecipeOutputs(GTRecipe recipe) {
         boolean items = !recipe.itemOutputs.isEmpty() && !canVoidRecipeOutputs(ItemRecipeInfo.INSTANCE);
         boolean fluids = !recipe.fluidOutputs.isEmpty() && !canVoidRecipeOutputs(FluidRecipeInfo.INSTANCE);
         if (!items && !fluids) return true;
@@ -157,7 +164,6 @@ public interface IRecipeLogicMachine extends IRecipeHandlerHolder, IWorkable, IC
         } finally {
             PlanScratch.release();
         }
-        setIdleReason(ActionResult.FAIL_INSUFFICIENT_OUT);
         return false;
     }
 

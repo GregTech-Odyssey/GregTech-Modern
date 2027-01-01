@@ -43,12 +43,12 @@ public class DualHatchPartMachine extends ItemBusPartMachine {
     public DualHatchPartMachine(MetaMachineBlockEntity holder, int tier, IO io, Object... args) {
         super(holder, tier, io);
         this.tank = createTank(INITIAL_TANK_CAPACITY, (int) Math.sqrt(getInventorySize()), args);
-        setDistinct(true);
+        this.isDistinct = io != IO.OUT;
     }
 
     @Override
     protected boolean defaultDistinct() {
-        return true;
+        return io != IO.OUT;
     }
 
     ////////////////////////////////
@@ -181,6 +181,7 @@ public class DualHatchPartMachine extends ItemBusPartMachine {
             if (newHolder.getMetaMachine() instanceof DualHatchPartMachine newMachine) {
                 newMachine.setFrontFacing(this.getFrontFacing());
                 newMachine.setUpwardsFacing(this.getUpwardsFacing());
+                newMachine.setPaintingColor(this.getPaintingColor());
                 var from = this.tank.storage;
                 var to = newMachine.tank.storage;
                 for (int i = 0; i < from.size() && i < to.size(); i++) {

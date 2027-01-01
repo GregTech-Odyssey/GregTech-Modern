@@ -153,8 +153,10 @@ public abstract class WorkableMultiblockMachine extends MultiblockControllerMach
 
     @Override
     public void setVoidingMode(VoidingMode mode) {
+        if (voidingMode == mode) return;
         voidingMode = mode;
         onChanged();
+        recipeLogic.updateTickSubscription();
     }
 
     public void setBatchEnabled(boolean batchEnabled) {

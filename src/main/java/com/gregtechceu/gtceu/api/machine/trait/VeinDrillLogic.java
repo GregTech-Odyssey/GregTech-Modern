@@ -64,8 +64,7 @@ public abstract class VeinDrillLogic extends RecipeLogic {
 
     @Override
     public boolean onRecipeFinish() {
-        machine.afterWorking();
-        if (lastRecipe != null) machine.handleRecipeOutput(lastRecipe);
+        if (!finishRecipeOutputs()) return true;
         onDrillFinish();
         if (suspendAfterFinish) {
             setStatus(SUSPEND);
