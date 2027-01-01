@@ -1,6 +1,7 @@
 package com.gregtechceu.gtceu.api.pattern;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 
 import it.unimi.dsi.fastutil.longs.LongCollection;
 import it.unimi.dsi.fastutil.longs.LongConsumer;
@@ -11,6 +12,8 @@ import java.util.Arrays;
 public final class FormedCells {
 
     public static final FormedCells EMPTY = new FormedCells(0, 0, 0, 0, 0, 0, 0, 0, null, null);
+    // 区块 Z 来自 BlockPos 的 26 位坐标，绝不会等于 Integer.MIN_VALUE。
+    static final long NO_CHUNK = Long.MIN_VALUE;
 
     private final int minX, minY, minZ;
     private final int sizeX, sizeY, sizeZ;
@@ -122,6 +125,50 @@ public final class FormedCells {
         int count = 0;
         for (long word : bits) count += Long.bitCount(word);
         return count;
+    }
+
+    long singleChunk() {
+        if (sizeX == 0 || (minX & 15) + sizeX > 16 || (minZ & 15) + sizeZ > 16) return NO_CHUNK;
+        return ChunkPos.asLong(minX >> 4, minZ >> 4);
+    }
+
+    void forEachChunk(LongConsumer consumer) {
+        if (sizeX == 0) return;
+        if (packed != null) {
+            int maskZ = (1 << bitsZ) - 1;
+            long previous = NO_CHUNK;
+            for (int value : packed) {
+                int x = minX + (value >>> (bitsY + bitsZ));
+                int z = minZ + (value & maskZ);
+                long chunk = ChunkPos.asLong(x >> 4, z >> 4);
+                if (chunk != previous) consumer.accept(chunk);
+                previous = chunk;
+            }
+            return;
+        }
+        // 按区块检查位图，找到首个占用的格子即可。不能把空心结构的空白区块也登记进去。
+        int x1 = (minX + sizeX - 1) >> 4, z1 = (minZ + sizeZ - 1) >> 4;
+        for (int x = minX >> 4; x <= x1; x++) {
+            for (int z = minZ >> 4; z <= z1; z++) {
+                if (intersects((x << 4) - minX, (z << 4) - minZ)) consumer.accept(ChunkPos.asLong(x, z));
+            }
+        }
+    }
+
+    private boolean intersects(int x, int z) {
+        int startZ = Math.max(0, z);
+        int length = Math.min(sizeZ, z + 16) - startZ;
+        long mask = (1L << length) - 1;
+        int first = Math.max(0, x) * sizeY;
+        int end = Math.min(sizeX, x + 16) * sizeY;
+        for (int row = first; row < end; row++) {
+            int index = row * sizeZ + startZ;
+            int word = index >>> 6;
+            int offset = index & 63;
+            if ((bits[word] & (mask << offset)) != 0) return true;
+            if (offset + length > 64 && (bits[word + 1] & (mask >>> (64 - offset))) != 0) return true;
+        }
+        return false;
     }
 
     public int getWidth() {
